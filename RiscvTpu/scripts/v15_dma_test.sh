@@ -22,6 +22,7 @@ mkdir -p "$OBJ"
 SRCS=(
   rtl/v15/tpu_ecc_secded.sv
   rtl/v15/tpu_l2_smem.sv
+  rtl/v15/tpu_mem_if.sv
   rtl/v15/tpu_dma_engine.sv
   sim/v15/tpu_axi_slave.sv
   sim/v15/tpu_dma_sim_top.sv

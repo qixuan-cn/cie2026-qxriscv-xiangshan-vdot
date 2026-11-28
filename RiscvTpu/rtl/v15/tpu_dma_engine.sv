@@ -1,10 +1,12 @@
 //=============================================================================
-// tpu_dma_engine.sv -- V1.5 DMA（AXI4 主口，多 beat 突发）
+// tpu_dma_engine.sv -- V1.5 DMA（基于 tpu_mem_if 的 AXI4 主口）
 //
 // 命令：dir=0 主机→L2（读 AXI，写 L2）；dir=1 L2→主机（读 L2，写 AXI）。
 // 每次搬运 64 B 一行；len_bytes 必须为 64 的倍数，按行循环。
-// AXI4 采用突发传输（ARLEN/AWLEN 最大 255，即单次最多 256 拍），
-// 超过 256 行的搬运自动拆成多次突发。
+//
+// 读方向通过 tpu_mem_if 一次提交多个读突发（outstanding），再按拍从 L2 写口
+// 落地；写方向按突发串行，L2 组合读直接驱动 W 数据。单次突发最多 256 拍，
+// 更长的搬运自动拆分为多次突发。
 //=============================================================================
 module tpu_dma_engine (
   input  logic          clk,
@@ -61,9 +63,7 @@ module tpu_dma_engine (
   input  logic [511:0]  l2_rd_data
 );
 
-  typedef enum logic [2:0] {
-    D_IDLE, D_R_AR, D_R_WAIT, D_W_AR, D_W_SEND, D_W_B
-  } dstate_t;
+  localparam int OUTSTANDING = 4;
 
   // 错误码（数值与 tpu_v15_pkg 的 E_* 一致；此处不依赖包以免增加编译顺序约束）
   localparam logic [7:0] EC_NONE = 8'h00;
@@ -72,60 +72,123 @@ module tpu_dma_engine (
   localparam logic [7:0] EC_DMA  = 8'h0D;   // 非法长度
   localparam logic [7:0] EC_OVF  = 8'h10;   // L2 越界
 
+  typedef enum logic [2:0] {
+    D_IDLE, D_R, D_W_REQ, D_W_DATA, D_W_B
+  } dstate_t;
+
   dstate_t      state;
   logic [1:0]   qid_r;
-  logic [31:0]  addr_r;       // 当前主机地址
-  logic [31:0]  line_r;       // 当前 L2 行号
-  logic [31:0]  beats_r;      // 剩余总行数
-  logic [8:0]   brem_r;       // 本次突发剩余拍数（1..256）
-  logic         rerr_r;       // 本次突发内出现过读响应错误
-  logic         ovf_r;        // 本次突发内出现过 L2 越界
-  logic [7:0]   ec_r;         // 首次错误的错误码（EC_NONE 表示尚无错误）
+  logic [31:0]  host_cur;      // 下一个待提交的主机地址
+  logic [31:0]  line_r;        // 当前 L2 行号
+  logic [31:0]  beats_issue;   // 读：尚未提交给 mem_if 的拍数
+  logic [31:0]  beats_rx;      // 读：尚未从 mem_if 收回的拍数
+  logic [31:0]  beats_rem;     // 写：剩余总拍数
+  logic [8:0]   brem;          // 写：当前突发剩余拍数
+  logic [7:0]   ec_r;          // 首次错误码
 
-  // 本次突发拍数：min(剩余行数, 256)
-  logic [8:0]   nbeat;
-  assign nbeat = (beats_r > 32'd256) ? 9'd256 : beats_r[8:0];
+  // ---------------------------------------------------------------- mem_if 互联
+  logic         mif_req_valid, mif_req_ready, mif_req_write;
+  logic [31:0]  mif_req_addr;
+  logic [8:0]   mif_req_beats;
+  logic [511:0] mif_rd_data;
+  logic         mif_rd_valid, mif_rd_ready;
+  logic [1:0]   mif_rd_resp;
+  logic [511:0] mif_wr_data;
+  logic [63:0]  mif_wr_strb;
+  logic         mif_wr_last, mif_wr_valid, mif_wr_ready;
+  logic         mif_wr_done;
+  logic [1:0]   mif_wr_resp;
 
-  assign busy = (state != D_IDLE);
-  assign err_code = ec_r;
+  // 当前请求的突发拍数：min(剩余, 256)
+  logic [8:0] req_beats_rd, req_beats_wr;
+  assign req_beats_rd = (beats_issue > 32'd256) ? 9'd256 : beats_issue[8:0];
+  assign req_beats_wr = (beats_rem   > 32'd256) ? 9'd256 : beats_rem[8:0];
 
-  assign m_arvalid = (state == D_R_AR);
-  assign m_araddr  = addr_r;
-  assign m_arlen   = nbeat[7:0] - 8'd1;
-  assign m_rready  = (state == D_R_WAIT);
+  assign mif_req_valid = ((state == D_R) && (beats_issue != 32'd0)) ||
+                         (state == D_W_REQ);
+  assign mif_req_write = (state == D_W_REQ);
+  assign mif_req_addr  = host_cur;
+  assign mif_req_beats = (state == D_R) ? req_beats_rd : req_beats_wr;
 
-  assign m_awvalid = (state == D_W_AR);
-  assign m_awaddr  = addr_r;
-  assign m_awlen   = nbeat[7:0] - 8'd1;
-  assign m_wvalid  = (state == D_W_SEND);
-  assign m_wdata   = l2_rd_data;
-  assign m_wstrb   = {64{1'b1}};
-  assign m_wlast   = (state == D_W_SEND) && (brem_r == 9'd1);
-  assign m_bready  = (state == D_W_B);
+  assign mif_rd_ready  = (state == D_R);
 
-  // 读响应每拍写入 L2 当前行；非 OKAY 的拍不落地
-  assign l2_wr_en   = (state == D_R_WAIT) && m_rvalid && (m_rresp == 2'b00);
+  // 读返回数据写入 L2；响应错误或越界的拍不落地
+  assign l2_wr_en   = (state == D_R) && mif_rd_valid && (mif_rd_resp == 2'b00);
   assign l2_wr_qid  = qid_r;
   assign l2_wr_line = line_r;
-  assign l2_wr_data = m_rdata;
+  assign l2_wr_data = mif_rd_data;
 
-  assign l2_rd_en   = (state == D_W_SEND);
+  // 写方向：L2 组合读直接驱动 W 数据
+  assign mif_wr_valid = (state == D_W_DATA) && (brem != 9'd0);
+  assign mif_wr_data  = l2_rd_data;
+  assign mif_wr_strb  = {64{1'b1}};
+  assign mif_wr_last  = (brem == 9'd1);
+
+  assign l2_rd_en   = mif_wr_valid && mif_wr_ready;
   assign l2_rd_qid  = qid_r;
   assign l2_rd_line = line_r;
 
+  assign busy     = (state != D_IDLE);
+  assign err_code = ec_r;
+
+  /* verilator lint_off PINCONNECTEMPTY */   // rd_last 由拍计数替代，不参与控制
+  tpu_mem_if #(.OUTSTANDING (OUTSTANDING)) u_mif (
+    .clk          (clk),
+    .rst_n        (rst_n),
+    .req_valid    (mif_req_valid),
+    .req_ready    (mif_req_ready),
+    .req_write    (mif_req_write),
+    .req_addr     (mif_req_addr),
+    .req_beats    (mif_req_beats),
+    .rd_data      (mif_rd_data),
+    .rd_valid     (mif_rd_valid),
+    .rd_ready     (mif_rd_ready),
+    .rd_last      (),
+    .rd_resp      (mif_rd_resp),
+    .wr_data      (mif_wr_data),
+    .wr_strb      (mif_wr_strb),
+    .wr_last      (mif_wr_last),
+    .wr_valid     (mif_wr_valid),
+    .wr_ready     (mif_wr_ready),
+    .wr_done      (mif_wr_done),
+    .wr_resp      (mif_wr_resp),
+    .m_araddr     (m_araddr),
+    .m_arlen      (m_arlen),
+    .m_arvalid    (m_arvalid),
+    .m_arready    (m_arready),
+    .m_rdata      (m_rdata),
+    .m_rresp      (m_rresp),
+    .m_rlast      (m_rlast),
+    .m_rvalid     (m_rvalid),
+    .m_rready     (m_rready),
+    .m_awaddr     (m_awaddr),
+    .m_awlen      (m_awlen),
+    .m_awvalid    (m_awvalid),
+    .m_awready    (m_awready),
+    .m_wdata      (m_wdata),
+    .m_wstrb      (m_wstrb),
+    .m_wlast      (m_wlast),
+    .m_wvalid     (m_wvalid),
+    .m_wready     (m_wready),
+    .m_bresp      (m_bresp),
+    .m_bvalid     (m_bvalid),
+    .m_bready     (m_bready)
+  );
+  /* verilator lint_on PINCONNECTEMPTY */
+
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      state   <= D_IDLE;
-      qid_r   <= 2'd0;
-      addr_r  <= 32'd0;
-      line_r  <= 32'd0;
-      beats_r <= 32'd0;
-      brem_r  <= 9'd0;
-      rerr_r  <= 1'b0;
-      ovf_r   <= 1'b0;
-      ec_r    <= EC_NONE;
-      done    <= 1'b0;
-      err     <= 1'b0;
+      state       <= D_IDLE;
+      qid_r       <= 2'd0;
+      host_cur    <= 32'd0;
+      line_r      <= 32'd0;
+      beats_issue <= 32'd0;
+      beats_rx    <= 32'd0;
+      beats_rem   <= 32'd0;
+      brem        <= 9'd0;
+      ec_r        <= EC_NONE;
+      done        <= 1'b0;
+      err         <= 1'b0;
     end else begin
       done <= 1'b0;
       err  <= 1'b0;
@@ -133,86 +196,80 @@ module tpu_dma_engine (
       case (state)
         D_IDLE: begin
           if (start) begin
-            qid_r   <= qid;
-            addr_r  <= host_addr;
-            line_r  <= l2_line;
-            beats_r <= len_bytes >> 6;
-            rerr_r  <= 1'b0;
-            ovf_r   <= 1'b0;
+            qid_r     <= qid;
+            host_cur  <= host_addr;
+            line_r    <= l2_line;
+            beats_rem <= len_bytes >> 6;
+            brem      <= 9'd0;
+            ec_r      <= EC_NONE;
             if ((len_bytes == 32'd0) || ((len_bytes & 32'h3F) != 32'd0)) begin
               ec_r <= EC_DMA;
               err  <= 1'b1;
+            end else if (dir) begin
+              state <= D_W_REQ;
             end else begin
-              ec_r  <= EC_NONE;
-              state <= dir ? D_W_AR : D_R_AR;
+              beats_issue <= len_bytes >> 6;
+              beats_rx    <= len_bytes >> 6;
+              state       <= D_R;
             end
           end
         end
 
         // -------------------------------------------------- 主机→L2
-        D_R_AR: begin
-          if (m_arready) begin
-            brem_r <= nbeat;
-            state  <= D_R_WAIT;
+        D_R: begin
+          // 提交读突发（mem_if 内部按 outstanding 排队）
+          if (mif_req_valid && mif_req_ready) begin
+            beats_issue <= beats_issue - 32'(req_beats_rd);
+            host_cur    <= host_cur + (32'(req_beats_rd) << 6);
           end
-        end
-        D_R_WAIT: begin
-          if (m_rvalid) begin
-            if (m_rresp != 2'b00) rerr_r <= 1'b1;
-            if (l2_wr_ovf)        ovf_r  <= 1'b1;
-            // 首次错误：AXI 响应错误优先于 L2 越界
-            if ((m_rresp != 2'b00) && (ec_r == EC_NONE))
-              ec_r <= (m_rresp == 2'b11) ? EC_DEC : EC_AXI;
+
+          // 收回读数据并写 L2
+          if (mif_rd_valid && mif_rd_ready) begin
+            if ((mif_rd_resp != 2'b00) && (ec_r == EC_NONE))
+              ec_r <= (mif_rd_resp == 2'b11) ? EC_DEC : EC_AXI;
             else if (l2_wr_ovf && (ec_r == EC_NONE))
               ec_r <= EC_OVF;
 
-            addr_r  <= addr_r + 32'd64;
-            line_r  <= line_r + 32'd1;
-            beats_r <= beats_r - 32'd1;
-            brem_r  <= brem_r - 9'd1;
+            line_r    <= line_r + 32'd1;
+            beats_rx  <= beats_rx - 32'd1;
 
-            if (m_rlast) begin
-              if (rerr_r || ovf_r || (m_rresp != 2'b00) || l2_wr_ovf) begin
-                err   <= 1'b1;
-                state <= D_IDLE;
-              end else if (beats_r == 32'd1) begin
-                done  <= 1'b1;
-                state <= D_IDLE;
-              end else begin
-                state <= D_R_AR;
-              end
+            if ((beats_rx == 32'd1) && (beats_issue == 32'd0)) begin
+              if ((ec_r == EC_NONE) && (mif_rd_resp == 2'b00) && !l2_wr_ovf)
+                done <= 1'b1;
+              else
+                err <= 1'b1;
+              state <= D_IDLE;
             end
           end
         end
 
         // -------------------------------------------------- L2→主机
-        D_W_AR: begin
-          if (m_awready) begin
-            brem_r <= nbeat;
-            state  <= D_W_SEND;
+        D_W_REQ: begin
+          if (mif_req_valid && mif_req_ready) begin
+            brem  <= req_beats_wr;
+            state <= D_W_DATA;
           end
         end
-        D_W_SEND: begin
-          if (m_wready) begin
-            addr_r  <= addr_r + 32'd64;
-            line_r  <= line_r + 32'd1;
-            beats_r <= beats_r - 32'd1;
-            brem_r  <= brem_r - 9'd1;
-            if (brem_r == 9'd1) state <= D_W_B;
+        D_W_DATA: begin
+          if (mif_wr_valid && mif_wr_ready) begin
+            line_r    <= line_r + 32'd1;
+            host_cur  <= host_cur + 32'd64;
+            brem      <= brem - 9'd1;
+            beats_rem <= beats_rem - 32'd1;
+            if (brem == 9'd1) state <= D_W_B;
           end
         end
         D_W_B: begin
-          if (m_bvalid) begin
-            if ((m_bresp != 2'b00) && (ec_r == EC_NONE))
-              ec_r <= (m_bresp == 2'b11) ? EC_DEC : EC_AXI;
-            if (m_bresp != 2'b00) begin
-              err   <= 1'b1;
+          if (mif_wr_done) begin
+            if (mif_wr_resp != 2'b00) begin
+              ec_r <= (mif_wr_resp == 2'b11) ? EC_DEC : EC_AXI;
+              err  <= 1'b1;
               state <= D_IDLE;
-            end else if (beats_r == 32'd0) begin
+            end else if (beats_rem == 32'd0) begin
               done  <= 1'b1;
               state <= D_IDLE;
             end else begin
-              state <= D_W_AR;
+              state <= D_W_REQ;
             end
           end
         end

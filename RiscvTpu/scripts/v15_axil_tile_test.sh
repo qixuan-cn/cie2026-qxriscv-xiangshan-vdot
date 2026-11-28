@@ -37,6 +37,7 @@ SRCS=(
   rtl/v15/tpu_ecc_secded.sv
   rtl/v15/tpu_l2_smem.sv
   rtl/v15/tpu_l2_window.sv
+  rtl/v15/tpu_mem_if.sv
   rtl/v15/tpu_dma_engine.sv
   sim/v15/tpu_axi_slave.sv
   rtl/v15/tpu_v15_axil_tile_top.sv

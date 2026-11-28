@@ -150,12 +150,13 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 - **中断向量化**：4 队列向量 + 1 错误向量；`IRQ_STATUS(0x208)`/`IRQ_VEC(0x20C)`，`IRQ_CFG[2]` 使能错误向量。
 - **PCIe 形态**：VID/DID、CLASS、BAR0 4 KB 尺寸探测、MSI-X 表/PBA、逐向量屏蔽。
 - **片上 L2**：4 MiB（每队列 1 MiB）、4 bank 行交错、SECDED 单比特纠错/双比特检出。
+- **AXI4 主口**：512-bit 突发（单次最多 256 拍）、读 outstanding×4、写突发 AW→W→B，`dma_engine` 复用 `tpu_mem_if`。
 - **主机软件**：`drv/tpu_lib.{h,c}` 提供 open/队列/提交/等待/中断/错误；`drv/tpu_uapi.h` 提供 GEMM/COPY/QUANT/NOP/DMA 生成器与形状推导，`tpu_submit_desc(_q)` 一次完成"写描述符 + 提交"。
 
 验证（`RiscvTpu/scripts/`，全部本机可复跑）：
 
 ```bash
-bash RiscvTpu/scripts/lint.sh            # 17 个目标 Verilator -Wall 零告警
+bash RiscvTpu/scripts/lint.sh            # 21 个目标 Verilator -Wall 零告警
 bash RiscvTpu/scripts/v15_smoke.sh       # 冒烟：SQ→描述符→tile→CQ（正常 + 错误）
 bash RiscvTpu/scripts/drv_test.sh        # 驱动端到端：open/队列/提交/中断/错误/回绕
 bash RiscvTpu/scripts/v15_tile_test.sh   # tile：COPY/NOP/GEMM/多队列/IRQ 屏蔽/轮转
@@ -164,6 +165,7 @@ bash RiscvTpu/scripts/v15_axil_tile_test.sh
 bash RiscvTpu/scripts/v15_ecc_test.sh    # SECDED 单比特纠错 / 双比特检出
 bash RiscvTpu/scripts/v15_l2_test.sh     # L2 分区、ECC、越界
 bash RiscvTpu/scripts/v15_dma_test.sh    # AXI4 多拍突发、越界/非法长度
+bash RiscvTpu/scripts/v15_mem_if_test.sh # AXI4 主口：读 outstanding/按序返回/写突发/错误响应
 bash RiscvTpu/scripts/v15_l2_tile_test.sh # DMA→L2→GEMM/COPY→DMA 端到端 + OP_DMA
 bash RiscvTpu/scripts/v15_pcie_test.sh   # 配置空间/BAR0 尺寸/MSI-X/错误向量
 bash RiscvTpu/scripts/v15_desc_test.sh   # 描述符生成器 + runtime 提交

@@ -63,6 +63,7 @@ VTILE=(
   rtl/v15/tpu_ecc_secded.sv
   rtl/v15/tpu_l2_smem.sv
   rtl/v15/tpu_l2_window.sv
+  rtl/v15/tpu_mem_if.sv
   rtl/v15/tpu_dma_engine.sv
   rtl/v15/tpu_v15_tile_top.sv
 )
@@ -132,11 +133,13 @@ lint tpu_ecc_secded "$ROOT/rtl/v15/tpu_ecc_secded.sv"
 lint tpu_l2_smem "$ROOT/rtl/v15/tpu_ecc_secded.sv" "$ROOT/rtl/v15/tpu_l2_smem.sv"
 lint tpu_l2_window "$ROOT/rtl/v15/tpu_ecc_secded.sv" "$ROOT/rtl/v15/tpu_l2_smem.sv" \
                    "$ROOT/rtl/v15/tpu_l2_window.sv"
-lint tpu_dma_engine "$ROOT/rtl/v15/tpu_dma_engine.sv"
+lint tpu_mem_if "$ROOT/rtl/v15/tpu_mem_if.sv"
+lint tpu_dma_engine "$ROOT/rtl/v15/tpu_mem_if.sv" "$ROOT/rtl/v15/tpu_dma_engine.sv"
 
 DMA=(
   rtl/v15/tpu_ecc_secded.sv
   rtl/v15/tpu_l2_smem.sv
+  rtl/v15/tpu_mem_if.sv
   rtl/v15/tpu_dma_engine.sv
   sim/v15/tpu_axi_slave.sv
   sim/v15/tpu_dma_sim_top.sv
@@ -145,5 +148,16 @@ DMAARGS=()
 for f in "${DMA[@]}"; do DMAARGS+=("$ROOT/$f"); done
 lint tpu_axi_slave "${DMAARGS[@]}"
 lint tpu_dma_sim_top "${DMAARGS[@]}"
+
+# ---------------------------------------------------------------- AXI4 主口（mem_if）
+MIF=(
+  rtl/v15/tpu_mem_if.sv
+  sim/v15/tpu_axi_slave_pl.sv
+  sim/v15/tpu_mem_if_sim_top.sv
+)
+MIFARGS=()
+for f in "${MIF[@]}"; do MIFARGS+=("$ROOT/$f"); done
+lint tpu_axi_slave_pl "${MIFARGS[@]}"
+lint tpu_mem_if_sim_top "${MIFARGS[@]}"
 
 exit $fail
