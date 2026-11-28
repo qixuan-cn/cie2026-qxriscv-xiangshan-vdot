@@ -30,6 +30,8 @@ module tpu_top
   // ---------------------------------------------------------- DRAM 侧
   output logic [31:0]  mem_raddr,
   input  logic [511:0] mem_rdata,
+  output logic [31:0]  mem_raddr1,       // WPB=2 第二权重读口
+  input  logic [511:0] mem_rdata1,
   output logic [31:0]  mem_s_raddr,
   input  logic [31:0]  mem_s_rdata,
   output logic         mem_we,
@@ -131,10 +133,13 @@ module tpu_top
   // ================================================================ 单元互联
   logic        mxu_done, mxu_err_ovf;
   logic [63:0] mxu_mac;
-  logic [31:0] mxu_w_raddr, mxu_s_raddr;
+  logic [31:0] mxu_w_raddr, mxu_w_raddr1, mxu_s_raddr;
   logic [10:0] mxu_act_idx [MCOLS];
+  logic [10:0] mxu_act_idx1 [MCOLS];
   logic [511:0] act_dat [MCOLS];
   logic [63:0] act_scl [MCOLS];
+  logic [511:0] act_dat1 [MCOLS];
+  logic [63:0] act_scl1 [MCOLS];
   logic [13:0] mxu_tm_raddr0;
   logic        mxu_tm_we;
   logic [13:0] mxu_tm_waddr;
@@ -218,6 +223,7 @@ module tpu_top
       mem_raddr = c_raddr;
   end
 
+  assign mem_raddr1  = (unit == 2'd1) ? mxu_w_raddr1 : 32'd0;
   assign mem_s_raddr = mxu_s_raddr;
   assign mem_we      = c_mem_we;
   assign mem_waddr   = c_waddr;
@@ -417,8 +423,10 @@ module tpu_top
     .done (mxu_done), .err_ovf (mxu_err_ovf),
     .mac_count (mxu_mac), .stall_mem (mxu_stall),
     .w_raddr (mxu_w_raddr), .w_rdata (mem_rdata),
+    .w_raddr1 (mxu_w_raddr1), .w_rdata1 (mem_rdata1),
     .s_raddr (mxu_s_raddr), .s_rdata (mem_s_rdata),
     .act_idx (mxu_act_idx), .act_dat (act_dat), .act_scl (act_scl),
+    .act_idx1 (mxu_act_idx1), .act_dat1 (act_dat1), .act_scl1 (act_scl1),
     .tm_raddr0 (mxu_tm_raddr0), .tm_rdata0 (tm_rdata0),
     .tm_we (mxu_tm_we), .tm_waddr (mxu_tm_waddr), .tm_wdata (mxu_tm_wdata),
     .dbg_acc0 (mxu_acc0), .dbg_acc1 (mxu_acc1)
@@ -449,6 +457,7 @@ module tpu_top
   tpu_act u_act (
     .clk (clk),
     .rd_idx (mxu_act_idx), .rd_dat (act_dat), .rd_scl (act_scl),
+    .rd1_idx (mxu_act_idx1), .rd1_dat (act_dat1), .rd1_scl (act_scl1),
     .we (act_we), .w_idx (act_widx), .w_off (act_woff), .w_data (act_wdata)
   );
 

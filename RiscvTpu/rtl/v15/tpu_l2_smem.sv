@@ -39,6 +39,13 @@ module tpu_l2_smem #(
   output logic [511:0]  rd_data,
   output logic          rd_ovf,
 
+  // ---------------------------------------------------------- 第二整行读口（WPB=2）
+  input  logic          rd2_en,
+  input  logic [1:0]    rd2_qid,
+  input  logic [31:0]   rd2_line,
+  output logic [511:0]  rd2_data,
+  output logic          rd2_ovf,
+
   // ---------------------------------------------------------- 副读口（单字）
   input  logic [1:0]    rd32_qid,
   input  logic [31:0]   rd32_line,
@@ -69,32 +76,37 @@ module tpu_l2_smem #(
   logic [31:0] mem_data [BANKS][ROWS][WPL];
   logic [6:0]  mem_ecc  [BANKS][ROWS][WPL];
 
-  logic [IDX_W-1:0] abs_w, abs_r, abs_r32, abs_i;
-  logic [BANK_W-1:0] bank_w, bank_r, bank_r32, bank_i;
-  logic [ROW_W-1:0]  row_w, row_r, row_r32, row_i;
-  logic wr_ok, rd_ok, inj_ok;
+  logic [IDX_W-1:0] abs_w, abs_r, abs_r2, abs_r32, abs_i;
+  logic [BANK_W-1:0] bank_w, bank_r, bank_r2, bank_r32, bank_i;
+  logic [ROW_W-1:0]  row_w, row_r, row_r2, row_r32, row_i;
+  logic wr_ok, rd_ok, rd2_ok, inj_ok;
 
   always_comb begin
     abs_w   = IDX_W'(int'(wr_qid) * PART + int'(wr_line));
     abs_r   = IDX_W'(int'(rd_qid) * PART + int'(rd_line));
+    abs_r2  = IDX_W'(int'(rd2_qid) * PART + int'(rd2_line));
     abs_r32 = IDX_W'(int'(rd32_qid) * PART + int'(rd32_line));
     abs_i   = IDX_W'(int'(inj_qid) * PART + int'(inj_line));
     wr_ok   = (wr_line  < 32'(PART));
     rd_ok   = (rd_line  < 32'(PART));
+    rd2_ok  = (rd2_line < 32'(PART));
     inj_ok  = (inj_line < 32'(PART));
     // 行号低 BANK_W 位选 bank，高 ROW_W 位为该 bank 内的行
     bank_w  = abs_w[BANK_W-1:0];
     bank_r  = abs_r[BANK_W-1:0];
+    bank_r2 = abs_r2[BANK_W-1:0];
     bank_r32= abs_r32[BANK_W-1:0];
     bank_i  = abs_i[BANK_W-1:0];
     row_w   = abs_w[IDX_W-1:BANK_W];
     row_r   = abs_r[IDX_W-1:BANK_W];
+    row_r2  = abs_r2[IDX_W-1:BANK_W];
     row_r32 = abs_r32[IDX_W-1:BANK_W];
     row_i   = abs_i[IDX_W-1:BANK_W];
   end
 
-  assign wr_ovf = wr_en && !wr_ok;
-  assign rd_ovf = rd_en && !rd_ok;
+  assign wr_ovf  = wr_en && !wr_ok;
+  assign rd_ovf  = rd_en && !rd_ok;
+  assign rd2_ovf = rd2_en && !rd2_ok;
 
   // 写数据按字节掩码与旧值合并（未选中字节保持）
   logic [511:0] wr_merged;
@@ -126,6 +138,31 @@ module tpu_l2_smem #(
       );
     end
   endgenerate
+
+  // 第二整行读口：独立 ECC 解码通道（WPB=2 时同拍读相邻两个权重块）
+  logic [511:0] dec2_data;
+  logic [15:0]  corr2, dbl2;
+  generate
+    for (genvar i = 0; i < WPL; i++) begin : g_lane2
+      /* verilator lint_off PINCONNECTEMPTY */
+      tpu_ecc_secded u_ecc2 (
+        .enc_data     (32'd0),
+        .enc_code     (),
+        .dec_data     (mem_data[bank_r2][row_r2][i]),
+        .dec_code     (mem_ecc[bank_r2][row_r2][i]),
+        .dec_data_out (dec2_data[i*32 +: 32]),
+        .dec_corrected(corr2[i]),
+        .dec_double   (dbl2[i])
+      );
+      /* verilator lint_on PINCONNECTEMPTY */
+    end
+  endgenerate
+  // 第二整行读口暂不计入 ECC 统计（主读口仍为唯一的统计口径）
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic corr2_any, dbl2_any;
+  assign corr2_any = |corr2;
+  assign dbl2_any  = |dbl2;
+  /* verilator lint_on UNUSEDSIGNAL */
 
   // 副读口：单独一条 ECC 解码通道
   /* verilator lint_off UNUSEDSIGNAL */
@@ -163,7 +200,8 @@ module tpu_l2_smem #(
   end
 
   always_comb begin
-    rd_data = rd_ok ? dec_data : 512'd0;
+    rd_data  = rd_ok  ? dec_data  : 512'd0;
+    rd2_data = rd2_ok ? dec2_data : 512'd0;
   end
 
   // ---------------------------------------------------------------- ECC 统计

@@ -28,6 +28,8 @@ module tpu_tile_adapter
   // ---------------------------------------------------------- V1 DRAM 侧
   output logic [31:0]  mem_raddr,
   input  logic [511:0] mem_rdata,
+  output logic [31:0]  mem_raddr1,       // WPB=2 第二权重读口
+  input  logic [511:0] mem_rdata1,
   output logic [31:0]  mem_s_raddr,
   input  logic [31:0]  mem_s_rdata,
   output logic         mem_we,
@@ -204,6 +206,8 @@ module tpu_tile_adapter
     .irq          (v1_irq),
     .mem_raddr    (mem_raddr),
     .mem_rdata    (v1_mem_rdata),
+    .mem_raddr1   (mem_raddr1),
+    .mem_rdata1   (mem_rdata1),
     .mem_s_raddr  (mem_s_raddr),
     .mem_s_rdata  (mem_s_rdata),
     .mem_we       (mem_we),

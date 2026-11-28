@@ -20,6 +20,8 @@ module tpu_mem_model #(
   input  logic         clk,
   input  logic [31:0]  rd64_addr,
   output logic [511:0] rd64_data,
+  input  logic [31:0]  rd64b_addr,      // WPB=2 第二 64 B 读口
+  output logic [511:0] rd64b_data,
   input  logic [31:0]  rd8_addr,
   output logic [31:0]  rd8_data,
   input  logic         we,
@@ -33,10 +35,11 @@ module tpu_mem_model #(
 
   logic [7:0] mem [MEM_BYTES];
 
-  int unsigned a64, a8, adbg;
+  int unsigned a64, a64b, a8, adbg;
 
   always_comb begin
     a64  = int'(rd64_addr[31:0]) & (MEM_BYTES - 1);
+    a64b = int'(rd64b_addr[31:0]) & (MEM_BYTES - 1);
     a8   = int'(rd8_addr[31:0]) & (MEM_BYTES - 1);
     adbg = int'(dbg_addr[31:0]) & (MEM_BYTES - 1);
     for (int i = 0; i < 4; i++)
@@ -48,25 +51,32 @@ module tpu_mem_model #(
       always_comb begin
         for (int i = 0; i < 64; i++)
           rd64_data[i*8 +: 8] = mem[(a64 + i) & (MEM_BYTES - 1)];
+        for (int i = 0; i < 64; i++)
+          rd64b_data[i*8 +: 8] = mem[(a64b + i) & (MEM_BYTES - 1)];
         for (int i = 0; i < 4; i++)
           rd8_data[i*8 +: 8] = mem[(a8 + i) & (MEM_BYTES - 1)];
       end
     end else begin : g_lat
       int unsigned a64_p [RD_LATENCY];
+      int unsigned a64b_p[RD_LATENCY];
       int unsigned a8_p  [RD_LATENCY];
 
       always_ff @(posedge clk) begin
-        a64_p[0] <= a64;
-        a8_p[0]  <= a8;
+        a64_p[0]  <= a64;
+        a64b_p[0] <= a64b;
+        a8_p[0]   <= a8;
         for (int i = 1; i < RD_LATENCY; i++) begin
-          a64_p[i] <= a64_p[i-1];
-          a8_p[i]  <= a8_p[i-1];
+          a64_p[i]  <= a64_p[i-1];
+          a64b_p[i] <= a64b_p[i-1];
+          a8_p[i]   <= a8_p[i-1];
         end
       end
 
       always_comb begin
         for (int i = 0; i < 64; i++)
           rd64_data[i*8 +: 8] = mem[(a64_p[RD_LATENCY-1] + i) & (MEM_BYTES - 1)];
+        for (int i = 0; i < 64; i++)
+          rd64b_data[i*8 +: 8] = mem[(a64b_p[RD_LATENCY-1] + i) & (MEM_BYTES - 1)];
         for (int i = 0; i < 4; i++)
           rd8_data[i*8 +: 8] = mem[(a8_p[RD_LATENCY-1] + i) & (MEM_BYTES - 1)];
       end

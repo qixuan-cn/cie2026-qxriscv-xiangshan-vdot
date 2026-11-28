@@ -37,8 +37,9 @@ module tpu_sim_top #(
   output logic [3:0]  dbg_state
 );
 
-  logic [31:0]  mem_raddr, mem_s_raddr, mem_waddr;
-  logic [511:0] mem_rdata, mem_wdata;
+  logic [31:0]  mem_raddr, mem_raddr1, mem_s_raddr, mem_waddr;
+  logic [511:0] mem_rdata, mem_rdata1, mem_wdata;
+  logic [511:0] rd64b_data;
   logic [31:0]  mem_s_rdata;
   logic [63:0]  mem_wstrb;
   logic         mem_we;
@@ -55,6 +56,7 @@ module tpu_sim_top #(
     .cfg_we (cfg_we), .cfg_re (cfg_re), .cfg_addr (cfg_addr),
     .cfg_wdata (cfg_wdata), .cfg_rdata (cfg_rdata), .irq (irq),
     .mem_raddr (mem_raddr), .mem_rdata (mem_rdata),
+    .mem_raddr1 (mem_raddr1), .mem_rdata1 (mem_rdata1),
     .mem_s_raddr (mem_s_raddr), .mem_s_rdata (mem_s_rdata),
     .mem_we (mem_we), .mem_waddr (mem_waddr), .mem_wdata (mem_wdata),
     .mem_wstrb (mem_wstrb),
@@ -65,8 +67,9 @@ module tpu_sim_top #(
     .dbg_state (dbg_state)
   );
 
-  assign mem_rdata  = rd64_data;
-  assign mem_s_rdata= rd8_data;
+  assign mem_rdata   = rd64_data;
+  assign mem_rdata1  = rd64b_data;
+  assign mem_s_rdata = rd8_data;
   assign dram_rdata = dram_re ? dbg_data : 32'h0;
 
   always_comb begin
@@ -79,6 +82,7 @@ module tpu_sim_top #(
   tpu_mem_model #(.MEM_BYTES (MEM_BYTES), .RD_LATENCY (RD_LATENCY)) u_mem (
     .clk (clk),
     .rd64_addr (mem_raddr), .rd64_data (rd64_data),
+    .rd64b_addr (mem_raddr1), .rd64b_data (rd64b_data),
     .rd8_addr (mem_s_raddr), .rd8_data (rd8_data),
     .we (model_we), .waddr (model_waddr),
     .wdata (dram_we ? model_wdata : mem_wdata),

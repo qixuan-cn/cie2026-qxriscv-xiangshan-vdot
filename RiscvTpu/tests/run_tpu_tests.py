@@ -117,6 +117,10 @@ class Case:
     def watch_csr(self, addr: int, val: int):
         self.checks.append("E_CS %03x %08x" % (addr, val))
 
+    def watch_util(self, minpct: int):
+        """端到端 MAC 利用率门限：MAC/(总忙周期×1024)×100%。"""
+        self.checks.append("E_UTIL %d" % minpct)
+
     def watch_err(self, code: int):
         self.checks.append("E_ERR %02x" % code)
         self.expect_err = code
@@ -678,6 +682,20 @@ def all_cases() -> list[Case]:
                            flags=R.F_ACC, seed=406))
     cases.append(bf16_case("bf16_relu_4x4_k32", 4, 4, 32,
                            flags=R.F_RELU, seed=407))
+    # --- WPB=2 成对块（奇块尾 / 末块不足 / 各精度）
+    cases.append(gemm_case("wpb2_i8_8x8_k128", 8, 8, 128, 0, seed=500))
+    cases.append(gemm_case("wpb2_i8_8x8_k192", 8, 8, 192, 0, seed=501))
+    cases.append(gemm_case("wpb2_i8_8x8_k100", 8, 8, 100, 0, seed=502))
+    cases.append(gemm_case("wpb2_i8_64x8_k256",
+                           64, 8, 256, 0, flags=R.F_ACC, seed=503))
+    cases.append(fp8_case("wpb2_fp8e4m3_8x8_k192", 8, 8, 192, False, seed=510))
+    cases.append(fp8_case("wpb2_fp8e5m2_8x8_k100", 8, 8, 100, True, seed=511))
+    cases.append(bf16_case("wpb2_bf16_8x8_k96", 8, 8, 96, seed=520))
+    cases.append(bf16_case("wpb2_bf16_8x8_k100", 8, 8, 100, seed=521))
+    # --- WPB=2 MAC/cycle 利用率（大 K，端到端 ≥95%）
+    perf = gemm_case("wpb2_util_i8_64x8_k2048", 64, 8, 2048, 0, seed=530)
+    perf.watch_util(95)
+    cases.append(perf)
     # --- COPY
     cases.append(copy_d2d_case("copy_d2d_3x64_ldb128", 3, 64, 128, 64))
     cases.append(copy_d2d_case("copy_d2d_2x100_ldb128", 2, 100, 128, 100))

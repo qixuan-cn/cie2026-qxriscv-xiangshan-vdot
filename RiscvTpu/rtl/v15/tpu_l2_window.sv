@@ -35,6 +35,10 @@ module tpu_l2_window #(
   input  logic [31:0]   t_rd64_addr,
   output logic [511:0]  t_rd64_data,
 
+  // ---------------------------------------------------------- tile 64 B 读（第二口，WPB=2）
+  input  logic [31:0]   t_rd64b_addr,
+  output logic [511:0]  t_rd64b_data,
+
   // ---------------------------------------------------------- tile 32-bit 读
   input  logic [31:0]   t_rd32_addr,
   output logic [31:0]   t_rd32_data,
@@ -63,19 +67,21 @@ module tpu_l2_window #(
   localparam int IDX_W = $clog2(MEM_LINES);
 
   // ---------------------------------------------------------------- 地址解析
-  logic [IDX_W-1:0] t64_idx, t32_idx, tw_idx, bb_idx;
-  logic t64_ok, t32_ok, tw_ok, bb_ok;
+  logic [IDX_W-1:0] t64_idx, t64b_idx, t32_idx, tw_idx, bb_idx;
+  logic t64_ok, t64b_ok, t32_ok, tw_ok, bb_ok;
 
   always_comb begin
-    t64_idx = IDX_W'(t_rd64_addr >> 6);
-    t32_idx = IDX_W'(t_rd32_addr >> 6);
-    tw_idx  = IDX_W'(t_waddr     >> 6);
-    bb_idx  = IDX_W'(bb_addr     >> 6);
+    t64_idx  = IDX_W'(t_rd64_addr  >> 6);
+    t64b_idx = IDX_W'(t_rd64b_addr >> 6);
+    t32_idx  = IDX_W'(t_rd32_addr  >> 6);
+    tw_idx   = IDX_W'(t_waddr      >> 6);
+    bb_idx   = IDX_W'(bb_addr      >> 6);
 
-    t64_ok = (t_rd64_addr[5:0] == 6'd0) && ((t_rd64_addr >> 6) < 32'(PART));
-    t32_ok = (t_rd32_addr[1:0] == 2'd0) && ((t_rd32_addr >> 6) < 32'(PART));
-    tw_ok  = (t_waddr[5:0]     == 6'd0) && ((t_waddr     >> 6) < 32'(PART));
-    bb_ok  = (bb_addr[1:0]     == 2'd0) && ((bb_addr     >> 6) < 32'(PART));
+    t64_ok  = (t_rd64_addr[5:0]  == 6'd0) && ((t_rd64_addr  >> 6) < 32'(PART));
+    t64b_ok = (t_rd64b_addr[5:0] == 6'd0) && ((t_rd64b_addr >> 6) < 32'(PART));
+    t32_ok  = (t_rd32_addr[1:0]  == 2'd0) && ((t_rd32_addr  >> 6) < 32'(PART));
+    tw_ok   = (t_waddr[5:0]      == 6'd0) && ((t_waddr      >> 6) < 32'(PART));
+    bb_ok   = (bb_addr[1:0]      == 2'd0) && ((bb_addr      >> 6) < 32'(PART));
   end
 
   // ---------------------------------------------------------------- 端口合并
@@ -127,7 +133,7 @@ module tpu_l2_window #(
 
   // ---------------------------------------------------------------- L2 实例
   logic        l2_wr_ovf;
-  logic [511:0] l2_rd_data;
+  logic [511:0] l2_rd_data, l2_rd2_data;
   logic [31:0]  l2_rd32_data;
 
   /* verilator lint_off PINCONNECTEMPTY */
@@ -145,6 +151,11 @@ module tpu_l2_window #(
     .rd_line      (rd_line),
     .rd_data      (l2_rd_data),
     .rd_ovf       (),
+    .rd2_en       (1'b0),
+    .rd2_qid      (2'd0),
+    .rd2_line     (32'(t64b_idx)),
+    .rd2_data     (l2_rd2_data),
+    .rd2_ovf      (),
     .rd32_qid     (rd32_qid),
     .rd32_line    (rd32_line),
     .rd32_word    (rd32_word),
@@ -163,7 +174,8 @@ module tpu_l2_window #(
 
   assign dma_wr_ovf = l2_wr_ovf;
   assign dma_rd_data = l2_rd_data;
-  assign t_rd64_data = t64_ok ? l2_rd_data : 512'd0;
+  assign t_rd64_data  = t64_ok  ? l2_rd_data  : 512'd0;
+  assign t_rd64b_data = t64b_ok ? l2_rd2_data : 512'd0;
   assign t_rd32_data = t32_ok ? l2_rd32_data : 32'd0;
   assign bb_rdata    = bb_ok ? l2_rd32_data : 32'd0;
 

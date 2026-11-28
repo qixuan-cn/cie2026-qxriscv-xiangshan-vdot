@@ -365,6 +365,8 @@ module tpu_v2_top
     .dma_rd_data  (n_rd_data[SHNODE*512 +: 512]),
     .t_rd64_addr  (32'd0),
     .t_rd64_data  (),
+    .t_rd64b_addr (32'd0),
+    .t_rd64b_data (),
     .t_rd32_addr  (32'd0),
     .t_rd32_data  (),
     .t_we         (1'b0),

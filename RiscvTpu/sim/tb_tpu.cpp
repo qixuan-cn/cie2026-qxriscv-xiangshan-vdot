@@ -303,6 +303,27 @@ int main(int argc, char **argv) {
         std::snprintf(m, sizeof m, "CSR[%03x] got=%08x exp=%08x", addr, got, exp);
         fail(m);
       }
+    } else if (cmd == "E_UTIL") {
+      // 端到端口径：MAC / (总忙周期 × 1024) × 100%，峰值 1024 MAC/cycle（WPB=2）
+      int minpct;
+      is >> minpct;
+      uint64_t mac = (uint64_t)csr_read(0x028) |
+                     ((uint64_t)csr_read(0x02C) << 32);
+      uint64_t cyc = (uint64_t)csr_read(0x01C) |
+                     ((uint64_t)csr_read(0x020) << 32);
+      double u = cyc ? 100.0 * (double)mac / ((double)cyc * 1024.0) : 0.0;
+      g_checks++;
+      if (u + 1e-9 < (double)minpct) {
+        char m[160];
+        std::snprintf(m, sizeof m,
+                      "UTIL %.2f%% < %d%% (mac=%llu cycles=%llu)",
+                      u, minpct, (unsigned long long)mac,
+                      (unsigned long long)cyc);
+        fail(m);
+      } else {
+        std::printf("UTIL %.2f%% (mac=%llu cycles=%llu)\n",
+                    u, (unsigned long long)mac, (unsigned long long)cyc);
+      }
     } else if (cmd == "E_HALT") {
       g_checks++;
       if (dut->dbg_state != 6)

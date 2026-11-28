@@ -55,8 +55,8 @@ module tpu_v2_tile
 );
 
   // tile ↔ 本分片 L2
-  logic [31:0]  t_rd64_addr, t_rd32_addr, t_waddr;
-  logic [511:0] t_rd64_data, t_wdata;
+  logic [31:0]  t_rd64_addr, t_rd64b_addr, t_rd32_addr, t_waddr;
+  logic [511:0] t_rd64_data, t_rd64b_data, t_wdata;
   logic [31:0]  t_rd32_data;
   logic         t_we;
   logic [63:0]  t_wstrb;
@@ -75,6 +75,8 @@ module tpu_v2_tile
     .mac_ops     (mac_ops),
     .mem_raddr   (t_rd64_addr),
     .mem_rdata   (t_rd64_data),
+    .mem_raddr1  (t_rd64b_addr),
+    .mem_rdata1  (t_rd64b_data),
     .mem_s_raddr (t_rd32_addr),
     .mem_s_rdata (t_rd32_data),
     .mem_we      (t_we),
@@ -108,6 +110,8 @@ module tpu_v2_tile
     .dma_rd_data  (n_rd_data),
     .t_rd64_addr  (t_rd64_addr),
     .t_rd64_data  (t_rd64_data),
+    .t_rd64b_addr (t_rd64b_addr),
+    .t_rd64b_data (t_rd64b_data),
     .t_rd32_addr  (t_rd32_addr),
     .t_rd32_data  (t_rd32_data),
     .t_we         (t_we),

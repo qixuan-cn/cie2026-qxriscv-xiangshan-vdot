@@ -18,7 +18,7 @@ package tpu_pkg;
   localparam int ACT_NBLK   = ACT_ROWS * ACT_BLOCKS;   // 2048
   localparam int TMEM_WORDS = 16384;
 
-  localparam int WPB        = 1;       // V1 实际实现：1 个权重块/cycle
+  localparam int WPB        = 2;       // V2：每 cycle 2 个权重块（int8/fp8/bf16）
 
   localparam logic [31:0] TPU_ID = 32'h5254_5650;      // "RVTP"
   localparam logic [31:0] TPU_VERSION = {8'd1, 4'd0, 4'(WPB), 8'(MCOLS), 8'(D)};
