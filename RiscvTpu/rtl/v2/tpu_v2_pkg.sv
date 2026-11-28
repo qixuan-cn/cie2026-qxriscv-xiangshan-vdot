@@ -22,7 +22,6 @@ package tpu_v2_pkg;
   // 节点号：0..TILE_NUM-1 = 各 tile 私有 L2，TILE_NUM = 共享 L2。
   localparam int TPU_V2_NOC_SLOTS    = 4;                  // 命令虚通道/槽位数
   localparam int TPU_V2_SHARED_LINES = 16384;              // 共享 L2：16384 行 = 1 MiB
-  localparam int TPU_V2_SHARED_NODE  = TPU_V2_TILE_NUM;    // 共享 L2 的节点号
 
   localparam logic [31:0] V2_ID      = 32'h5254_5650;   // "RVTP"
   // [31:24]=2 家族 / [23:16]=0 次版本 / [15:8]=4 tile 数 / [7:0]=0x40 深度 D
@@ -35,6 +34,7 @@ package tpu_v2_pkg;
   // ---------------------------------------------------------------- V2 新增 CSR
   localparam logic [11:0] CS2_TILE_NUM    = 12'h300;   // RO：有效 tile 数
   localparam logic [11:0] CS2_TILE_STATUS = 12'h304;   // RO：每 tile 1 字节 {6'd0,err,busy}
+  localparam logic [11:0] CS2_TILE_SHAPE  = 12'h308;   // RO：[15:0]=TILE_M [31:16]=TILE_N
   localparam logic [11:0] CS2_TILE_PERF   = 12'h310;   // RO：TILE_PERF[i] = MAC 计数低 32 位
   localparam logic [11:0] CS2_NOC_STATUS = 12'h320;   // RO：[3:0]active [7:4]done [11:8]err [12]busy
 
@@ -58,8 +58,12 @@ package tpu_v2_pkg;
   localparam logic [11:0] CS2_NOC_ERR  = 12'h434;   // RO：bit i=1 表示槽位 i 参数非法
 
   // ---------------------------------------------------------------- 调度器
-  // 一条 GEMM(M,N,K) 按 TILE_M/TILE_N=64 切成 work item，轮转派发到空闲 tile。
-  localparam int TPU_V2_TILE_M = 64;
+  // 一条 GEMM(M,N,K) 按 TILE_M × TILE_N 切成 work item，轮转派发到空闲 tile。
+  // WP2.4：阵列维度是编译期参数，同一 RTL 生成两种配置（ar/08 §3.1）：
+  //   TPU_TILE_S = 32×64（入门卡），TPU_TILE_L = 64×64（高端卡）。
+  // 本增量默认 L 配置；顶层 tpu_v2_top 的 TILE_M/TILE_N 可被 -G 覆盖。
+  // S 配置（32×64）由顶层 -GTILE_M=32 覆盖得到，无需额外常量。
+  localparam int TPU_V2_TILE_M = 64;   // L 配置（默认）：64×64
   localparam int TPU_V2_TILE_N = 64;
   localparam logic [7:0] EV_NONE = 8'hFF;           // 事件号 0x00/0xFF = 无依赖/不置事件
 

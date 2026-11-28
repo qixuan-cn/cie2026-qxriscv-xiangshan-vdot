@@ -18,7 +18,10 @@
 module tpu_v2_top
   import tpu_v2_pkg::*;
 #(
-  parameter int TILE_NUM = TPU_V2_TILE_NUM
+  parameter int TILE_NUM = TPU_V2_TILE_NUM,
+  // WP2.4：tile 阵列维度（32×64 / 64×64），由调度器按此切分 work item
+  parameter int TILE_M   = TPU_V2_TILE_M,
+  parameter int TILE_N   = TPU_V2_TILE_N
 )(
   input  logic         clk,
   input  logic         rst_n,
@@ -53,7 +56,8 @@ module tpu_v2_top
   input  logic [3:0]   sh_wstrb,
   output logic [31:0]  sh_rdata,
   // ---------------------------------------------------------- 后门 tile 选择
-  input  logic [$clog2(TILE_NUM)-1:0] bd_tile,
+  // 支持 TILE_NUM=1 的单 tile 配置（$clog2(1)=0，端口宽度至少 1 bit）
+  input  logic [((TILE_NUM > 1) ? $clog2(TILE_NUM) : 1)-1:0] bd_tile,
   // ---------------------------------------------------------- 调试
   output logic [TILE_NUM-1:0]    dbg_busy,
   output logic [TILE_NUM*4-1:0]  dbg_state
@@ -62,7 +66,8 @@ module tpu_v2_top
   localparam int TILE_W = (TILE_NUM > 1) ? $clog2(TILE_NUM) : 1;
   localparam int SLOTS  = TPU_V2_NOC_SLOTS;
   localparam int NODES  = TILE_NUM + 1;
-  localparam int SHNODE = TPU_V2_SHARED_NODE;
+  localparam int SHNODE = TILE_NUM;              // 共享 L2 节点号 = tile 数
+  localparam logic [31:0] SHAPE_W = 32'(TILE_M) | (32'(TILE_N) << 16);
 
   // ---------------------------------------------------------------- tile 侧信号
   logic          t_start [TILE_NUM];
@@ -276,11 +281,13 @@ module tpu_v2_top
     rdata_comb = 32'd0;
     case (cfg_addr)
       CS2_ID:        rdata_comb = V2_ID;
-      CS2_VERSION:   rdata_comb = V2_VERSION;
+      // 版本号 [15:8] 为 tile 数，按实际参数反映（单 tile 构建不再谎报 4）
+      CS2_VERSION:   rdata_comb = {V2_VERSION[31:16], 8'(TILE_NUM), V2_VERSION[7:0]};
       CS2_TILE_NUM:  rdata_comb = 32'(TILE_NUM);
+      CS2_TILE_SHAPE: rdata_comb = SHAPE_W;
       CS2_TILE_STATUS: rdata_comb = tile_status_word;
       CS2_NOC_STATUS:  rdata_comb = noc_status_word;
-      CS2_DESC_ADDR:   rdata_comb = {26'd0, desc_sel_tile, desc_sel_word};
+      CS2_DESC_ADDR:   rdata_comb = {{(28-TILE_W){1'b0}}, desc_sel_tile, desc_sel_word};
       CS2_DESC_DATA:   rdata_comb = desc_mem[desc_sel_tile][desc_sel_word];
       CS2_CMD:         rdata_comb = 32'd0;      // 写触发，读 0
       CS2_DONE:        rdata_comb = {{(32-TILE_NUM){1'b0}}, done_st};
@@ -386,7 +393,7 @@ module tpu_v2_top
   /* verilator lint_on PINCONNECTEMPTY */
 
   // ---------------------------------------------------------------- 调度器
-  tpu_v2_sched #(.TILE_NUM (TILE_NUM)) u_sched (
+  tpu_v2_sched #(.TILE_NUM (TILE_NUM), .TILE_M (TILE_M), .TILE_N (TILE_N)) u_sched (
     .clk         (clk),
     .rst_n       (rst_n),
     .job_start   (sch_start_req),

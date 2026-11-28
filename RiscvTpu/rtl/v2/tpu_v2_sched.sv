@@ -29,7 +29,9 @@ module tpu_v2_sched
   import tpu_pkg::*;
   import tpu_v2_pkg::*;
 #(
-  parameter int TILE_NUM = TPU_V2_TILE_NUM
+  parameter int TILE_NUM = TPU_V2_TILE_NUM,
+  parameter int TILE_M   = TPU_V2_TILE_M,
+  parameter int TILE_N   = TPU_V2_TILE_N
 )(
   input  logic         clk,
   input  logic         rst_n,
@@ -53,8 +55,8 @@ module tpu_v2_sched
   output logic [511:0]        item_desc
 );
 
-  localparam int TM = TPU_V2_TILE_M;
-  localparam int TN = TPU_V2_TILE_N;
+  localparam int TM = TILE_M;
+  localparam int TN = TILE_N;
   localparam int TW = (TILE_NUM > 1) ? $clog2(TILE_NUM) : 1;
 
   typedef enum logic [1:0] {
