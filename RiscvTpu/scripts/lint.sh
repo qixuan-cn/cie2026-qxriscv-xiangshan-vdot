@@ -52,4 +52,98 @@ SIMARGS=("${ARGS[@]}")
 for f in "${SIM[@]}"; do SIMARGS+=("$ROOT/$f"); done
 lint tpu_sim_top "${SIMARGS[@]}"
 
+# ---------------------------------------------------------------- V1.5 真实 tile
+# 该路径复用 V1 全部数据通路模块，因此需要 V1 RTL + V1.5 外壳。
+VTILE=(
+  "${RTL[@]}"
+  rtl/v15/tpu_v15_pkg.sv
+  rtl/v15/tpu_v15_csr.sv
+  rtl/v15/tpu_cmd_proc.sv
+  rtl/v15/tpu_tile_adapter.sv
+  rtl/v15/tpu_ecc_secded.sv
+  rtl/v15/tpu_l2_smem.sv
+  rtl/v15/tpu_l2_window.sv
+  rtl/v15/tpu_dma_engine.sv
+  rtl/v15/tpu_v15_tile_top.sv
+)
+VTILESIM=(sim/v15/tpu_axi_slave.sv sim/v15/tpu_host_mem.sv sim/v15/tpu_v15_tile_sim_top.sv)
+
+VTARGS=()
+for f in "${VTILE[@]}"; do VTARGS+=("$ROOT/$f"); done
+lint tpu_v15_tile_top "${VTARGS[@]}"
+
+VTILESIMARGS=("${VTARGS[@]}")
+for f in "${VTILESIM[@]}"; do VTILESIMARGS+=("$ROOT/$f"); done
+lint tpu_v15_tile_sim_top "${VTILESIMARGS[@]}"
+
+# ---------------------------------------------------------------- AXI4-Lite → CSR 桥
+AXIL=(
+  rtl/v15/tpu_v15_pkg.sv
+  rtl/v15/tpu_v15_csr.sv
+  rtl/v15/tpu_axil_cfg.sv
+)
+AXILSIM=(sim/v15/tpu_axil_sim_top.sv)
+
+# 该路径只编译 csr 与桥，pkg 中 cmd_proc 专用的状态/操作码常量会报 UNUSEDPARAM，
+# 桥本身不涉及这些常量，按目标屏蔽。
+lint_axil() {
+  local top=$1; shift
+  local out
+  echo "== lint $top"
+  set +e
+  out=$("$VL" --lint-only -Wall -Wno-fatal -Wno-UNUSEDPARAM -sv --top-module "$top" "$@" 2>&1)
+  set -e
+  if echo "$out" | grep -qE '^%(Warning|Error)'; then
+    echo "$out" | grep -E '^%(Warning|Error)' | head -20
+    echo "  -> 有告警/错误"
+    fail=1
+  else
+    echo "  -> clean"
+  fi
+}
+
+AXILARGS=()
+for f in "${AXIL[@]}"; do AXILARGS+=("$ROOT/$f"); done
+lint_axil tpu_axil_cfg "${AXILARGS[@]}"
+
+AXILSIMARGS=("${AXILARGS[@]}")
+for f in "${AXILSIM[@]}"; do AXILSIMARGS+=("$ROOT/$f"); done
+lint_axil tpu_axil_sim_top "${AXILSIMARGS[@]}"
+
+# ---------------------------------------------------------------- AXI4-Lite + 真实 tile
+AXTILE=("${VTARGS[@]}" "$ROOT/rtl/v15/tpu_axil_cfg.sv" "$ROOT/rtl/v15/tpu_v15_axil_tile_top.sv")
+lint tpu_v15_axil_tile_top "${AXTILE[@]}"
+
+AXTILESIM=("${AXTILE[@]}" "$ROOT/sim/v15/tpu_axi_slave.sv" "$ROOT/sim/v15/tpu_host_mem.sv"
+           "$ROOT/sim/v15/tpu_v15_axil_sim_top.sv")
+lint tpu_v15_axil_sim_top "${AXTILESIM[@]}"
+
+# ---------------------------------------------------------------- PCIe 端点桩 + 顶层
+lint tpu_pcie_ep "$ROOT/rtl/v15/tpu_pcie_ep.sv"
+PCIE=("${AXTILE[@]}" "$ROOT/rtl/v15/tpu_pcie_ep.sv" "$ROOT/rtl/v15/tpu_pcie_top.sv")
+lint tpu_pcie_top "${PCIE[@]}"
+
+PCIESIM=("${PCIE[@]}" "$ROOT/sim/v15/tpu_axi_slave.sv" "$ROOT/sim/v15/tpu_host_mem.sv"
+         "$ROOT/sim/v15/tpu_v15_pcie_sim_top.sv")
+lint tpu_v15_pcie_sim_top "${PCIESIM[@]}"
+
+# ---------------------------------------------------------------- SECDED ECC / L2 SMEM
+lint tpu_ecc_secded "$ROOT/rtl/v15/tpu_ecc_secded.sv"
+lint tpu_l2_smem "$ROOT/rtl/v15/tpu_ecc_secded.sv" "$ROOT/rtl/v15/tpu_l2_smem.sv"
+lint tpu_l2_window "$ROOT/rtl/v15/tpu_ecc_secded.sv" "$ROOT/rtl/v15/tpu_l2_smem.sv" \
+                   "$ROOT/rtl/v15/tpu_l2_window.sv"
+lint tpu_dma_engine "$ROOT/rtl/v15/tpu_dma_engine.sv"
+
+DMA=(
+  rtl/v15/tpu_ecc_secded.sv
+  rtl/v15/tpu_l2_smem.sv
+  rtl/v15/tpu_dma_engine.sv
+  sim/v15/tpu_axi_slave.sv
+  sim/v15/tpu_dma_sim_top.sv
+)
+DMAARGS=()
+for f in "${DMA[@]}"; do DMAARGS+=("$ROOT/$f"); done
+lint tpu_axi_slave "${DMAARGS[@]}"
+lint tpu_dma_sim_top "${DMAARGS[@]}"
+
 exit $fail

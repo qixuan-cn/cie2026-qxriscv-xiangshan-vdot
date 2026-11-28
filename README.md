@@ -11,14 +11,14 @@
 
 本设计走**双结果双累加流**（一条指令产出两个独立 8-lane 部分和）与 **BitNet b1.58 三值融合**（16 MAC/指令、零乘法器、权重相对 INT8 4× 压缩），且不修改既有 VFu 与调度器。
 
-### RiscvTpu：把创新从"指令"推到"系统"（V1 已实现）
+### RiscvTpu：把创新从"指令"推到"系统"（V1 已实现，V1.5 系统外壳已跑通）
 
 一句话：**openTPU 用私有宏指令做 TPU，我们用 RISC-V 做 TPU** —— 同一套 RISC-V 指令流从标量核贯到 tile 引擎，不加 opcode、不换工具链。规格基线见 [RiscvTpu/](RiscvTpu/README.md)。
 
 | 层次 | 创新点 | 现状 | 对照 |
 |---|---|---|---|
 | **指令级** | 双结果双累加流 + 三值融合；INT4 单位 MAC 面积仅为 INT8 的 1/4 | 已实测 | 对标量 9.8×、对 RVV 11.8× |
-| **架构级** | **三层计算塔**：标量核（控制/采样）→ RVV + `vdot` 三指令（GEMV/epilogue/量化）→ MXU tile 引擎（GEMM）；控制面是 64 B 描述符 + CSR，**除已有三条 `vdot` 外 opcode 零新增** | **V1 已实现**：8 个 SV 模块 + 41/41 tile 用例 + 28/28 设备级 difftest | openTPU 需 16 条私有宏指令 + 自研编译器 |
+| **架构级** | **三层计算塔**：标量核（控制/采样）→ RVV + `vdot` 三指令（GEMV/epilogue/量化）→ MXU tile 引擎（GEMM）；控制面是 64 B 描述符 + CSR，**除已有三条 `vdot` 外 opcode 零新增** | **V1 已实现**：8 个 SV 模块 + 41/41 tile 用例 + 28/28 设备级 difftest；**V1.5**：SQ/CQ + AXI4-Lite BAR0 + 片上 L2 + DMA + 中断向量化 + PCIe EP/MSI-X + 驱动与描述符生成器 | openTPU 需 16 条私有宏指令 + 自研编译器 |
 | **应用级** | **"位宽即速度"的端侧推理**：prefill 计算受限、decode 带宽受限，同一流水按 `prec` 在 int8/int4/三值间切换 | 规划 | 7B 模型 decode 上限 2.4 / 4.9 / 9.8 tok/s（17.07 GB/s） |
 
 三个落地方案：
@@ -55,6 +55,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 阶段三 | NEMU 扩展、协同仿真、基线对比与加速分析 | **完成（三模式）**：3032 用例 / 4551 结果字 / 0 fail，三模式 boundary 全 PASS；单元级 3 cycle / 1.0 inst/cycle，MAC/cycle = 8:16:16；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界）**（INT8，NITER=2000） |
 | 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；PDK 签核待实施 |
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
+| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成**：lint 17 目标零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等测试全 PASS；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证 |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -128,6 +129,45 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 
 > **状态**：RiscvTpu V1 已实现并自测通过；**未改动 `vdot` FU 与香山补丁**，两者保持独立。面积/频率/吞吐除标注"实测"者外仍为预算或目标值。T3b（接 RTL 整机）依赖 07 文 D8/D9 的 AXI 壳，尚未启动。
 
+## RiscvTpu V1.5：从 tile 到"可被主机驱动"的系统外壳（已实现）
+
+V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主机可用的系统面（设计见 [ar/07_V1.5_详细设计.md](ar/07_V1.5_详细设计.md)）：
+
+| 模块 | 作用 |
+|---|---|
+| `tpu_v15_csr` | BAR0 寄存器窗口：队列基址/深度、门铃、CSR、DMA、错误与中断状态 |
+| `tpu_cmd_proc` | 轮转取 SQ 条目 → 读 64/128 B 描述符 → 形状/对齐校验 → 派发 → 写 CQ |
+| `tpu_tile_adapter` | 把 V1 `tpu_top` 的固定后门映射到描述符地址，接片上 L2 |
+| `tpu_l2_smem` / `tpu_l2_window` | 按队列分区的片上 L2（SECDED ECC）+ 字节地址窗口 |
+| `tpu_dma_engine` | AXI4 主口 512-bit 突发，主机 ↔ L2，支持 `OP_DMA` 描述符 |
+| `tpu_axil_cfg` | BAR0 AXI4-Lite → CSR 桥 |
+| `tpu_pcie_ep` / `tpu_pcie_top` | 最小 Type-0 配置空间 + MSI-X 5 向量桩，并整合 BAR0/中断 |
+
+关键能力：
+
+- **描述符驱动 + 队列**：4 个 SQ/CQ、轮转公平调度、64/128 B 描述符；`OP_GEMM/COPY/QUANT/BAR/NOP/END/DMA`。
+- **DMA**：CSR 单次 DMA 与 `OP_DMA` 描述符共用引擎，CSR 优先；错误码落 `CS_ERROR`（`E_DMA/E_ADDR_ALIGN/E_TIMEOUT/E_AXI_SLVERR` 等）。
+- **中断向量化**：4 队列向量 + 1 错误向量；`IRQ_STATUS(0x208)`/`IRQ_VEC(0x20C)`，`IRQ_CFG[2]` 使能错误向量。
+- **PCIe 形态**：VID/DID、CLASS、BAR0 4 KB 尺寸探测、MSI-X 表/PBA、逐向量屏蔽。
+- **主机软件**：`drv/tpu_lib.{h,c}` 提供 open/队列/提交/等待/中断/错误；`drv/tpu_uapi.h` 提供 GEMM/COPY/QUANT/NOP/DMA 生成器与形状推导，`tpu_submit_desc(_q)` 一次完成"写描述符 + 提交"。
+
+验证（`RiscvTpu/scripts/`，全部本机可复跑）：
+
+```bash
+bash RiscvTpu/scripts/lint.sh            # 17 个目标 Verilator -Wall 零告警
+bash RiscvTpu/scripts/v15_smoke.sh       # 冒烟：SQ→描述符→tile→CQ（正常 + 错误）
+bash RiscvTpu/scripts/drv_test.sh        # 驱动端到端：open/队列/提交/中断/错误/回绕
+bash RiscvTpu/scripts/v15_tile_test.sh   # tile：COPY/NOP/GEMM/多队列/IRQ 屏蔽/轮转
+bash RiscvTpu/scripts/v15_axil_test.sh   # BAR0 AXI4-Lite→CSR 桥
+bash RiscvTpu/scripts/v15_axil_tile_test.sh
+bash RiscvTpu/scripts/v15_ecc_test.sh    # SECDED 单比特纠错 / 双比特检出
+bash RiscvTpu/scripts/v15_l2_test.sh     # L2 分区、ECC、越界
+bash RiscvTpu/scripts/v15_dma_test.sh    # AXI4 多拍突发、越界/非法长度
+bash RiscvTpu/scripts/v15_l2_tile_test.sh # DMA→L2→GEMM/COPY→DMA 端到端 + OP_DMA
+bash RiscvTpu/scripts/v15_pcie_test.sh   # 配置空间/BAR0 尺寸/MSI-X/错误向量
+bash RiscvTpu/scripts/v15_desc_test.sh   # 描述符生成器 + runtime 提交
+```
+
 ## 当前环境（2026-11-01）
 
 工作区已迁移到 `/home/dbqxxs/xsriscv/cieriscv`，主机为 Debian 13 / 48 核 / 31 GiB。工具可用性决定哪些证据能复跑：
@@ -161,16 +201,20 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 ├── rtl/
 │   ├── verilog/VDot.v   # 三模式 RTL（INT8 / INT4 双结果 / 三值双结果，已验证）
 │   └── chisel/          # VDot.scala（已编译）+ VDotCore.sv（生成的 SV）+ VDotWrap.v（端口适配壳）
-├── RiscvTpu/            # 已实现：tile 级 TPU（V1 三精度 MXU + 设备级 difftest）
+├── ar/                  # RiscvTpu V1.5/V2/V3 设计与开发计划（Markdown，含 A 系列 WBS）
+├── RiscvTpu/            # 已实现：tile 级 TPU（V1 三精度 MXU + V1.5 系统外壳）
 │   ├── README.md        # 项目入口：快速验证、已定决策、文档索引
 │   ├── TODO.md          # 待办与待决策（每日交接）
 │   ├── docs/            # 01 可行性 … 08 验证工具链与 difftest（8 篇）
-│   ├── rtl/             # 8 个 SV 模块：tpu_top / mxu / tmem / act / quant / copy / csr / pkg
+│   ├── rtl/             # V1 8 个 SV 模块：tpu_top / mxu / tmem / act / quant / copy / csr / pkg
+│   │   └── v15/         # V1.5：csr / cmd_proc / tile_adapter / l2 / dma / axil_cfg / pcie_ep / top
 │   ├── sim/             # 存储模型、仿真顶层、fp32/tile testbench
 │   │   ├── difftest/    #   设备级 difftest：C 参考模型 + DUT 封装 + 主循环
-│   │   └── emu/         #   T3a：emu 宿主侧 MMIO 适配层与自检
+│   │   ├── emu/         #   T3a：emu 宿主侧 MMIO 适配层与自检
+│   │   └── v15/         #   V1.5 仿真外壳与 testbench（smoke/drv/tile/l2/ecc/dma/pcie/desc）
+│   ├── drv/             # 驱动与 UAPI：tpu_lib + tpu_uapi + 仿真后端
 │   ├── tests/           # ref_tpu.py 黄金模型；difftest/gen_desc_stream.py 描述符流
-│   └── scripts/         # lint / regress / difftest / emu_selftest
+│   └── scripts/         # lint / regress / difftest / emu_selftest / v15_*
 ├── patches/
 │   ├── nemu-vdot.patch  # NEMU 三模式扩展补丁（3 文件，170 行）
 │   ├── xiangshan-vdot.patch  # 香山三模式集成补丁（5 文件，+157/−7）

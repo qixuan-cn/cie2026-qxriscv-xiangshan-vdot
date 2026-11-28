@@ -1,0 +1,166 @@
+//=============================================================================
+// tpu_l2_smem.sv -- V1.5 片上 L2 SMEM（qid 分区 + SECDED ECC）
+//
+// 每条 64 B 行按 16 个 32-bit 字存放，每字独立 SECDED（7 bit 校验），
+// 读时纠单比特/检出双比特并计数。队列按 qid 均分容量：第 q 个队列只能
+// 访问 [q*PART, (q+1)*PART) 的行号；行号 >= PART 视为分区越界。
+//
+// 端口说明：
+//   * 主读口：整行 512-bit 组合读（DMA/tile 64 B 读）；
+//   * 副读口：单字 32-bit 组合读（tile scale 读/仿真后门），不计 ECC 统计；
+//   * 写口：整行 512-bit + 字节掩码，未选中的字节保持原值。
+//
+// 本模块只做存储与 ECC；填数/回写由 dma_engine 或测试后门驱动。
+//=============================================================================
+module tpu_l2_smem #(
+  parameter int MEM_LINES = 4096,   // 总行数（需能被 4 整除）
+  parameter int NQ        = 4
+) (
+  input  logic          clk,
+  input  logic          rst_n,
+
+  // ---------------------------------------------------------- 写口（DMA/后门/tile）
+  input  logic          wr_en,
+  input  logic [1:0]    wr_qid,
+  input  logic [31:0]   wr_line,
+  input  logic [511:0]  wr_data,
+  input  logic [63:0]   wr_strb,
+  output logic          wr_ovf,
+
+  // ---------------------------------------------------------- 主读口（整行）
+  input  logic          rd_en,
+  input  logic [1:0]    rd_qid,
+  input  logic [31:0]   rd_line,
+  output logic [511:0]  rd_data,
+  output logic          rd_ovf,
+
+  // ---------------------------------------------------------- 副读口（单字）
+  input  logic [1:0]    rd32_qid,
+  input  logic [31:0]   rd32_line,
+  input  logic [3:0]    rd32_word,
+  output logic [31:0]   rd32_data,
+
+  // ---------------------------------------------------------- ECC 状态
+  output logic          ecc_1bit_pulse,
+  output logic          ecc_2bit_pulse,
+  output logic [31:0]   ecc_1bit_cnt,
+  output logic [31:0]   ecc_2bit_cnt,
+
+  // ---------------------------------------------------------- 故障注入
+  input  logic          inj_en,
+  input  logic [1:0]    inj_qid,
+  input  logic [31:0]   inj_line,
+  input  logic [3:0]    inj_word,
+  input  logic [4:0]    inj_bit
+);
+
+  localparam int PART  = MEM_LINES / NQ;
+  localparam int WPL   = 16;                 // 64 B / 4 B
+  localparam int IDX_W = $clog2(MEM_LINES);  // 行号索引位宽
+
+  logic [31:0] mem_data [MEM_LINES][WPL];
+  logic [6:0]  mem_ecc  [MEM_LINES][WPL];
+
+  logic [IDX_W-1:0] abs_w, abs_r, abs_r32, abs_i;
+  logic wr_ok, rd_ok, inj_ok;
+
+  always_comb begin
+    abs_w   = IDX_W'(int'(wr_qid) * PART + int'(wr_line));
+    abs_r   = IDX_W'(int'(rd_qid) * PART + int'(rd_line));
+    abs_r32 = IDX_W'(int'(rd32_qid) * PART + int'(rd32_line));
+    abs_i   = IDX_W'(int'(inj_qid) * PART + int'(inj_line));
+    wr_ok   = (wr_line  < 32'(PART));
+    rd_ok   = (rd_line  < 32'(PART));
+    inj_ok  = (inj_line < 32'(PART));
+  end
+
+  assign wr_ovf = wr_en && !wr_ok;
+  assign rd_ovf = rd_en && !rd_ok;
+
+  // 写数据按字节掩码与旧值合并（未选中字节保持）
+  logic [511:0] wr_merged;
+  always_comb begin
+    for (int i = 0; i < WPL; i++) begin
+      for (int b = 0; b < 4; b++) begin
+        wr_merged[i*32 + b*8 +: 8] =
+            wr_strb[i*4 + b] ? wr_data[i*32 + b*8 +: 8]
+                             : mem_data[abs_w][i][b*8 +: 8];
+      end
+    end
+  end
+
+  // ---------------------------------------------------------------- ECC lanes
+  logic [511:0] dec_data;
+  logic [15:0]  corr, dbl;
+  logic [6:0]   enc_code [WPL];
+
+  generate
+    for (genvar i = 0; i < WPL; i++) begin : g_lane
+      tpu_ecc_secded u_ecc (
+        .enc_data     (wr_merged[i*32 +: 32]),
+        .enc_code     (enc_code[i]),
+        .dec_data     (mem_data[abs_r][i]),
+        .dec_code     (mem_ecc[abs_r][i]),
+        .dec_data_out (dec_data[i*32 +: 32]),
+        .dec_corrected(corr[i]),
+        .dec_double   (dbl[i])
+      );
+    end
+  endgenerate
+
+  // 副读口：单独一条 ECC 解码通道
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic [6:0]  enc_r32_dummy;
+  logic [31:0] enc_r32_data_dummy;
+  logic        corr_r32, dbl_r32;
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic [31:0] rd32_word_data;
+
+  /* verilator lint_off PINCONNECTEMPTY */   // 编码侧不参与读通路
+  tpu_ecc_secded u_ecc_r32 (
+    .enc_data     (32'd0),
+    .enc_code     (),
+    .dec_data     (mem_data[abs_r32][int'(rd32_word)]),
+    .dec_code     (mem_ecc[abs_r32][int'(rd32_word)]),
+    .dec_data_out (rd32_word_data),
+    .dec_corrected(corr_r32),
+    .dec_double   (dbl_r32)
+  );
+  /* verilator lint_on PINCONNECTEMPTY */
+
+  assign rd32_data = (rd32_line < 32'(PART)) ? rd32_word_data : 32'd0;
+
+  // ---------------------------------------------------------------- 读写
+  always_ff @(posedge clk) begin
+    if (wr_en && wr_ok) begin
+      for (int i = 0; i < WPL; i++) begin
+        mem_data[abs_w][i] <= wr_merged[i*32 +: 32];
+        mem_ecc[abs_w][i]  <= enc_code[i];
+      end
+    end
+    if (inj_en && inj_ok)
+      mem_data[abs_i][int'(inj_word)] <= mem_data[abs_i][int'(inj_word)] ^
+                                         (32'd1 << inj_bit);
+  end
+
+  always_comb begin
+    rd_data = rd_ok ? dec_data : 512'd0;
+  end
+
+  // ---------------------------------------------------------------- ECC 统计
+  always_comb begin
+    ecc_1bit_pulse = rd_en && rd_ok && (|corr);
+    ecc_2bit_pulse = rd_en && rd_ok && (|dbl);
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      ecc_1bit_cnt <= 32'd0;
+      ecc_2bit_cnt <= 32'd0;
+    end else begin
+      if (rd_en && rd_ok && (|corr)) ecc_1bit_cnt <= ecc_1bit_cnt + 32'd1;
+      if (rd_en && rd_ok && (|dbl))  ecc_2bit_cnt <= ecc_2bit_cnt + 32'd1;
+    end
+  end
+
+endmodule
