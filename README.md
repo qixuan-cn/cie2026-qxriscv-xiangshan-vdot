@@ -55,7 +55,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 阶段三 | NEMU 扩展、协同仿真、基线对比与加速分析 | **完成（三模式）**：3032 用例 / 4551 结果字 / 0 fail，三模式 boundary 全 PASS；单元级 3 cycle / 1.0 inst/cycle，MAC/cycle = 8:16:16；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界）**（INT8，NITER=2000） |
 | 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；PDK 签核待实施 |
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
-| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成**：lint 17 目标零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等测试全 PASS；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；L5 系统级用例（G6 桩级）串联配置→队列→DMA→中断→错误全通过 |
+| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等测试全 PASS；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；L5 系统级用例（G6 桩级）串联配置→队列→DMA→中断→错误全通过；PCIe 内核驱动（probe/BAR0/MSI-X/DMA/字符设备）与用户态真卡后端可编译，`ECC_STATUS/L2_CTRL` 寄存器已补齐 |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -131,11 +131,11 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 
 ## RiscvTpu V1.5：从 tile 到"可被主机驱动"的系统外壳（已实现）
 
-V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主机可用的系统面（设计见 [ar/07_V1.5_详细设计.md](ar/07_V1.5_详细设计.md)）：
+V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主机可用的系统面（设计见 [ar/07_V1.5_详细设计.md](ar/07_V1.5_详细设计.md)）。发布 tag：**`v1.5.0`**（A1–A29）。
 
 | 模块 | 作用 |
 |---|---|
-| `tpu_v15_csr` | BAR0 寄存器窗口：队列基址/深度、门铃、CSR、DMA、错误与中断状态 |
+| `tpu_v15_csr` | BAR0 寄存器窗口：队列基址/深度、门铃、CSR、DMA、错误/中断状态、`ECC_STATUS`/`L2_CTRL` 遥测 |
 | `tpu_cmd_proc` | 轮转取 SQ 条目 → 读 64/128 B 描述符 → 形状/对齐校验 → 派发 → 写 CQ |
 | `tpu_tile_adapter` | 把 V1 `tpu_top` 的固定后门映射到描述符地址，接片上 L2 |
 | `tpu_l2_smem` / `tpu_l2_window` | 按队列分区的片上 L2（4 MiB、4 bank 行交错、SECDED ECC）+ 字节地址窗口 |
