@@ -6,6 +6,14 @@ out/
 *.a
 *.so
 
+# 内核模块就地构建产物（drv/kernel；推荐用 build/kdrv 外部构建）
+*.ko
+*.mod
+*.mod.c
+*.symvers
+*.order
+.*.cmd
+
 # 仿真波形与大文件
 *.vcd
 *.fst

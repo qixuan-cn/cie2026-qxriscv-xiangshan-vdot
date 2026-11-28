@@ -152,6 +152,7 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 - **片上 L2**：4 MiB（每队列 1 MiB）、4 bank 行交错、SECDED 单比特纠错/双比特检出。
 - **AXI4 主口**：512-bit 突发（单次最多 256 拍）、读 outstanding×4、写突发 AW→W→B，`dma_engine` 复用 `tpu_mem_if`。
 - **主机软件**：`drv/tpu_lib.{h,c}` 提供 open/队列/提交/等待/中断/错误；`drv/tpu_uapi.h` 提供 GEMM/COPY/QUANT/NOP/DMA 生成器与形状推导，`tpu_submit_desc(_q)` 一次完成"写描述符 + 提交"。
+- **内核驱动**：`drv/kernel/tpu_pci.c` 提供 PCIe probe/remove、BAR0 映射与 `CSR_ID` 校验、MSI-X（回退 INTx）、32-bit 一致性 DMA 区与 `/dev/tpuN`（ioctl/mmap）；`drv/tpu_backend_pcie.c` 把 BAR0+DMA 区封装成 `tpu_lib` 后端，真卡与仿真共用同一套队列/描述符代码。
 
 验证（`RiscvTpu/scripts/`，全部本机可复跑）：
 
@@ -159,6 +160,7 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 bash RiscvTpu/scripts/lint.sh            # 21 个目标 Verilator -Wall 零告警
 bash RiscvTpu/scripts/v15_smoke.sh       # 冒烟：SQ→描述符→tile→CQ（正常 + 错误）
 bash RiscvTpu/scripts/drv_test.sh        # 驱动端到端：open/队列/提交/中断/错误/回绕
+bash RiscvTpu/scripts/kdrv_test.sh       # 内核驱动+用户态真卡后端：编译 tpu_pci.ko，无卡则诚实 SKIP
 bash RiscvTpu/scripts/v15_tile_test.sh   # tile：COPY/NOP/GEMM/多队列/IRQ 屏蔽/轮转
 bash RiscvTpu/scripts/v15_axil_test.sh   # BAR0 AXI4-Lite→CSR 桥
 bash RiscvTpu/scripts/v15_axil_tile_test.sh
@@ -216,7 +218,7 @@ bash RiscvTpu/scripts/v15_system_test.sh # L5 系统级：配置→BAR0→4 队�
 │   │   ├── difftest/    #   设备级 difftest：C 参考模型 + DUT 封装 + 主循环
 │   │   ├── emu/         #   T3a：emu 宿主侧 MMIO 适配层与自检
 │   │   └── v15/         #   V1.5 仿真外壳与 testbench（smoke/drv/tile/l2/ecc/dma/pcie/desc）
-│   ├── drv/             # 驱动与 UAPI：tpu_lib + tpu_uapi + 仿真后端
+│   ├── drv/             # 驱动与 UAPI：tpu_lib + tpu_uapi + 仿真后端；kernel/ PCIe 内核驱动 + 真卡后端
 │   ├── tests/           # ref_tpu.py 黄金模型；difftest/gen_desc_stream.py 描述符流
 │   └── scripts/         # lint / regress / difftest / emu_selftest / v15_*
 ├── patches/
