@@ -241,6 +241,43 @@ def epilogue(acc: int, Sw, Sa, W: int, c_old=None, flags: int = 0) -> np.float32
     return np.float32(y)
 
 
+def pack_wscale_group(sg_list) -> bytes:
+    """int4 group 量化：每列 ngrp 个连续 fp32 组尺度（无 Sw/dw/乘子）。"""
+    return b"".join(np.float32(s).tobytes() for s in sg_list)
+
+
+def gemm_group_tile(m: int, n: int, k: int, G: int, prec: int,
+                    wblk, ablk, sgcol,
+                    flags: int = 0, c_old=None):
+    """int4 group 量化 tile：组内精确整数、组间 fp32 累加（组升序）。
+
+    wblk(col, b) -> 权重块字节；ablk(j, b) -> int8 激活块字节；
+    sgcol(col, gi) -> 该组 fp32 尺度。块号 b = 元素 // D。
+    """
+    ngrp = (k + G - 1) // G
+    out = [[np.float32(0.0)] * n for _ in range(m)]
+    for j in range(m):
+        for col in range(n):
+            y = np.float32(0.0)
+            for gi in range(ngrp):
+                lo = gi * G
+                hi = min(lo + G, k)
+                isum = 0
+                for e in range(lo, hi):
+                    b = e // D
+                    a = a_elem(ablk(j, b), e % D)
+                    w = w_elem(wblk(col, b), e % D, prec)
+                    isum += a * w
+                Sg = np.float32(sgcol(col, gi))
+                y = fp_add(y, fp_mul(i2f(isum), Sg))
+            if (flags & F_RELU) and y < 0:
+                y = np.float32(0.0)
+            if (flags & F_ACC) and c_old is not None:
+                y = fp_add(c_old(j, col), y)
+            out[j][col] = np.float32(y)
+    return out
+
+
 def gemm_tile(m: int, n: int, k: int, prec: int,
               wblk, ablk, wscale, ascale,
               flags: int = 0, c_old=None, k0: int = 0):

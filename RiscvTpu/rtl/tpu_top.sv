@@ -67,6 +67,7 @@ module tpu_top
   logic [7:0]  d_op, d_flags;
   logic [3:0]  d_sbuf;
   logic [1:0]  d_prec;
+  logic [1:0]  d_group;            // w0[23:22]：int4 group 量化码
   logic [31:0] d_m, d_n, d_k;
   logic [31:0] d_a, d_b, d_c, d_scale;
   logic [31:0] d_lda, d_ldb, d_ldc;
@@ -93,6 +94,7 @@ module tpu_top
   assign d_flags   = w0[15:8];
   assign d_sbuf    = w0[19:16];
   assign d_prec    = w0[21:20];
+  assign d_group   = w0[23:22];
   assign d_m       = w1;
   assign d_n       = w2;
   assign d_k       = w3;
@@ -162,7 +164,9 @@ module tpu_top
     chk_err = E_NONE;
     if (cur_addr[5:0] != 6'd0)
       chk_err = E_DESC_ALIGN;
-    else if ((w0[31:22] != 0) || (w12[31:16] != 0) || (w15[31:16] != 0) ||
+    else if ((w0[31:24] != 0) ||
+             ((w0[23:22] != 0) && (d_prec != 2'd1)) ||
+             (w12[31:16] != 0) || (w15[31:16] != 0) ||
              ((d_flags & ~FLAGS_V1) != 8'd0) || (d_prec == 2'b11))
       chk_err = E_DESC_FLAGS;
     else if (!((d_op == OP_GEMM) || (d_op == OP_COPY) || (d_op == OP_QUANT) ||
@@ -177,7 +181,8 @@ module tpu_top
       else if (32'(d_b) + d_m * 32'(ACT_BLOCKS) > 32'(ACT_NBLK))
         chk_err = E_DESC_RANGE;
       else if ((d_a[3:0] != 0) || (d_ldc[1:0] != 0) ||
-               ((d_prec == 2'd0) ? (d_scale[1:0] != 0) : (d_scale[2:0] != 0)))
+               ((d_prec == 2'd0 || d_group != 2'd0) ? (d_scale[1:0] != 0)
+                                                    : (d_scale[2:0] != 0)))
         chk_err = E_ADDR_ALIGN;
       else if (32'(d_c) + (d_m - 32'd1) * (d_ldc >> 2) + d_n > 32'(TMEM_WORDS))
         chk_err = E_DESC_RANGE;
@@ -395,7 +400,7 @@ module tpu_top
     .clk (clk), .rst_n (rst_n),
     .start (mxu_start),
     .d_m (7'(d_m)), .d_n (16'(d_n)), .d_k (16'(d_k)),
-    .d_prec (d_prec), .d_flags (d_flags),
+    .d_prec (d_prec), .d_group (d_group), .d_flags (d_flags),
     .d_a_addr (d_a), .d_scale_addr (d_scale),
     .d_srs (d_srs), .d_k0 (d_k0),
     .d_lda (d_lda), .d_ldc (d_ldc), .d_c_addr (d_c), .d_b_addr (d_b),

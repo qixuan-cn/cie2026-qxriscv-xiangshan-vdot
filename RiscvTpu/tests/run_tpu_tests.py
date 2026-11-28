@@ -79,8 +79,10 @@ def build_sim(rebuild: bool) -> None:
 
 # ---------------------------------------------------------------- 描述符
 def desc_words(op, flags=0, sbuf=0, prec=0, m=1, n=1, k=64, a=0, b=0, c=TM_C,
-               lda=64, ldb=0, ldc=4, sc=0, nxt=0, k0=0, tmo=0, seq=0, srs=0):
-    w0 = (op & 0xFF) | ((flags & 0xFF) << 8) | ((sbuf & 0xF) << 16) | ((prec & 3) << 20)
+               lda=64, ldb=0, ldc=4, sc=0, nxt=0, k0=0, tmo=0, seq=0, srs=0,
+               group=0):
+    w0 = (op & 0xFF) | ((flags & 0xFF) << 8) | ((sbuf & 0xF) << 16) | \
+         ((prec & 3) << 20) | ((group & 3) << 22)
     return [w0, m, n, k, a, b, c, lda, ldb, ldc, sc, nxt, k0, tmo, seq, srs]
 
 
@@ -243,6 +245,80 @@ def gemm_case(name: str, m: int, n: int, k: int, prec: int, *,
     return cs
 
 
+# ---------------------------------------------------------------- group 量化用例
+GROUP_CODE = {32: 1, 64: 2, 128: 3}
+
+
+def group_gemm_case(name: str, m: int, n: int, k: int, G: int, *,
+                    flags: int = 0, seed: int = 1, c_base: int = TM_C) -> Case:
+    """int4 group 量化：组内精确整数、组间 fp32 累加。"""
+    rng = random.Random(seed)
+    prec = 1
+    kb = (k + R.D - 1) // R.D
+    ngrp = (k + G - 1) // G
+    cs = Case(name)
+
+    # ---- 权重（int4，紧凑 32 B/块）
+    blk_bytes = R.BLK_BYTES[prec]
+    lda = blk_bytes * kb
+    blob = {}
+    for col in range(n):
+        for b in range(kb):
+            vals = [rng.randint(-8, 7) for _ in range(R.D)]
+            raw = R.pack_row(vals, prec)
+            blkb = raw + bytes(blk_bytes - len(raw))
+            blob[(col, b)] = R.pad_block(blkb)
+            cs.dram(WA + col * lda + b * blk_bytes, blkb)
+
+    # ---- 组尺度：每列 ngrp 个连续 fp32
+    sg = []
+    for col in range(n):
+        lst = [np.float32(2.0 ** rng.randint(-10, -6)) for _ in range(ngrp)]
+        sg.append(lst)
+        cs.dram(SC + col * ngrp * 4, R.pack_wscale_group(lst))
+
+    # ---- 激活（int8），组模式不使用 ACT scale
+    act = {}
+    for j in range(m):
+        for b in range(kb):
+            vals = [rng.randint(-128, 127) for _ in range(R.D)]
+            act[(j, b)] = R.pad_block(R.pack_row(vals, 0))
+            cs.act(j * R.ACT_BLOCKS + b, act[(j, b)],
+                   R.pack_ascale_rec(np.float32(1.0), [0, 0, 0, 0]))
+
+    # ---- ACC 旧值
+    c_old = None
+    if flags & R.F_ACC:
+        matrix = {(j, col): np.float32(rng.uniform(-4.0, 4.0))
+                  for j in range(m) for col in range(n)}
+        c_old = lambda j, col: matrix[(j, col)]
+        ldc = 4 * n
+        for j in range(m):
+            for col in range(n):
+                cs.tmem(c_base + j * (ldc // 4) + col, c_old(j, col))
+
+    ldc = 4 * n
+    words = desc_words(0x01, flags=flags, prec=prec, m=m, n=n, k=k,
+                       a=WA, b=0, c=c_base, lda=lda, ldb=0, ldc=ldc,
+                       sc=SC, nxt=0, k0=0, srs=0, group=GROUP_CODE[G])
+    cs.lines.append(x_command(DESC, words))
+
+    exp = R.gemm_group_tile(m, n, k, G, prec,
+                            lambda col, b: blob[(col, b)],
+                            lambda j, b: act[(j, b)],
+                            lambda col, gi: sg[col][gi],
+                            flags=flags, c_old=c_old)
+    for j in range(m):
+        for col in range(n):
+            cs.watch_tmem(c_base + j * (ldc // 4) + col, exp[j][col])
+
+    cs.go(DESC)
+    cs.watch_csr(CS_ICOUNT, 1)
+    cs.watch_csr(CS_RET_I4, 1)
+    cs.expect_halt()
+    return cs
+
+
 # ---------------------------------------------------------------- COPY 用例
 def copy_d2d_case(name: str, m: int, nbytes: int, ldb: int, ldc: int,
                   seed: int = 3) -> Case:
@@ -400,6 +476,19 @@ def all_cases() -> list[Case]:
                            flags=R.F_ACC, seed=107))
     # --- k0 分块（尺度行绝对块号）
     cases.append(gemm_case("i8_k0_1_k64", 2, 2, 64, 0, k0=1, seed=31))
+    # --- int4 group 量化（group 32/64/128）
+    for G in (32, 64, 128):
+        cases.append(group_gemm_case("grp%d_4x8_k%d" % (G, max(G, 64)), 4, 8,
+                                     max(G, 64), G, seed=200 + G))
+    cases.append(group_gemm_case("grp32_8x4_k100", 8, 4, 100, 32, seed=240))
+    cases.append(group_gemm_case("grp64_3x5_k96", 3, 5, 96, 64, seed=241))
+    cases.append(group_gemm_case("grp128_2x4_k300", 2, 4, 300, 128, seed=242))
+    cases.append(group_gemm_case("grp32_4x4_k70", 4, 4, 70, 32, seed=243))
+    cases.append(group_gemm_case("grp128_acc_4x4_k128", 4, 4, 128, 128,
+                                 flags=R.F_ACC, seed=244))
+    cases.append(group_gemm_case("grp64_relu_4x4_k64", 4, 4, 64, 64,
+                                 flags=R.F_RELU, seed=245))
+    cases.append(group_gemm_case("grp32_16x8_k192", 16, 8, 192, 32, seed=246))
     # --- COPY
     cases.append(copy_d2d_case("copy_d2d_3x64_ldb128", 3, 64, 128, 64))
     cases.append(copy_d2d_case("copy_d2d_2x100_ldb128", 2, 100, 128, 100))

@@ -24,6 +24,7 @@ module tpu_mxu
   input  logic [15:0]  d_n,
   input  logic [15:0]  d_k,
   input  logic [1:0]   d_prec,
+  input  logic [1:0]   d_group,     // 00=off 01=G32 10=G64 11=G128（仅 int4）
   input  logic [7:0]   d_flags,
   input  logic [31:0]  d_a_addr,
   input  logic [31:0]  d_scale_addr,
@@ -59,8 +60,9 @@ module tpu_mxu
 );
 
   // ---------------------------------------------------------------- 状态
-  typedef enum logic [2:0] {
-    MX_IDLE, MX_SW, MX_WR, MX_CALC, MX_EPI0, MX_EPI1, MX_DONE
+  typedef enum logic [3:0] {
+    MX_IDLE, MX_SW, MX_WR, MX_CALC, MX_EPI0, MX_EPI1, MX_DONE,
+    MX_GFEED, MX_GSW
   } mx_state_t;
 
   mx_state_t           state;
@@ -80,6 +82,17 @@ module tpu_mxu
   logic signed [63:0]  acc [MCOLS];
   logic [31:0]         sw_reg;
   logic [31:0]         sa_reg [MCOLS];
+
+  // group 量化模式（int4，group∈{32,64,128}）：组内精确整数、组间 fp32 累加
+  logic [1:0]          cfg_group;      // 00=off，其余为 G 码
+  logic [6:0]          cfg_ngrp;       // ceil(K/G)
+  logic [3:0]          cfg_nsub;       // G/16（每组的 16 元子块数）
+  logic signed [23:0]  sbuf [MCOLS][4];// 当前 block 的 4 个 16 元子块和
+  logic signed [31:0]  gsub [MCOLS];   // 未关闭组的整数部分和
+  logic [3:0]          gsub_n;         // 已并入的 16 元子块数
+  logic [1:0]          sub_i;          // 当前 block 内的子块号 0..3
+  logic [6:0]          g_gi;           // 当前组号
+  logic [31:0]         g_acc [MCOLS];  // 组间 fp32 累加器
 
   // ---------------------------------------------------------------- 组合地址
   logic [31:0] blk_b, srs_eff;
@@ -106,7 +119,12 @@ module tpu_mxu
   always_comb begin
     blk_b = 32'(blk_bytes(cfg_prec));
     w_raddr = 32'(cfg_a) + 32'(col) * cfg_lda + 32'(kb_i) * blk_b;
-    if (state == MX_SW)
+    if (state == MX_GSW)
+      // group 模式：每列 ngrp 个连续 fp32 组尺度
+      s_raddr = 32'(cfg_sc) + 32'(col) * 32'(cfg_ngrp) * 32'd4 + 32'(g_gi) * 32'd4;
+    else if (cfg_group != 2'd0)
+      s_raddr = 32'(cfg_sc) + 32'(col) * 32'(cfg_ngrp) * 32'd4;
+    else if (state == MX_SW)
       s_raddr = 32'(cfg_sc) + 32'(col) * srs_eff;
     else if (cfg_prec == 2'd0)
       s_raddr = 32'(cfg_sc) + 32'(col) * srs_eff + 32'd4 + 32'(cfg_k0) + 32'(kb_i);
@@ -168,6 +186,7 @@ module tpu_mxu
 
   // 读延迟等待：MX_SW（Sw）与 MX_WR（权重/scale/ACT 地址）各需 RD_LATENCY 拍
   assign stall_mem = ((state == MX_SW) && (int'(rwait) < RD_LATENCY)) ||
+                     ((state == MX_GSW) && (int'(rwait) < RD_LATENCY)) ||
                      ((state == MX_WR) && (int'(rwait) + 1 < RD_LATENCY));
 
   // ---------------------------------------------------------------- 主状态机
@@ -181,6 +200,8 @@ module tpu_mxu
     logic [31:0]        sc_word;
     logic [7:0]         dw_g;
     logic [31:0]        y_val;
+    logic               last_sub;
+    logic [31:0]        sg_word;
     if (!rst_n) begin
       state     <= MX_IDLE;
       done      <= 1'b0;
@@ -195,9 +216,18 @@ module tpu_mxu
       epi_c     <= 3'd0;
       rwait     <= 3'd0;
       sw_reg    <= 32'h0;
+      cfg_group <= 2'd0;
+      cfg_ngrp  <= 7'd0;
+      cfg_nsub  <= 4'd2;
+      gsub_n    <= 4'd0;
+      sub_i     <= 2'd0;
+      g_gi      <= 7'd0;
       for (int c = 0; c < MCOLS; c++) begin
         acc[c]    <= 64'sd0;
         sa_reg[c] <= 32'h0;
+        gsub[c]   <= 32'sd0;
+        g_acc[c]  <= 32'h0;
+        for (int t = 0; t < 4; t++) sbuf[c][t] <= 24'sd0;
       end
     end else begin
       done  <= 1'b0;
@@ -221,14 +251,32 @@ module tpu_mxu
             cfg_ldc   <= d_ldc;
             cfg_c     <= d_c_addr;
             cfg_b     <= d_b_addr;
+            cfg_group <= d_group;
+            if (d_group == 2'd1) begin            // G = 32
+              cfg_ngrp <= 7'((d_k + 16'd31) >> 5);
+              cfg_nsub <= 4'd2;
+            end else if (d_group == 2'd2) begin   // G = 64
+              cfg_ngrp <= 7'((d_k + 16'd63) >> 6);
+              cfg_nsub <= 4'd4;
+            end else begin                        // G = 128（或 off，不用）
+              cfg_ngrp <= 7'((d_k + 16'd127) >> 7);
+              cfg_nsub <= 4'd8;
+            end
             col       <= 16'd0;
             jg        <= 3'd0;
             kb_i      <= 6'd0;
             epi_c     <= 3'd0;
             rwait     <= 3'd0;
+            gsub_n    <= 4'd0;
+            sub_i     <= 2'd0;
+            g_gi      <= 7'd0;
             err_ovf   <= 1'b0;
-            for (int c = 0; c < MCOLS; c++) acc[c] <= 64'sd0;
-            state     <= MX_SW;
+            for (int c = 0; c < MCOLS; c++) begin
+              acc[c]   <= 64'sd0;
+              gsub[c]  <= 32'sd0;
+              g_acc[c] <= 32'h0;
+            end
+            state     <= (d_group != 2'd0) ? MX_WR : MX_SW;
           end
         end
         // ---------------------------------------------------------- 读 Sw
@@ -252,6 +300,14 @@ module tpu_mxu
         end
         // ---------------------------------------------------------- 精确累加
         MX_CALC: begin
+          if (cfg_group != 2'd0) begin
+            // 组模式：先算本 block 的 4 个 16 元子块精确和
+            for (int c = 0; c < MCOLS; c++)
+              for (int g = 0; g < 4; g++)
+                sbuf[c][g] <= grp_sum(act_dat[c], w_rdata, cfg_prec, g,
+                                      int'(blk_cnt));
+            state  <= MX_GFEED;
+          end else begin
           sc_word = s_rdata[31:0];
           dw_g    = (cfg_prec == 2'd0) ? s_rdata[7:0] : sc_word[7:0];
           for (int c = 0; c < MCOLS; c++) begin
@@ -283,6 +339,73 @@ module tpu_mxu
             kb_i  <= kb_i + 6'd1;
             state <= MX_WR;
           end
+          end
+        end
+        // ---------------------------------------------------------- 组喂入
+        // 每个子块把当前 block 的一个 16 元子块和并入未关闭组；组满或到末尾
+        // 则进入 MX_GSW 读该组尺度并做一次 fp32 累加。
+        MX_GFEED: begin
+          for (int c = 0; c < MCOLS; c++)
+            gsub[c] <= gsub[c] + {{8{sbuf[c][sub_i][23]}}, sbuf[c][sub_i]};
+          last_sub = (kb_i == 6'(cfg_kb - 16'd1)) && (sub_i == 2'd3);
+          if (((gsub_n + 4'd1) == cfg_nsub) || last_sub) begin
+            gsub_n <= 4'd0;
+            if (g_gi < cfg_ngrp)
+              state <= MX_GSW;                       // 读尺度并累加
+            else begin
+              g_gi <= g_gi + 7'd1;
+              if (last_sub) begin
+                epi_c <= 3'd0;
+                rwait <= 3'd0;
+                state <= MX_EPI0;
+              end else begin
+                sub_i <= (sub_i == 2'd3) ? 2'd0 : sub_i + 2'd1;
+                if (sub_i == 2'd3) begin
+                  kb_i  <= kb_i + 6'd1;
+                  state <= MX_WR;
+                end else
+                  state <= MX_GFEED;
+              end
+            end
+          end else begin
+            gsub_n <= gsub_n + 4'd1;
+            if (sub_i == 2'd3) begin
+              kb_i  <= kb_i + 6'd1;
+              sub_i <= 2'd0;
+              state <= MX_WR;                        // 取下一 block
+            end else begin
+              sub_i <= sub_i + 2'd1;
+              state <= MX_GFEED;
+            end
+          end
+        end
+        // ---------------------------------------------------------- 组尺度
+        MX_GSW: begin
+          if (int'(rwait) >= RD_LATENCY) begin
+            sg_word = s_rdata[31:0];
+            for (int c = 0; c < MCOLS; c++) begin
+              if (32'(jg * MCOLS + c) < 32'(cfg_m))
+                g_acc[c] <= f_add(g_acc[c],
+                                  f_mul(f_i2f48(48'(gsub[c])), sg_word));
+            end
+            rwait <= 3'd0;
+            for (int c = 0; c < MCOLS; c++) gsub[c] <= 32'sd0;
+            g_gi  <= g_gi + 7'd1;
+            last_sub = (kb_i == 6'(cfg_kb - 16'd1)) && (sub_i == 2'd3);
+            if (last_sub) begin
+              epi_c <= 3'd0;
+              state <= MX_EPI0;
+            end else if (sub_i == 2'd3) begin
+              kb_i  <= kb_i + 6'd1;
+              sub_i <= 2'd0;
+              state <= MX_WR;
+            end else begin
+              sub_i <= sub_i + 2'd1;
+              state <= MX_GFEED;
+            end
+          end else begin
+            rwait <= rwait + 3'd1;
+          end
         end
         // ---------------------------------------------------------- epilogue 读
         MX_EPI0: begin
@@ -291,8 +414,11 @@ module tpu_mxu
         // ---------------------------------------------------------- epilogue 写
         MX_EPI1: begin
           if (32'(jg * MCOLS + epi_c) < 32'(cfg_m)) begin
-            y_val = f_mul(f_mul(f_i2f48(48'(acc[epi_c])), sw_reg),
-                          f_scale_pow2(sa_reg[epi_c], -w_shift(cfg_prec)));
+            if (cfg_group != 2'd0)
+              y_val = g_acc[epi_c];            // 组模式：组间 fp32 累加结果
+            else
+              y_val = f_mul(f_mul(f_i2f48(48'(acc[epi_c])), sw_reg),
+                            f_scale_pow2(sa_reg[epi_c], -w_shift(cfg_prec)));
             if (cfg_flags[F_RELU] && y_val[31] && (y_val[30:0] != 31'd0))
               y_val = 32'h0;
             if (cfg_flags[F_ACC])
@@ -307,12 +433,28 @@ module tpu_mxu
           end else if (nxt_jg < 32'(cfg_m)) begin
             jg    <= jg + 3'd1;
             epi_c <= 3'd0;
-            state <= MX_SW;
+            if (cfg_group != 2'd0) begin
+              kb_i <= 6'd0; sub_i <= 2'd0; gsub_n <= 4'd0; g_gi <= 7'd0;
+              for (int c = 0; c < MCOLS; c++) begin
+                gsub[c] <= 32'sd0;
+                g_acc[c] <= 32'h0;
+              end
+              state <= MX_WR;
+            end else
+              state <= MX_SW;
           end else if (32'(col) + 32'd1 < 32'(cfg_n)) begin
             col   <= col + 16'd1;
             jg    <= 3'd0;
             epi_c <= 3'd0;
-            state <= MX_SW;
+            if (cfg_group != 2'd0) begin
+              kb_i <= 6'd0; sub_i <= 2'd0; gsub_n <= 4'd0; g_gi <= 7'd0;
+              for (int c = 0; c < MCOLS; c++) begin
+                gsub[c] <= 32'sd0;
+                g_acc[c] <= 32'h0;
+              end
+              state <= MX_WR;
+            end else
+              state <= MX_SW;
           end else begin
             state <= MX_DONE;
           end
