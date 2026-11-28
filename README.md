@@ -55,7 +55,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 阶段三 | NEMU 扩展、协同仿真、基线对比与加速分析 | **完成（三模式）**：3032 用例 / 4551 结果字 / 0 fail，三模式 boundary 全 PASS；单元级 3 cycle / 1.0 inst/cycle，MAC/cycle = 8:16:16；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界）**（INT8，NITER=2000） |
 | 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；PDK 签核待实施 |
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
-| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成**：lint 17 目标零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等测试全 PASS；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证 |
+| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成**：lint 17 目标零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等测试全 PASS；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；L5 系统级用例（G6 桩级）串联配置→队列→DMA→中断→错误全通过 |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -166,6 +166,7 @@ bash RiscvTpu/scripts/v15_dma_test.sh    # AXI4 多拍突发、越界/非法长�
 bash RiscvTpu/scripts/v15_l2_tile_test.sh # DMA→L2→GEMM/COPY→DMA 端到端 + OP_DMA
 bash RiscvTpu/scripts/v15_pcie_test.sh   # 配置空间/BAR0 尺寸/MSI-X/错误向量
 bash RiscvTpu/scripts/v15_desc_test.sh   # 描述符生成器 + runtime 提交
+bash RiscvTpu/scripts/v15_system_test.sh # L5 系统级：配置→BAR0→4 队列→DMA/COPY→MSI-X 向量/错误
 ```
 
 ## 当前环境（2026-11-01）
