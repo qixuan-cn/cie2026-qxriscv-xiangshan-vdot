@@ -67,6 +67,7 @@ module tpu_v2_top
   localparam int SLOTS  = TPU_V2_NOC_SLOTS;
   localparam int NODES  = TILE_NUM + 1;
   localparam int SHNODE = TILE_NUM;              // 共享 L2 节点号 = tile 数
+  localparam int JQ_W   = 2;                     // log2(JOBQ_DEPTH=4)
   localparam logic [31:0] SHAPE_W = 32'(TILE_M) | (32'(TILE_N) << 16);
 
   // ---------------------------------------------------------------- tile 侧信号
@@ -125,6 +126,20 @@ module tpu_v2_top
   logic [TILE_NUM*8-1:0] t_status_flat;
   logic [TILE_NUM-1:0]   t_busy_vec, t_done_vec;
 
+  // ---------------------------------------------------------------- 多作业队列（WP5.4）
+  logic [511:0]    jq_desc [JOBQ_DEPTH];
+  logic [JQ_W-1:0] jq_head, jq_tail;
+  logic [JQ_W:0]   jq_count;
+  logic            jq_full_err;
+  logic [7:0]      jq_done_cnt;
+  logic            sched_start;
+  logic [511:0]    sched_desc;
+
+  // ---------------------------------------------------------------- 跨 cluster 同步（WP5.4）
+  logic [TILE_NUM-1:0] sync_mask, sync_arrived;
+  logic                sync_satisfied, sync_released;
+  logic [7:0]          sync_ev;
+
   always_comb begin
     for (int i = 0; i < TILE_NUM; i++) begin
       t_status_flat[i*8 +: 8] = t_status[i];
@@ -137,6 +152,33 @@ module tpu_v2_top
   always_comb begin
     for (int k = 0; k < 16; k++)
       sch_job_desc[k*32 +: 32] = sch_mem[k];
+  end
+
+  // ---------------------------------------------------------------- 调度器前端（直提 + 队列）
+  logic jq_empty, jq_full, jq_fire;
+  assign jq_empty = (jq_count == '0);
+  assign jq_full  = (jq_count == (JQ_W+1)'(JOBQ_DEPTH));
+  // 队列出队：有作业、调度器空闲、且本拍没有直提（直提优先）
+  assign jq_fire    = !jq_empty && !sch_busy && !sch_start_req;
+  assign sched_start = sch_start_req | jq_fire;
+  assign sched_desc  = sch_start_req ? sch_job_desc : jq_desc[jq_head];
+
+  // ---------------------------------------------------------------- 跨 cluster 同步
+  logic [TILE_NUM-1:0] sync_arr_next;
+  always_comb begin
+    sync_arr_next = sync_arrived |
+                    ((cfg_we && (cfg_addr == CS2_SYNC_ARR)) ? cfg_wdata[TILE_NUM-1:0]
+                                                            : '0);
+  end
+  logic sync_done_now;
+  assign sync_done_now = (sync_mask != '0) &&
+                         ((sync_arr_next & sync_mask) == sync_mask) &&
+                         !sync_satisfied;
+  logic [63:0] sync_event_set;
+  always_comb begin
+    sync_event_set = 64'd0;
+    if (sync_done_now && (sync_ev >= 8'd1) && (sync_ev < 8'd64))
+      sync_event_set = 64'd1 << sync_ev[5:0];
   end
 
   // 描述符由 16 个字拼成 512 bit（V1 兼容前 64 B）
@@ -197,6 +239,18 @@ module tpu_v2_top
       event_reg       <= 64'd0;
       for (int k = 0; k < 16; k++)
         sch_mem[k] <= 32'd0;
+      jq_head <= '0;
+      jq_tail <= '0;
+      jq_count <= '0;
+      jq_full_err <= 1'b0;
+      jq_done_cnt <= 8'd0;
+      for (int k = 0; k < JOBQ_DEPTH; k++)
+        jq_desc[k] <= 512'd0;
+      sync_mask      <= '0;
+      sync_arrived   <= '0;
+      sync_satisfied <= 1'b0;
+      sync_released  <= 1'b0;
+      sync_ev        <= 8'd0;
     end else begin
       // 已派发的请求 / NoC 启动脉冲自动撤销
       for (int i = 0; i < TILE_NUM; i++)
@@ -241,12 +295,58 @@ module tpu_v2_top
         endcase
       end
 
-      // 事件位图：主机写覆盖低 32 位；调度器完成置位（按位或）
-      event_reg <= ((cfg_we && (cfg_addr == CS2_EVENT))
-                    ? {event_reg[63:32], cfg_wdata} : event_reg) | sch_event_set;
+      // ---------------------------------------------------------- 多作业队列
+      begin
+        logic push;
+        logic [JQ_W:0] cnt_next;
+        push     = cfg_we && (cfg_addr == CS2_SCH_PUSH) && cfg_wdata[0];
+        cnt_next = jq_count;
+        if (push) begin
+          if (!jq_full) begin
+            jq_desc[jq_tail] <= sch_job_desc;
+            jq_tail          <= jq_tail + 1'b1;
+            cnt_next          = cnt_next + 1'b1;
+            jq_full_err      <= 1'b0;
+          end else begin
+            jq_full_err <= 1'b1;
+          end
+        end
+        if (jq_fire) begin
+          jq_head          <= jq_head + 1'b1;
+          cnt_next          = cnt_next - 1'b1;
+          sch_done_sticky  <= 1'b0;
+        end
+        jq_count <= cnt_next;
+      end
 
-      // 调度器完成脉冲 → 粘滞完成位
-      if (sch_done_p) sch_done_sticky <= 1'b1;
+      // ---------------------------------------------------------- 跨 cluster 同步
+      if (cfg_we && (cfg_addr == CS2_SYNC_CFG)) begin
+        sync_mask      <= cfg_wdata[TILE_NUM-1:0];
+        sync_ev        <= cfg_wdata[15:8];
+        sync_arrived   <= '0;
+        sync_satisfied <= 1'b0;
+        sync_released  <= 1'b0;
+      end
+      if (cfg_we && (cfg_addr == CS2_SYNC_ARR))
+        sync_arrived <= sync_arr_next;
+      if (sync_done_now)
+        sync_satisfied <= 1'b1;
+      if (cfg_we && (cfg_addr == CS2_SYNC_REL) && cfg_wdata[0]) begin
+        sync_arrived   <= '0;
+        sync_satisfied <= 1'b0;
+        sync_released  <= 1'b1;
+      end
+
+      // 事件位图：主机写覆盖低 32 位；调度器完成 / 簇同步置位（按位或）
+      event_reg <= ((cfg_we && (cfg_addr == CS2_EVENT))
+                    ? {event_reg[63:32], cfg_wdata} : event_reg)
+                   | sch_event_set | sync_event_set;
+
+      // 调度器完成脉冲 → 粘滞完成位 + 累计完成作业数
+      if (sch_done_p) begin
+        sch_done_sticky <= 1'b1;
+        if (jq_done_cnt != 8'hFF) jq_done_cnt <= jq_done_cnt + 8'd1;
+      end
 
       // 完成时锁存状态与 MAC 计数
       for (int i = 0; i < TILE_NUM; i++)
@@ -277,6 +377,25 @@ module tpu_v2_top
   assign sch_status_word = {8'd0, sch_items_total[7:0], sch_items_done[7:0],
                             5'd0, (sch_err != 8'd0), sch_done_sticky, sch_busy};
 
+  // [7:0]count [8]full_err [15:9]depth [23:16]jobs_done [24]busy
+  logic [31:0] sch_qstat_word;
+  assign sch_qstat_word = {7'd0, sch_busy, jq_done_cnt, 7'(JOBQ_DEPTH),
+                           jq_full_err, 5'd0, jq_count};
+
+  // 跨 cluster 同步状态/配置
+  logic [31:0] sync_cfg_word, sync_stat_word;
+  always_comb begin
+    sync_cfg_word = 32'd0;
+    sync_cfg_word[TILE_NUM-1:0] = sync_mask;
+    sync_cfg_word[15:8]         = sync_ev;
+
+    sync_stat_word = 32'd0;
+    sync_stat_word[TILE_NUM-1:0] = sync_arrived;
+    sync_stat_word[8]   = sync_satisfied;
+    sync_stat_word[9]   = sync_released;
+    sync_stat_word[23:16] = sync_ev;
+  end
+
   always_comb begin
     rdata_comb = 32'd0;
     case (cfg_addr)
@@ -306,6 +425,12 @@ module tpu_v2_top
       CS2_SCH_ERR:     rdata_comb = {24'd0, sch_err};
       CS2_SCH_ITEM:    rdata_comb = {sch_items_total, sch_items_done};
       CS2_EVENT:       rdata_comb = event_reg[31:0];
+      CS2_SCH_QSTAT:   rdata_comb = sch_qstat_word;
+      CS2_SCH_PUSH:    rdata_comb = 32'd0;      // 写触发，读 0
+      CS2_SYNC_CFG:    rdata_comb = sync_cfg_word;
+      CS2_SYNC_ARR:    rdata_comb = 32'd0;      // 写触发，读 0
+      CS2_SYNC_STAT:   rdata_comb = sync_stat_word;
+      CS2_SYNC_REL:    rdata_comb = 32'd0;      // 写触发，读 0
       default: begin
         for (int i = 0; i < TILE_NUM; i++) begin
           if (cfg_addr == CS2_TILE_PERF + 12'(4*i))
@@ -396,8 +521,8 @@ module tpu_v2_top
   tpu_v2_sched #(.TILE_NUM (TILE_NUM), .TILE_M (TILE_M), .TILE_N (TILE_N)) u_sched (
     .clk         (clk),
     .rst_n       (rst_n),
-    .job_start   (sch_start_req),
-    .job_desc    (sch_job_desc),
+    .job_start   (sched_start),
+    .job_desc    (sched_desc),
     .event_in    (event_reg),
     .tile_busy   (t_busy_vec),
     .tile_done   (t_done_vec),

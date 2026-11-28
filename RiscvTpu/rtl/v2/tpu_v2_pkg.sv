@@ -82,4 +82,22 @@ package tpu_v2_pkg;
   localparam logic [11:0] CS2_SCH_ITEM   = 12'h458; // RO：[15:0]items_done [31:16]items_total
   localparam logic [11:0] CS2_EVENT      = 12'h454; // RW：[31:0] 事件位图（调度器完成时置位）
 
+  // ---------------------------------------------------------------- 多作业队列（WP5.4）
+  // CS2_SCH_PUSH 把当前 16 字作业邮箱快照压入深度 JOBQ_DEPTH 的队列，调度器空闲时
+  // 依次出队执行；CS2_SCH_CMD 仍是"立即提交"（忙时 E_SCH_BUSY 语义不变）。
+  localparam int JOBQ_DEPTH = 4;
+  localparam logic [11:0] CS2_SCH_QSTAT = 12'h45C; // RO：[7:0]count [8]full_err
+                                                   //     [15:9]depth [23:16]jobs_done [24]busy
+  localparam logic [11:0] CS2_SCH_PUSH  = 12'h460; // WO：bit0=1 入队（快照作业邮箱）
+
+  // ---------------------------------------------------------------- 跨 cluster 同步（WP5.4）
+  // 硬件 barrier：主机把参与 tile 集合写入 mask，各 tile 逐一 arrive；mask 内全部
+  // 到达即 satisfied，并（可选）置 event_id 对应事件供另一簇作业等待。适用于把
+  // TILE_NUM 个 tile 划分为多个逻辑 cluster（如 {0,1}/{2,3}）后做簇内/簇间同步。
+  localparam logic [11:0] CS2_SYNC_CFG  = 12'h464; // RW：[TILE_NUM-1:0]mask [15:8]event_id
+  localparam logic [11:0] CS2_SYNC_ARR  = 12'h468; // WO：bit i=1 表示 tile i 到达
+  localparam logic [11:0] CS2_SYNC_STAT = 12'h46C; // RO：[TILE_NUM-1:0]arrived [8]satisfied
+                                                   //     [9]released [23:16]event_id
+  localparam logic [11:0] CS2_SYNC_REL  = 12'h470; // WO：bit0=1 释放（清 arrived/satisfied）
+
 endpackage
