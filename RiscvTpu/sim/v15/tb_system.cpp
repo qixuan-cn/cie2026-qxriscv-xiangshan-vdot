@@ -356,6 +356,8 @@ int main(int argc, char **argv) {
   check_u32("icount", read_reg(TPU_CSR_ICOUNT), 8u);
   check_u32("ecc 1bit", dut->ecc_1bit_cnt, 0u);
   check_u32("ecc 2bit", dut->ecc_2bit_cnt, 0u);
+  check_u32("ecc status reg", read_reg(TPU_CSR_ECC_STATUS), 0u);
+  check_u32("l2 ctrl partitions", read_reg(TPU_CSR_L2_CTRL) & 0xFFu, 4u);
 
   std::printf("[system] %s (%d failures)\n",
               g_fail == 0 ? "PASS" : "FAIL", g_fail);

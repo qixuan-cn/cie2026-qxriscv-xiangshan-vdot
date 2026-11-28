@@ -50,7 +50,10 @@ module tpu_v15_csr
   input  logic [7:0]                  err_code_i,
   input  logic [31:0]                 icount_i,
   input  logic [63:0]                 cycles_i,
-  input  logic [31:0]                 overlap_cyc_i   // A27：预取 DMA 与计算重叠周期
+  input  logic [31:0]                 overlap_cyc_i,  // A27：预取 DMA 与计算重叠周期
+  // ---------------------------------------------------------- A29：L2 ECC 计数
+  input  logic [31:0]                 ecc_1bit_cnt_i,
+  input  logic [31:0]                 ecc_2bit_cnt_i
 );
 
   logic [DMA_QUEUES*32-1:0] sq_base_r, sq_size_r, sq_tail_r;
@@ -65,6 +68,18 @@ module tpu_v15_csr
   logic                     dma_start_int;
   logic [31:0]              irq_cfg_r;
   logic [DMA_QUEUES-1:0]    irq_mask_r;
+
+  // A29：ECC_STATUS 采用"相对清零"：保存上次清零时的硬件计数，
+  // 读回值为增量（饱和 0xFFFF）。写 [0]/[16] 分别把可纠/不可纠基线抬到当前值，
+  // 无需改动 l2_smem 的计数器本身。
+  logic [31:0]              ecc1_seen_r, ecc2_seen_r;
+  logic [31:0]              ecc1_diff, ecc2_diff;
+  logic [15:0]              ecc1_show, ecc2_show;
+
+  assign ecc1_diff = ecc_1bit_cnt_i - ecc1_seen_r;
+  assign ecc2_diff = ecc_2bit_cnt_i - ecc2_seen_r;
+  assign ecc1_show = (ecc1_diff > 32'd65535) ? 16'hFFFF : ecc1_diff[15:0];
+  assign ecc2_show = (ecc2_diff > 32'd65535) ? 16'hFFFF : ecc2_diff[15:0];
 
   logic [1:0]               sq_qi, cq_qi;
 
@@ -146,6 +161,8 @@ module tpu_v15_csr
       dma_errcode_lat <= 8'd0;
       irq_cfg_r   <= 32'd0;
       irq_mask_r  <= '0;
+      ecc1_seen_r <= 32'd0;
+      ecc2_seen_r <= 32'd0;
       err_clear_o <= 1'b0;
       irq_clear_o <= 1'b0;
     end else begin
@@ -201,6 +218,10 @@ module tpu_v15_csr
               irq_clear_o <= cfg_wdata[1];
             end
             CS_IRQ_MASK:  irq_mask_r  <= cfg_wdata[DMA_QUEUES-1:0];
+            CS_ECC_STATUS: begin
+              if (cfg_wdata[0])  ecc1_seen_r <= ecc_1bit_cnt_i;
+              if (cfg_wdata[16]) ecc2_seen_r <= ecc_2bit_cnt_i;
+            end
             default: ;
           endcase
         end
@@ -263,6 +284,11 @@ module tpu_v15_csr
         cfg_rdata = {{(32-IRQ_VECTORS){1'b0}}, err_pend_o, q_irq_i};  // [4]=错误向量，[3:0]=各队列
       end else if (cfg_addr == CS_IRQ_VEC) begin
         cfg_rdata = {28'd0, irq_vec_vld, irq_vec_sel};  // [3]=有效，[2:0]=向量号
+      end else if (cfg_addr == CS_ECC_STATUS) begin
+        cfg_rdata = {ecc2_show, ecc1_show};             // [31:16] 不可纠，[15:0] 可纠
+      end else if (cfg_addr == CS_L2_CTRL) begin
+        // V1.5：分区数由结构固定（=DMA_QUEUES）；预取在描述符级（A27），无 L2 预取深度。
+        cfg_rdata = 32'(DMA_QUEUES);
       end else if (cfg_addr == CS_DESC_V2) begin
         cfg_rdata = DESC_V2_CAP;
       end else if (cfg_addr >= CS_SQ_BASE && cfg_addr < CS_SQ_BASE + 12'd64) begin

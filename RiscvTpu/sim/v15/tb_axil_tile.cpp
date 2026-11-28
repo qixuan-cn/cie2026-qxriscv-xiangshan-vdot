@@ -218,6 +218,12 @@ int main(int argc, char **argv) {
   check_u32("ERROR cleared", read_reg(TPU_CSR_ERROR), 0);
   check_u32("ICOUNT", read_reg(TPU_CSR_ICOUNT), 2);
 
+  // A29：L2_CTRL 反映结构分区数；ECC_STATUS 无事件时为 0，写入保持 0。
+  check_u32("L2_CTRL partitions", read_reg(TPU_CSR_L2_CTRL) & 0xFFu, 4);
+  check_u32("ECC_STATUS clean", read_reg(TPU_CSR_ECC_STATUS), 0);
+  check_u32("ECC clear", (uint32_t)axi_write(TPU_CSR_ECC_STATUS, TPU_ECC_CLR_ALL), RESP_OKAY);
+  check_u32("ECC_STATUS after clear", read_reg(TPU_CSR_ECC_STATUS), 0);
+
   dut->final();
   delete dut;
 

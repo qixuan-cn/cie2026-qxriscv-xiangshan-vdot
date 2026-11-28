@@ -136,10 +136,12 @@ typedef struct {
   uint32_t status;
   uint32_t error;
   uint32_t icount;
+  uint32_t ecc;          // [15:0] 可纠计数，[31:16] 不可纠计数（相对清零后）
   uint64_t cycles;
 } tpu_telemetry_t;
 
 void tpu_telemetry(tpu_dev_t *dev, tpu_telemetry_t *t);
+void tpu_clear_ecc(tpu_dev_t *dev);    // 把 ECC 计数基线抬到当前值（W1C 相对清零）
 
 #ifdef __cplusplus
 }

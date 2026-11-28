@@ -223,7 +223,9 @@ module tpu_v15_tile_top
     .err_code_i   (err_code),
     .icount_i     (icount),
     .cycles_i     (cycles),
-    .overlap_cyc_i (overlap_cyc)
+    .overlap_cyc_i (overlap_cyc),
+    .ecc_1bit_cnt_i (ecc_1bit_cnt),
+    .ecc_2bit_cnt_i (ecc_2bit_cnt)
   );
 
   /* verilator lint_off PINCONNECTEMPTY */   // 真实 tile 只消费 desc/start；op/qid/seq/cookie 由适配层从 desc 内部再取

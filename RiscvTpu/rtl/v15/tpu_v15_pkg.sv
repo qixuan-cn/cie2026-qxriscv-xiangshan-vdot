@@ -96,6 +96,8 @@ package tpu_v15_pkg;
   localparam logic [11:0] CS_IRQ_MASK  = 12'h204;
   localparam logic [11:0] CS_IRQ_STATUS= 12'h208;
   localparam logic [11:0] CS_IRQ_VEC   = 12'h20C;
+  localparam logic [11:0] CS_ECC_STATUS= 12'h220;   // A29：ECC 计数（W1C 相对清零）
+  localparam logic [11:0] CS_L2_CTRL   = 12'h230;   // A29：L2 分区数（RO）
   localparam logic [11:0] CS_DESC_V2   = 12'h240;
 
   // ---------------------------------------------------------------- 中断向量

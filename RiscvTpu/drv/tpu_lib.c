@@ -273,7 +273,13 @@ void tpu_telemetry(tpu_dev_t *dev, tpu_telemetry_t *t) {
   t->status = rd(dev, TPU_CSR_STATUS);
   t->error  = rd(dev, TPU_CSR_ERROR) & 0xFFu;
   t->icount = rd(dev, TPU_CSR_ICOUNT);
+  t->ecc    = rd(dev, TPU_CSR_ECC_STATUS);
   lo = rd(dev, TPU_CSR_CYCLES_LO);
   hi = rd(dev, TPU_CSR_CYCLES_HI);
   t->cycles = ((uint64_t)hi << 32) | (uint64_t)lo;
+}
+
+void tpu_clear_ecc(tpu_dev_t *dev) {
+  if (!dev) return;
+  wr(dev, TPU_CSR_ECC_STATUS, TPU_ECC_CLR_ALL);
 }

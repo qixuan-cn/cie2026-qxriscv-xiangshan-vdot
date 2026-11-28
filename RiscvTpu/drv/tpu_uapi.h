@@ -63,6 +63,9 @@ extern "C" {
 #define TPU_CSR_IRQ_MASK    0x204u
 #define TPU_CSR_IRQ_STATUS  0x208u   // RO：[3:0] 各队列挂起，[4] 错误向量挂起
 #define TPU_CSR_IRQ_VEC     0x20Cu   // RO：[2:0] 选中向量，[3] 有效
+#define TPU_CSR_ECC_STATUS  0x220u   // [15:0] 可纠计数，[31:16] 不可纠计数；W1C 相对清零
+#define TPU_CSR_L2_CTRL     0x230u   // RO：[7:0] L2 分区数（V1.5 预取在描述符级）
+#define TPU_ECC_CLR_ALL     0x00010001u   // ECC_STATUS 写：同时清可纠/不可纠基线
 #define TPU_CSR_DESC_V2     0x240u
 
 
