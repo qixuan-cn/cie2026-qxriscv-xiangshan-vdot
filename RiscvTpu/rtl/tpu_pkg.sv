@@ -229,7 +229,7 @@ package tpu_pkg;
     logic [4:0]         ef;
     logic [2:0]         man;
     int                 mbits, bias, h, i;
-    logic signed [10:0] e;
+    logic [7:0]         e;
     logic [22:0]        frac;
     sgn = b[7];
     if (e5m2) begin
@@ -247,12 +247,12 @@ package tpu_pkg;
       if (man == 3'd0) return {sgn, 31'd0};         // 有符号零（后续 f_mul/f_add 归一）
       h = 0;
       for (i = 0; i < 3; i++) if ((i < mbits) && man[i]) h = i;
-      e    = 11'(h + 1 - bias - mbits + 127);
+      e    = 8'(h + 1 - bias - mbits + 127);
       frac = 23'((32'(man) - (32'd1 << h)) << (23 - h));
-      return {sgn, e[7:0], frac};
+      return {sgn, e, frac};
     end else begin
-      e = 11'(int'(ef) - bias + 127);
-      return {sgn, e[7:0], 23'(man) << (23 - mbits)};
+      e = 8'(int'(ef) - bias + 127);
+      return {sgn, e, 23'(man) << (23 - mbits)};
     end
   endfunction
 

@@ -201,6 +201,43 @@ def pack_ascale_rec(Sa, da_list) -> bytes:
     return bytes(np.float32(Sa).tobytes()) + bytes(int(d) & 0xFF for d in da_list)
 
 
+def make_sparse_int8(rng, count: int = 64) -> list:
+    """生成满足 2:4 的 int8 权重：每 4 个随机保留 2 个非零。"""
+    vals = []
+    for _ in range(count // 4):
+        pos = rng.sample(range(4), 2)
+        for p in range(4):
+            if p in pos:
+                v = 0
+                while v == 0:
+                    v = rng.randint(-128, 127)
+                vals.append(v)
+            else:
+                vals.append(0)
+    return vals
+
+
+def pack_sparse_row_int8(vals) -> bytes:
+    """2:4 稀疏权重块（64 B）：[0:31] 压缩数据，[32:39] 元数据，其余填充。"""
+    assert len(vals) == 64
+    data = bytearray()
+    meta = 0
+    for g in range(16):
+        grp = vals[g * 4: g * 4 + 4]
+        mask = 0
+        for p in range(4):
+            if int(grp[p]) != 0:
+                mask |= 1 << p
+        if bin(mask).count("1") != 2:
+            raise ValueError("2:4 约束：每组必须恰有 2 个非零")
+        meta |= mask << (4 * g)
+        for p in range(4):
+            if mask & (1 << p):
+                data.append(int(grp[p]) & 0xFF)
+    raw = bytes(data) + meta.to_bytes(8, "little")
+    return raw + bytes(64 - len(raw))
+
+
 def parse_wscale_row(blob: bytes, prec: int, k: int):
     """从 scale 行里取出 block k 的 (Sw, dw, m[4])。k 已含 k0。"""
     Sw = np.frombuffer(blob[0:4], dtype=np.float32)[0]

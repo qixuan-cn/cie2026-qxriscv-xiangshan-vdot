@@ -26,6 +26,7 @@ module tpu_mxu
   input  logic [1:0]   d_prec,
   input  logic [1:0]   d_group,     // 00=off 01=G32 10=G64 11=G128（仅 int4）
   input  logic [1:0]   d_fmt,       // fp8 格式：00=E4M3 01=E5M2（仅 prec=3）
+  input  logic         d_sparse,    // 2:4 结构化稀疏（仅 int8）
   input  logic [7:0]   d_flags,
   input  logic [31:0]  d_a_addr,
   input  logic [31:0]  d_scale_addr,
@@ -72,6 +73,7 @@ module tpu_mxu
   logic [15:0]         cfg_k, cfg_kb;
   logic [1:0]          cfg_prec;
   logic [1:0]          cfg_fmt;        // fp8 格式（00=E4M3 01=E5M2）
+  logic                cfg_sparse;     // 2:4 稀疏（int8 权重）
   logic [7:0]          cfg_flags;
   logic [31:0]         cfg_a, cfg_sc;
   logic [15:0]         cfg_srs, cfg_k0;
@@ -219,6 +221,34 @@ module tpu_mxu
     return s;
   endfunction
 
+  // ---------------------------------------------------------------- 2:4 稀疏解码
+  // 权重块（int8，64 B）：[0:31] 为压缩数据（每组 4 元保留 2 个非零，按组序、组内升序），
+  // [32:39] 为 64-bit 元数据（16 组，每组 4-bit 位置掩码，bit p=1 表示位置 p 非零）。
+  function automatic logic signed [7:0] sparse_w8(
+    input logic [511:0] wb,
+    input int           e
+  );
+    logic [63:0] meta;
+    logic [3:0]  mask, low;
+    int          g, p, idx;
+    g    = e >> 2;
+    p    = e & 3;
+    meta = wb[32*8 +: 64];
+    mask = 4'((meta >> (4 * g)) & 64'hF);
+    if (!mask[p]) return 8'sd0;
+    low  = mask & ((4'd1 << p) - 4'd1);
+    idx  = g * 2 + $countones(low);
+    return $signed(wb[idx*8 +: 8]);
+  endfunction
+
+  // 把一个稀疏权重块展开成 64 个 int8 的稠密块（剪枝位置补 0）
+  function automatic logic [511:0] sparse_expand(input logic [511:0] wb);
+    logic [511:0] out;
+    for (int e = 0; e < D; e++)
+      out[e*8 +: 8] = 8'(sparse_w8(wb, e));
+    return out;
+  endfunction
+
   // ---------------------------------------------------------------- 派生
   logic [13:0] epi_addr, tm_waddr_r;
   logic [31:0] nxt_jg;
@@ -247,6 +277,7 @@ module tpu_mxu
     logic [31:0]        y_val;
     logic               last_sub;
     logic [31:0]        sg_word;
+    logic [511:0]       wb_eff;
     if (!rst_n) begin
       state     <= MX_IDLE;
       done      <= 1'b0;
@@ -263,6 +294,7 @@ module tpu_mxu
       sw_reg    <= 32'h0;
       cfg_group <= 2'd0;
       cfg_fmt   <= 2'd0;
+      cfg_sparse<= 1'b0;
       cfg_ngrp  <= 7'd0;
       cfg_nsub  <= 4'd2;
       gsub_n    <= 4'd0;
@@ -292,6 +324,7 @@ module tpu_mxu
                          ? ((d_k + 16'd31) >> 5) : ((d_k + 16'd63) >> 6);
             cfg_prec  <= d_prec;
             cfg_fmt   <= d_fmt;
+            cfg_sparse<= d_sparse;
             cfg_flags <= d_flags;
             cfg_a     <= d_a_addr;
             cfg_sc    <= d_scale_addr;
@@ -384,6 +417,7 @@ module tpu_mxu
           end else begin
           sc_word = s_rdata[31:0];
           dw_g    = (cfg_prec == 2'd0) ? s_rdata[7:0] : sc_word[7:0];
+          wb_eff  = cfg_sparse ? sparse_expand(w_rdata) : w_rdata;
           for (int c = 0; c < MCOLS; c++) begin
             if (32'(jg * MCOLS + c) < 32'(cfg_m)) begin
               if (kb_i == 6'd0) sa_reg[c] <= act_scl[c][31:0];
@@ -393,7 +427,7 @@ module tpu_mxu
                 sh_g  = w_shift(cfg_prec) - int'(dw_g) - int'(act_scl[c][(4+g)*8 +: 8]);
                 mul_g = (cfg_prec == 2'd0) ? 6'd1 : 6'(sc_word[8 + 6*g +: 6]);
                 if (sh_g >= 0) begin
-                  gs   = grp_sum(act_dat[c], w_rdata, cfg_prec, g, int'(blk_cnt));
+                  gs   = grp_sum(act_dat[c], wb_eff, cfg_prec, g, int'(blk_cnt));
                   term = ($signed({58'd0, mul_g}) <<< sh_g) * {{40{gs[23]}}, gs};
                   sum_tmp[c] = sum_tmp[c] + term;
                 end

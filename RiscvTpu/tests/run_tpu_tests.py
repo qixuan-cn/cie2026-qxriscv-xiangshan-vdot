@@ -80,9 +80,9 @@ def build_sim(rebuild: bool) -> None:
 # ---------------------------------------------------------------- 描述符
 def desc_words(op, flags=0, sbuf=0, prec=0, m=1, n=1, k=64, a=0, b=0, c=TM_C,
                lda=64, ldb=0, ldc=4, sc=0, nxt=0, k0=0, tmo=0, seq=0, srs=0,
-               group=0):
+               group=0, sparse=0):
     w0 = (op & 0xFF) | ((flags & 0xFF) << 8) | ((sbuf & 0xF) << 16) | \
-         ((prec & 3) << 20) | ((group & 3) << 22)
+         ((prec & 3) << 20) | ((group & 3) << 22) | ((sparse & 1) << 24)
     return [w0, m, n, k, a, b, c, lda, ldb, ldc, sc, nxt, k0, tmo, seq, srs]
 
 
@@ -137,8 +137,9 @@ class Case:
 # ---------------------------------------------------------------- GEMM 用例
 def gemm_case(name: str, m: int, n: int, k: int, prec: int, *,
               flags: int = 0, k0: int = 0, seed: int = 1,
-              c_base: int = TM_C, acc_init=None) -> Case:
+              c_base: int = TM_C, acc_init=None, sparse: bool = False) -> Case:
     """构造一个 GEMM 描述符 + 三份输入（权重/scale/激活），并给出期望值。"""
+    assert not sparse or prec == 0, "2:4 稀疏当前仅支持 int8"
     rng = random.Random(seed)
     kb = (k + R.D - 1) // R.D
     W = R.W_SHIFT[prec]
@@ -149,7 +150,9 @@ def gemm_case(name: str, m: int, n: int, k: int, prec: int, *,
     for col in range(n):
         rows = []
         for b in range(kb):
-            if prec == 0:
+            if sparse:
+                rows.append(R.make_sparse_int8(rng, R.D))
+            elif prec == 0:
                 rows.append([rng.randint(-128, 127) for _ in range(R.D)])
             elif prec == 1:
                 rows.append([rng.randint(-8, 7) for _ in range(R.D)])
@@ -171,9 +174,14 @@ def gemm_case(name: str, m: int, n: int, k: int, prec: int, *,
     blob = {}
     for col in range(n):
         for b in range(kb):
-            raw = R.pack_row(wv[col][b], prec)
-            blkb = raw + bytes(blk_bytes - len(raw))
-            blob[(col, b)] = R.pad_block(blkb)
+            if sparse:
+                dense = wv[col][b]
+                blkb = R.pack_sparse_row_int8(dense)
+                blob[(col, b)] = R.pad_block(R.pack_row(dense, 0))
+            else:
+                raw = R.pack_row(wv[col][b], prec)
+                blkb = raw + bytes(blk_bytes - len(raw))
+                blob[(col, b)] = R.pad_block(blkb)
             cs.dram(WA + col * lda + b * blk_bytes, blkb)
 
     sc_rows = []
@@ -213,7 +221,8 @@ def gemm_case(name: str, m: int, n: int, k: int, prec: int, *,
     ldc = 4 * n
     words = desc_words(0x01, flags=flags, prec=prec, m=m, n=n, k=k,
                        a=WA, b=0, c=c_base, lda=lda, ldb=0, ldc=ldc,
-                       sc=SC, nxt=0, k0=k0, srs=srs)
+                       sc=SC, nxt=0, k0=k0, srs=srs,
+                       sparse=(1 if sparse else 0))
     cs.lines.append(x_command(DESC, words))
 
     # ---- 期望值
@@ -595,6 +604,21 @@ def all_cases() -> list[Case]:
     cases.append(gemm_case("i8_acc_4x4", 4, 4, 64, 0, flags=R.F_ACC, seed=8))
     cases.append(gemm_case("i8_acc_relu_4x4", 4, 4, 128, 0,
                            flags=R.F_ACC | R.F_RELU, seed=9))
+    # --- 2:4 稀疏（int8）
+    cases.append(gemm_case("sparse_i8_1x1_k64", 1, 1, 64, 0, seed=200,
+                           sparse=True))
+    cases.append(gemm_case("sparse_i8_4x8_k64", 4, 8, 64, 0, seed=201,
+                           sparse=True))
+    cases.append(gemm_case("sparse_i8_8x8_k128", 8, 8, 128, 0, seed=202,
+                           sparse=True))
+    cases.append(gemm_case("sparse_i8_3x5_k100", 3, 5, 100, 0, seed=203,
+                           sparse=True))
+    cases.append(gemm_case("sparse_i8_16x8_k64", 16, 8, 64, 0, seed=204,
+                           sparse=True))
+    cases.append(gemm_case("sparse_i8_acc_4x4_k128", 4, 4, 128, 0,
+                           flags=R.F_ACC, seed=205, sparse=True))
+    cases.append(gemm_case("sparse_i8_relu_4x4_k64", 4, 4, 64, 0,
+                           flags=R.F_RELU, seed=206, sparse=True))
     # --- int4
     cases.append(gemm_case("i4_4x8_k64", 4, 8, 64, 1, seed=11))
     cases.append(gemm_case("i4_8x8_k128", 8, 8, 128, 1, seed=12))
@@ -669,6 +693,12 @@ def all_cases() -> list[Case]:
                           lambda w: w.__setitem__(0, w[0] | (1 << 14)), 0x04))
     cases.append(err_case("err_flags_w0",
                           lambda w: w.__setitem__(0, w[0] | (1 << 22)), 0x04))
+    # 2:4 稀疏仅允许 int8；w0[25] 保留位必须为 0
+    cases.append(err_case("err_sparse_int4",
+                          lambda w: w.__setitem__(0, w[0] | (1 << 24) | (1 << 20)),
+                          0x04))
+    cases.append(err_case("err_w0_bit25",
+                          lambda w: w.__setitem__(0, w[0] | (1 << 25)), 0x04))
     # V1 未实现的 flags：RMAX / ASCALE / TRANSPOSE_B 必须报 DESC_FLAGS
     for bit in (1, 2, 4):
         cases.append(err_case("err_flags_bit%d" % bit,

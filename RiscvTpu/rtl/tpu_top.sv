@@ -97,6 +97,8 @@ module tpu_top
   assign d_prec    = w0[21:20];
   assign d_fmt     = w0[23:22];
   assign d_group   = (d_prec == 2'd1) ? w0[23:22] : 2'd0;   // 仅 int4 用 group 码
+  logic d_sparse;                                          // w0[24]：2:4 稀疏使能
+  assign d_sparse  = w0[24];
 
   logic bf16_mode;
   assign bf16_mode = (d_prec == 2'd3) && (d_fmt == 2'd2);   // fp8 槽的 fmt=2 表示 bf16
@@ -169,9 +171,10 @@ module tpu_top
     chk_err = E_NONE;
     if (cur_addr[5:0] != 6'd0)
       chk_err = E_DESC_ALIGN;
-    else if ((w0[31:24] != 0) ||
+    else if ((w0[31:25] != 0) ||
              ((w0[23:22] != 0) && (d_prec != 2'd1) && (d_prec != 2'd3)) ||
              ((d_prec == 2'd3) && (w0[23:22] == 2'b11)) ||
+             (d_sparse && (d_prec != 2'd0)) ||
              (w12[31:16] != 0) || (w15[31:16] != 0) ||
              ((d_flags & ~FLAGS_V1) != 8'd0))
       chk_err = E_DESC_FLAGS;
@@ -406,7 +409,8 @@ module tpu_top
     .clk (clk), .rst_n (rst_n),
     .start (mxu_start),
     .d_m (7'(d_m)), .d_n (16'(d_n)), .d_k (16'(d_k)),
-    .d_prec (d_prec), .d_group (d_group), .d_fmt (d_fmt), .d_flags (d_flags),
+    .d_prec (d_prec), .d_group (d_group), .d_fmt (d_fmt),
+    .d_sparse (d_sparse), .d_flags (d_flags),
     .d_a_addr (d_a), .d_scale_addr (d_scale),
     .d_srs (d_srs), .d_k0 (d_k0),
     .d_lda (d_lda), .d_ldc (d_ldc), .d_c_addr (d_c), .d_b_addr (d_b),
