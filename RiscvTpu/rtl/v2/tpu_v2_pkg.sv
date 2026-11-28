@@ -57,4 +57,25 @@ package tpu_v2_pkg;
   localparam logic [11:0] CS2_NOC_DONE = 12'h430;   // RO：bit i=1 表示槽位 i 已完成
   localparam logic [11:0] CS2_NOC_ERR  = 12'h434;   // RO：bit i=1 表示槽位 i 参数非法
 
+  // ---------------------------------------------------------------- 调度器
+  // 一条 GEMM(M,N,K) 按 TILE_M/TILE_N=64 切成 work item，轮转派发到空闲 tile。
+  localparam int TPU_V2_TILE_M = 64;
+  localparam int TPU_V2_TILE_N = 64;
+  localparam logic [7:0] EV_NONE = 8'hFF;           // 事件号 0x00/0xFF = 无依赖/不置事件
+
+  // 调度器错误码（V1 用 0x01–0x0F，0x90 起为 V2 调度层）
+  localparam logic [7:0] E_SCH_OP     = 8'h90;      // 不支持的操作码
+  localparam logic [7:0] E_SCH_SHAPE  = 8'h91;      // M/N/K 为 0 或 work item 数溢出
+  localparam logic [7:0] E_SCH_BUSY   = 8'h92;      // 调度器忙时重复提交
+  localparam logic [7:0] E_SCH_ACT    = 8'h93;      // M 超出本 tile ACT 容量（需 V2 ACT 扩容）
+
+  localparam logic [11:0] CS2_SCH_ADDR   = 12'h440; // RW：[3:0]=word（16 字作业描述符邮箱）
+  localparam logic [11:0] CS2_SCH_DATA   = 12'h444; // RW：暂存字
+  localparam logic [11:0] CS2_SCH_CMD    = 12'h448; // WO：bit0=1 提交作业
+  localparam logic [11:0] CS2_SCH_STATUS = 12'h44C; // RO：[0]busy [1]done [2]err
+                                                    //     [15:8]items_done [23:16]items_total
+  localparam logic [11:0] CS2_SCH_ERR    = 12'h450; // RO：[7:0] 调度错误码
+  localparam logic [11:0] CS2_SCH_ITEM   = 12'h458; // RO：[15:0]items_done [31:16]items_total
+  localparam logic [11:0] CS2_EVENT      = 12'h454; // RW：[31:0] 事件位图（调度器完成时置位）
+
 endpackage

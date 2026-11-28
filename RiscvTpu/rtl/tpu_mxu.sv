@@ -72,7 +72,7 @@ module tpu_mxu
   logic [31:0]         cfg_a, cfg_sc;
   logic [15:0]         cfg_srs, cfg_k0;
   logic [31:0]         cfg_lda, cfg_ldc, cfg_c, cfg_b;
-  logic [3:0]          col;
+  logic [15:0]         col;
   logic [2:0]          jg;
   logic [5:0]          kb_i;
   logic [2:0]          epi_c;
@@ -189,7 +189,7 @@ module tpu_mxu
       tm_waddr_r<= 14'd0;
       err_ovf   <= 1'b0;
       mac_count <= 64'd0;
-      col       <= 4'd0;
+      col       <= 16'd0;
       jg        <= 3'd0;
       kb_i      <= 6'd0;
       epi_c     <= 3'd0;
@@ -221,7 +221,7 @@ module tpu_mxu
             cfg_ldc   <= d_ldc;
             cfg_c     <= d_c_addr;
             cfg_b     <= d_b_addr;
-            col       <= 4'd0;
+            col       <= 16'd0;
             jg        <= 3'd0;
             kb_i      <= 6'd0;
             epi_c     <= 3'd0;
@@ -309,7 +309,7 @@ module tpu_mxu
             epi_c <= 3'd0;
             state <= MX_SW;
           end else if (32'(col) + 32'd1 < 32'(cfg_n)) begin
-            col   <= col + 4'd1;
+            col   <= col + 16'd1;
             jg    <= 3'd0;
             epi_c <= 3'd0;
             state <= MX_SW;

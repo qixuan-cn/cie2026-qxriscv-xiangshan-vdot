@@ -104,17 +104,47 @@ module tpu_v2_top
   logic [NODES*32-1:0]   n_wr_line;
   logic [NODES*512-1:0]  n_wr_data;
 
+  // ---------------------------------------------------------------- 调度器作业邮箱
+  logic [3:0]          sch_sel_word;
+  logic [31:0]         sch_mem [16];
+  logic                sch_start_req;
+  logic                sch_busy;
+  logic                sch_done_p;
+  logic                sch_done_sticky;
+  logic [7:0]          sch_err;
+  logic [15:0]         sch_items_total, sch_items_done;
+  logic [63:0]         sch_event_set;
+  logic [63:0]         event_reg;
+  logic [TILE_NUM-1:0] sch_start;
+  logic [511:0]        sch_item_desc;
+  logic [TILE_NUM*8-1:0] t_status_flat;
+  logic [TILE_NUM-1:0]   t_busy_vec, t_done_vec;
+
+  always_comb begin
+    for (int i = 0; i < TILE_NUM; i++) begin
+      t_status_flat[i*8 +: 8] = t_status[i];
+      t_busy_vec[i]           = t_busy[i];
+      t_done_vec[i]           = t_done[i];
+    end
+  end
+
+  logic [511:0] sch_job_desc;
+  always_comb begin
+    for (int k = 0; k < 16; k++)
+      sch_job_desc[k*32 +: 32] = sch_mem[k];
+  end
+
   // 描述符由 16 个字拼成 512 bit（V1 兼容前 64 B）
   always_comb begin
     for (int i = 0; i < TILE_NUM; i++)
       for (int k = 0; k < 16; k++)
-        t_desc[i][k*32 +: 32] = desc_mem[i][k];
+        t_desc[i][k*32 +: 32] = sch_busy ? sch_item_desc[k*32 +: 32] : desc_mem[i][k];
   end
 
-  // tile 空闲时把启动请求变成一拍 start 脉冲
+  // tile 空闲时把启动请求变成一拍 start 脉冲；调度器作业期间由调度器接管
   always_comb begin
     for (int i = 0; i < TILE_NUM; i++)
-      t_start[i] = start_req[i] && !t_busy[i];
+      t_start[i] = sch_busy ? sch_start[i] : (start_req[i] && !t_busy[i]);
   end
 
   // NoC 命令打包：字节地址 → 64 B 行号；非 64 B 对齐由 noc_bad 上报
@@ -156,11 +186,18 @@ module tpu_v2_top
         noc_src_a[i] <= 32'd0;
         noc_dst_a[i] <= 32'd0;
       end
+      sch_sel_word    <= 4'd0;
+      sch_start_req   <= 1'b0;
+      sch_done_sticky <= 1'b0;
+      event_reg       <= 64'd0;
+      for (int k = 0; k < 16; k++)
+        sch_mem[k] <= 32'd0;
     end else begin
       // 已派发的请求 / NoC 启动脉冲自动撤销
       for (int i = 0; i < TILE_NUM; i++)
         if (t_start[i]) start_req[i] <= 1'b0;
-      noc_go <= '0;
+      noc_go        <= '0;
+      sch_start_req <= 1'b0;
 
       if (cfg_we) begin
         case (cfg_addr)
@@ -187,9 +224,24 @@ module tpu_v2_top
           CS2_NOC_SRC: noc_src_a[noc_sel] <= cfg_wdata;
           CS2_NOC_DST: noc_dst_a[noc_sel] <= cfg_wdata;
           CS2_NOC_GO:  noc_go <= cfg_wdata[SLOTS-1:0];
+          CS2_SCH_ADDR: sch_sel_word <= cfg_wdata[3:0];
+          CS2_SCH_DATA: sch_mem[sch_sel_word] <= cfg_wdata;
+          CS2_SCH_CMD: begin
+            if (cfg_wdata[0]) begin
+              sch_start_req   <= 1'b1;
+              sch_done_sticky <= 1'b0;
+            end
+          end
           default: ;
         endcase
       end
+
+      // 事件位图：主机写覆盖低 32 位；调度器完成置位（按位或）
+      event_reg <= ((cfg_we && (cfg_addr == CS2_EVENT))
+                    ? {event_reg[63:32], cfg_wdata} : event_reg) | sch_event_set;
+
+      // 调度器完成脉冲 → 粘滞完成位
+      if (sch_done_p) sch_done_sticky <= 1'b1;
 
       // 完成时锁存状态与 MAC 计数
       for (int i = 0; i < TILE_NUM; i++)
@@ -215,6 +267,11 @@ module tpu_v2_top
   // [3:0] active / [7:4] done / [11:8] err / [12] busy
   assign noc_status_word = {19'd0, noc_err, noc_done, noc_active, (|noc_active)};
 
+  // [0]busy [1]done [2]err [15:8]items_done [23:16]items_total
+  logic [31:0] sch_status_word;
+  assign sch_status_word = {8'd0, sch_items_total[7:0], sch_items_done[7:0],
+                            5'd0, (sch_err != 8'd0), sch_done_sticky, sch_busy};
+
   always_comb begin
     rdata_comb = 32'd0;
     case (cfg_addr)
@@ -235,6 +292,13 @@ module tpu_v2_top
       CS2_NOC_GO:      rdata_comb = 32'd0;      // 写触发，读 0
       CS2_NOC_DONE:    rdata_comb = {{(32-SLOTS){1'b0}}, noc_done};
       CS2_NOC_ERR:     rdata_comb = {{(32-SLOTS){1'b0}}, noc_err};
+      CS2_SCH_ADDR:    rdata_comb = {28'd0, sch_sel_word};
+      CS2_SCH_DATA:    rdata_comb = sch_mem[sch_sel_word];
+      CS2_SCH_CMD:     rdata_comb = 32'd0;      // 写触发，读 0
+      CS2_SCH_STATUS:  rdata_comb = sch_status_word;
+      CS2_SCH_ERR:     rdata_comb = {24'd0, sch_err};
+      CS2_SCH_ITEM:    rdata_comb = {sch_items_total, sch_items_done};
+      CS2_EVENT:       rdata_comb = event_reg[31:0];
       default: begin
         for (int i = 0; i < TILE_NUM; i++) begin
           if (cfg_addr == CS2_TILE_PERF + 12'(4*i))
@@ -318,6 +382,26 @@ module tpu_v2_top
     .ecc_2bit_cnt ()
   );
   /* verilator lint_on PINCONNECTEMPTY */
+
+  // ---------------------------------------------------------------- 调度器
+  tpu_v2_sched #(.TILE_NUM (TILE_NUM)) u_sched (
+    .clk         (clk),
+    .rst_n       (rst_n),
+    .job_start   (sch_start_req),
+    .job_desc    (sch_job_desc),
+    .event_in    (event_reg),
+    .tile_busy   (t_busy_vec),
+    .tile_done   (t_done_vec),
+    .tile_status (t_status_flat),
+    .busy        (sch_busy),
+    .done_pulse  (sch_done_p),
+    .err_code    (sch_err),
+    .items_total (sch_items_total),
+    .items_done  (sch_items_done),
+    .event_set   (sch_event_set),
+    .start       (sch_start),
+    .item_desc   (sch_item_desc)
+  );
 
   // ---------------------------------------------------------------- tile 阵列
   for (genvar i = 0; i < TILE_NUM; i++) begin : g_tile
