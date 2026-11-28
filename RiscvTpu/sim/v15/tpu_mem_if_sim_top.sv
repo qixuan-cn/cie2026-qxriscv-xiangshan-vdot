@@ -52,6 +52,7 @@ module tpu_mem_if_sim_top (
   logic         w_last, w_valid, w_ready;
   logic         b_valid, b_ready;
 
+  /* verilator lint_off PINCONNECTEMPTY */   // 单请求口用例不使用 tag
   tpu_mem_if #(.OUTSTANDING (4)) u_mif (
     .clk       (clk),
     .rst_n     (rst_n),
@@ -60,11 +61,13 @@ module tpu_mem_if_sim_top (
     .req_write (req_write),
     .req_addr  (req_addr),
     .req_beats (req_beats),
+    .req_tag   (2'd0),
     .rd_data   (rd_data),
     .rd_valid  (rd_valid),
     .rd_ready  (rd_ready),
     .rd_last   (rd_last),
     .rd_resp   (rd_resp),
+    .rd_tag    (),
     .wr_data   (wr_data),
     .wr_strb   (wr_strb),
     .wr_last   (wr_last),
@@ -94,6 +97,7 @@ module tpu_mem_if_sim_top (
     .m_bvalid  (b_valid),
     .m_bready  (b_ready)
   );
+  /* verilator lint_on PINCONNECTEMPTY */
 
   tpu_axi_slave_pl #(.LINES (1024), .OS (8), .LAT (4)) u_mem (
     .clk       (clk),

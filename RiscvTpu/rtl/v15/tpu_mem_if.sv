@@ -11,7 +11,8 @@
 // 命令语义一致。
 //=============================================================================
 module tpu_mem_if #(
-  parameter int OUTSTANDING = 4      // 读 outstanding 突发数（建议 2 的幂，>=2）
+  parameter int OUTSTANDING = 4,     // 读 outstanding 突发数（建议 2 的幂，>=2）
+  parameter int TAG_W       = 2      // 读请求 tag 位宽（多通道分发用）
 ) (
   input  logic          clk,
   input  logic          rst_n,
@@ -22,6 +23,7 @@ module tpu_mem_if #(
   input  logic          req_write,     // 0=读突发，1=写突发
   input  logic [31:0]   req_addr,
   input  logic [8:0]    req_beats,     // 1..256
+  input  logic [TAG_W-1:0] req_tag,    // 随读请求入队，返回时经 rd_tag 标识
 
   // ---------------------------------------------------------- 读数据口
   output logic [511:0]  rd_data,
@@ -29,6 +31,7 @@ module tpu_mem_if #(
   input  logic          rd_ready,
   output logic          rd_last,
   output logic [1:0]    rd_resp,
+  output logic [TAG_W-1:0] rd_tag,     // 当前返回读突发所属 tag
 
   // ---------------------------------------------------------- 写数据口
   input  logic [511:0]  wr_data,
@@ -72,6 +75,7 @@ module tpu_mem_if #(
   // ---------------------------------------------------------------- 读请求队列
   logic [31:0]      q_addr [OUTSTANDING];
   logic [8:0]       q_beats[OUTSTANDING];
+  logic [TAG_W-1:0] q_tag  [OUTSTANDING];
   logic [PTR_W-1:0] q_wr, q_ar, q_rd;   // 入队 / 已发 AR / 已完成
 
   logic [PTR_W-1:0] rd_pending;
@@ -108,6 +112,7 @@ module tpu_mem_if #(
   assign rd_valid = m_rvalid;
   assign rd_last  = m_rlast;
   assign rd_resp  = m_rresp;
+  assign rd_tag   = q_tag[q_rd[IDX_W-1:0]];
   assign m_rready = rd_ready;
 
   // ---------------------------------------------------------------- 写通道
@@ -141,6 +146,7 @@ module tpu_mem_if #(
       if (req_valid && req_ready && !req_write) begin
         q_addr [q_wr[IDX_W-1:0]] <= req_addr;
         q_beats[q_wr[IDX_W-1:0]] <= req_beats;
+        q_tag  [q_wr[IDX_W-1:0]] <= req_tag;
         q_wr <= q_wr + PTR_W'(1);
       end
 

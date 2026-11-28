@@ -118,6 +118,12 @@ module tpu_v15_tile_top
   logic        eng_dma_busy, eng_dma_done, eng_dma_err;
   logic [7:0]  eng_dma_err_code;
 
+  // DMA 调度器各通道命令/状态（按 qid 路由）
+  logic [3:0]       dma_start_v, dma_dir_v;
+  logic [3:0][31:0] dma_host_v, dma_line_v, dma_len_v;
+  logic [3:0]       dma_busy_v, dma_done_v, dma_err_v;
+  logic [3:0][7:0]  dma_ec_v;
+
   // CSR 优先：cmd 请求保持到被授予；引擎空闲时才转发，避免同拍双启动。
   logic        cmd_dma_grant;
   assign cmd_dma_grant = cmd_dma_start && !csr_dma_start && !eng_dma_busy;
@@ -128,6 +134,30 @@ module tpu_v15_tile_top
   assign eng_dma_dst   = csr_dma_start ? csr_dma_dst : cmd_dma_dst;
   assign eng_dma_len   = csr_dma_start ? csr_dma_len : cmd_dma_len;
   assign cmd_dma_ack   = cmd_dma_grant;
+
+  // 单条命令按 qid 路由到对应 DMA 通道；状态做聚合回馈给 CSR/cmd_proc。
+  always_comb begin
+    dma_start_v = 4'd0;
+    dma_dir_v   = 4'd0;
+    dma_host_v  = '0;
+    dma_line_v  = '0;
+    dma_len_v   = '0;
+    dma_start_v[eng_dma_qid] = eng_dma_start;
+    dma_dir_v  [eng_dma_qid] = eng_dma_dir;
+    dma_host_v [eng_dma_qid] = eng_dma_src;
+    dma_line_v [eng_dma_qid] = eng_dma_dst;
+    dma_len_v  [eng_dma_qid] = eng_dma_len;
+  end
+
+  assign eng_dma_busy = |dma_busy_v;
+  assign eng_dma_done = |dma_done_v;
+  assign eng_dma_err  = |dma_err_v;
+
+  always_comb begin
+    eng_dma_err_code = 8'd0;
+    for (int c = 0; c < 4; c++)
+      if (dma_err_v[c]) eng_dma_err_code = dma_ec_v[c];
+  end
 
   // tile ↔ L2 窗口
   logic [31:0]  t_rd64_addr, t_rd32_addr, t_waddr;
@@ -307,20 +337,19 @@ module tpu_v15_tile_top
   );
   /* verilator lint_on PINCONNECTEMPTY */
 
-  // ---------------------------------------------------------- DMA（AXI4 主口）
-  tpu_dma_engine u_dma (
-    .clk         (clk),
-    .rst_n       (rst_n),
-    .start       (eng_dma_start),
-    .dir         (eng_dma_dir),
-    .host_addr   (eng_dma_src),
-    .qid         (eng_dma_qid),
-    .l2_line     (eng_dma_dst),
-    .len_bytes   (eng_dma_len),
-    .busy        (eng_dma_busy),
-    .done        (eng_dma_done),
-    .err         (eng_dma_err),
-    .err_code    (eng_dma_err_code),
+  // ---------------------------------------------------------- DMA（多队列调度 + AXI4 主口）
+  tpu_dma_sched #(.NCH (DMA_QUEUES), .OUTSTANDING (4)) u_dma (
+    .clk          (clk),
+    .rst_n        (rst_n),
+    .cmd_start    (dma_start_v),
+    .cmd_dir      (dma_dir_v),
+    .cmd_host_addr(dma_host_v),
+    .cmd_l2_line  (dma_line_v),
+    .cmd_len      (dma_len_v),
+    .ch_busy      (dma_busy_v),
+    .ch_done      (dma_done_v),
+    .ch_err       (dma_err_v),
+    .ch_err_code  (dma_ec_v),
     .m_araddr    (m_araddr),
     .m_arlen     (m_arlen),
     .m_arvalid   (m_arvalid),

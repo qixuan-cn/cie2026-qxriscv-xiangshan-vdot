@@ -64,7 +64,10 @@ VTILE=(
   rtl/v15/tpu_l2_smem.sv
   rtl/v15/tpu_l2_window.sv
   rtl/v15/tpu_mem_if.sv
+  rtl/v15/tpu_dma_chan.sv
+  rtl/v15/tpu_dma_arb.sv
   rtl/v15/tpu_dma_engine.sv
+  rtl/v15/tpu_dma_sched.sv
   rtl/v15/tpu_v15_tile_top.sv
 )
 VTILESIM=(sim/v15/tpu_axi_slave.sv sim/v15/tpu_host_mem.sv sim/v15/tpu_v15_tile_sim_top.sv)
@@ -134,12 +137,18 @@ lint tpu_l2_smem "$ROOT/rtl/v15/tpu_ecc_secded.sv" "$ROOT/rtl/v15/tpu_l2_smem.sv
 lint tpu_l2_window "$ROOT/rtl/v15/tpu_ecc_secded.sv" "$ROOT/rtl/v15/tpu_l2_smem.sv" \
                    "$ROOT/rtl/v15/tpu_l2_window.sv"
 lint tpu_mem_if "$ROOT/rtl/v15/tpu_mem_if.sv"
-lint tpu_dma_engine "$ROOT/rtl/v15/tpu_mem_if.sv" "$ROOT/rtl/v15/tpu_dma_engine.sv"
+lint tpu_dma_chan "$ROOT/rtl/v15/tpu_dma_chan.sv"
+lint tpu_dma_arb "$ROOT/rtl/v15/tpu_dma_arb.sv"
+lint tpu_dma_engine "$ROOT/rtl/v15/tpu_mem_if.sv" "$ROOT/rtl/v15/tpu_dma_chan.sv" \
+                    "$ROOT/rtl/v15/tpu_dma_engine.sv"
+lint tpu_dma_sched "$ROOT/rtl/v15/tpu_mem_if.sv" "$ROOT/rtl/v15/tpu_dma_chan.sv" \
+                   "$ROOT/rtl/v15/tpu_dma_arb.sv" "$ROOT/rtl/v15/tpu_dma_sched.sv"
 
 DMA=(
   rtl/v15/tpu_ecc_secded.sv
   rtl/v15/tpu_l2_smem.sv
   rtl/v15/tpu_mem_if.sv
+  rtl/v15/tpu_dma_chan.sv
   rtl/v15/tpu_dma_engine.sv
   sim/v15/tpu_axi_slave.sv
   sim/v15/tpu_dma_sim_top.sv
@@ -148,6 +157,21 @@ DMAARGS=()
 for f in "${DMA[@]}"; do DMAARGS+=("$ROOT/$f"); done
 lint tpu_axi_slave "${DMAARGS[@]}"
 lint tpu_dma_sim_top "${DMAARGS[@]}"
+
+# ---------------------------------------------------------------- 多队列 SG-DMA ×4
+DMA4=(
+  rtl/v15/tpu_ecc_secded.sv
+  rtl/v15/tpu_l2_smem.sv
+  rtl/v15/tpu_mem_if.sv
+  rtl/v15/tpu_dma_chan.sv
+  rtl/v15/tpu_dma_arb.sv
+  rtl/v15/tpu_dma_sched.sv
+  sim/v15/tpu_axi_slave.sv
+  sim/v15/tpu_dma4_sim_top.sv
+)
+DMA4ARGS=()
+for f in "${DMA4[@]}"; do DMA4ARGS+=("$ROOT/$f"); done
+lint tpu_dma4_sim_top "${DMA4ARGS[@]}"
 
 # ---------------------------------------------------------------- AXI4 主口（mem_if）
 MIF=(
