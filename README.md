@@ -138,7 +138,7 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 | `tpu_v15_csr` | BAR0 寄存器窗口：队列基址/深度、门铃、CSR、DMA、错误与中断状态 |
 | `tpu_cmd_proc` | 轮转取 SQ 条目 → 读 64/128 B 描述符 → 形状/对齐校验 → 派发 → 写 CQ |
 | `tpu_tile_adapter` | 把 V1 `tpu_top` 的固定后门映射到描述符地址，接片上 L2 |
-| `tpu_l2_smem` / `tpu_l2_window` | 按队列分区的片上 L2（SECDED ECC）+ 字节地址窗口 |
+| `tpu_l2_smem` / `tpu_l2_window` | 按队列分区的片上 L2（4 MiB、4 bank 行交错、SECDED ECC）+ 字节地址窗口 |
 | `tpu_dma_engine` | AXI4 主口 512-bit 突发，主机 ↔ L2，支持 `OP_DMA` 描述符 |
 | `tpu_axil_cfg` | BAR0 AXI4-Lite → CSR 桥 |
 | `tpu_pcie_ep` / `tpu_pcie_top` | 最小 Type-0 配置空间 + MSI-X 5 向量桩，并整合 BAR0/中断 |
@@ -149,6 +149,7 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 - **DMA**：CSR 单次 DMA 与 `OP_DMA` 描述符共用引擎，CSR 优先；错误码落 `CS_ERROR`（`E_DMA/E_ADDR_ALIGN/E_TIMEOUT/E_AXI_SLVERR` 等）。
 - **中断向量化**：4 队列向量 + 1 错误向量；`IRQ_STATUS(0x208)`/`IRQ_VEC(0x20C)`，`IRQ_CFG[2]` 使能错误向量。
 - **PCIe 形态**：VID/DID、CLASS、BAR0 4 KB 尺寸探测、MSI-X 表/PBA、逐向量屏蔽。
+- **片上 L2**：4 MiB（每队列 1 MiB）、4 bank 行交错、SECDED 单比特纠错/双比特检出。
 - **主机软件**：`drv/tpu_lib.{h,c}` 提供 open/队列/提交/等待/中断/错误；`drv/tpu_uapi.h` 提供 GEMM/COPY/QUANT/NOP/DMA 生成器与形状推导，`tpu_submit_desc(_q)` 一次完成"写描述符 + 提交"。
 
 验证（`RiscvTpu/scripts/`，全部本机可复跑）：

@@ -12,6 +12,8 @@ package tpu_v15_pkg;
   localparam int SQ_DEPTH   = 256;    // 每队列条目数
   localparam int CQ_DEPTH   = 256;
   localparam int DESC_W     = 1024;   // 128 B 描述符 V2
+  localparam int L2_MEM_LINES = 65536;  // 4 MiB 总容量（每队列 1 MiB）
+  localparam int L2_BANKS     = 4;      // 行交错的存储 bank 数
 
   localparam logic [31:0] V15_ID      = 32'h5254_5650;   // "RVTP"
   localparam logic [31:0] V15_VERSION = 32'h0151_0840;   // family1 / v1.5 / WPB1 / 8 列 / D64

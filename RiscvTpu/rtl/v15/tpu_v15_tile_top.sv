@@ -274,7 +274,8 @@ module tpu_v15_tile_top
 
   // ---------------------------------------------------------- 片上 L2（tile/DMA/后门共用）
   /* verilator lint_off PINCONNECTEMPTY */   // tile 写错误内部观测，暂不外报
-  tpu_l2_window #(.MEM_LINES (4096), .NQ (4)) u_l2 (
+  tpu_l2_window #(.MEM_LINES (L2_MEM_LINES), .NQ (DMA_QUEUES),
+                  .BANKS (L2_BANKS)) u_l2 (
     .clk          (clk),
     .rst_n        (rst_n),
     .dma_wr_en    (dw_wr_en),

@@ -6,7 +6,7 @@
 //   * tile 口：V1 的 64 B 读、32-bit 读、64 B 带掩码写（字节地址 → 行号）；
 //   * 后门：仿真用 32-bit 字读写（映射到 qid 0 分区）。
 //
-// 地址映射：tile/后门地址按 64 KiB 窗口（PART 行）映射到 qid 0 分区，
+// 地址映射：tile/后门地址按每队列窗口（PART 行 × 64 B）映射到 qid 0 分区，
 // 非 64 B 对齐的 512-bit 访问、非 4 B 对齐的字访问、越界访问报错并返回 0。
 //
 // 端口共享约定（本版为串行使用）：tile 与 DMA 不同时访问 L2，仲裁优先级
@@ -14,7 +14,8 @@
 //=============================================================================
 module tpu_l2_window #(
   parameter int MEM_LINES = 4096,
-  parameter int NQ        = 4
+  parameter int NQ        = 4,
+  parameter int BANKS     = 4
 ) (
   input  logic          clk,
   input  logic          rst_n,
@@ -130,7 +131,7 @@ module tpu_l2_window #(
   logic [31:0]  l2_rd32_data;
 
   /* verilator lint_off PINCONNECTEMPTY */
-  tpu_l2_smem #(.MEM_LINES (MEM_LINES), .NQ (NQ)) u_l2 (
+  tpu_l2_smem #(.MEM_LINES (MEM_LINES), .NQ (NQ), .BANKS (BANKS)) u_l2 (
     .clk          (clk),
     .rst_n        (rst_n),
     .wr_en        (wr_en),

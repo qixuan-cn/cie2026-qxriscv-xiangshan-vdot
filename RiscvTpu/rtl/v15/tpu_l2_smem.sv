@@ -5,6 +5,10 @@
 // 读时纠单比特/检出双比特并计数。队列按 qid 均分容量：第 q 个队列只能
 // 访问 [q*PART, (q+1)*PART) 的行号；行号 >= PART 视为分区越界。
 //
+// 多 bank：行号按低 LOG2(BANKS) 位交错映射到 BANKS 个独立存储阵列，
+// 每个 bank 的深度为 MEM_LINES/BANKS。三端口（写/整行读/单字读）逻辑不变，
+// 交错映射便于综合时按 bank 布局布线并控制单块 RAM 深度。
+//
 // 端口说明：
 //   * 主读口：整行 512-bit 组合读（DMA/tile 64 B 读）；
 //   * 副读口：单字 32-bit 组合读（tile scale 读/仿真后门），不计 ECC 统计；
@@ -13,8 +17,9 @@
 // 本模块只做存储与 ECC；填数/回写由 dma_engine 或测试后门驱动。
 //=============================================================================
 module tpu_l2_smem #(
-  parameter int MEM_LINES = 4096,   // 总行数（需能被 4 整除）
-  parameter int NQ        = 4
+  parameter int MEM_LINES = 4096,   // 总行数（需能被 NQ*BANKS 整除）
+  parameter int NQ        = 4,
+  parameter int BANKS     = 4       // 存储 bank 数（需为 2 的幂）
 ) (
   input  logic          clk,
   input  logic          rst_n,
@@ -54,14 +59,19 @@ module tpu_l2_smem #(
   input  logic [4:0]    inj_bit
 );
 
-  localparam int PART  = MEM_LINES / NQ;
-  localparam int WPL   = 16;                 // 64 B / 4 B
-  localparam int IDX_W = $clog2(MEM_LINES);  // 行号索引位宽
+  localparam int PART   = MEM_LINES / NQ;
+  localparam int WPL    = 16;                 // 64 B / 4 B
+  localparam int IDX_W  = $clog2(MEM_LINES);  // 行号索引位宽
+  localparam int BANK_W = $clog2(BANKS);
+  localparam int ROW_W  = IDX_W - BANK_W;
+  localparam int ROWS   = MEM_LINES / BANKS;  // 每 bank 深度
 
-  logic [31:0] mem_data [MEM_LINES][WPL];
-  logic [6:0]  mem_ecc  [MEM_LINES][WPL];
+  logic [31:0] mem_data [BANKS][ROWS][WPL];
+  logic [6:0]  mem_ecc  [BANKS][ROWS][WPL];
 
   logic [IDX_W-1:0] abs_w, abs_r, abs_r32, abs_i;
+  logic [BANK_W-1:0] bank_w, bank_r, bank_r32, bank_i;
+  logic [ROW_W-1:0]  row_w, row_r, row_r32, row_i;
   logic wr_ok, rd_ok, inj_ok;
 
   always_comb begin
@@ -72,6 +82,15 @@ module tpu_l2_smem #(
     wr_ok   = (wr_line  < 32'(PART));
     rd_ok   = (rd_line  < 32'(PART));
     inj_ok  = (inj_line < 32'(PART));
+    // 行号低 BANK_W 位选 bank，高 ROW_W 位为该 bank 内的行
+    bank_w  = abs_w[BANK_W-1:0];
+    bank_r  = abs_r[BANK_W-1:0];
+    bank_r32= abs_r32[BANK_W-1:0];
+    bank_i  = abs_i[BANK_W-1:0];
+    row_w   = abs_w[IDX_W-1:BANK_W];
+    row_r   = abs_r[IDX_W-1:BANK_W];
+    row_r32 = abs_r32[IDX_W-1:BANK_W];
+    row_i   = abs_i[IDX_W-1:BANK_W];
   end
 
   assign wr_ovf = wr_en && !wr_ok;
@@ -84,7 +103,7 @@ module tpu_l2_smem #(
       for (int b = 0; b < 4; b++) begin
         wr_merged[i*32 + b*8 +: 8] =
             wr_strb[i*4 + b] ? wr_data[i*32 + b*8 +: 8]
-                             : mem_data[abs_w][i][b*8 +: 8];
+                             : mem_data[bank_w][row_w][i][b*8 +: 8];
       end
     end
   end
@@ -99,8 +118,8 @@ module tpu_l2_smem #(
       tpu_ecc_secded u_ecc (
         .enc_data     (wr_merged[i*32 +: 32]),
         .enc_code     (enc_code[i]),
-        .dec_data     (mem_data[abs_r][i]),
-        .dec_code     (mem_ecc[abs_r][i]),
+        .dec_data     (mem_data[bank_r][row_r][i]),
+        .dec_code     (mem_ecc[bank_r][row_r][i]),
         .dec_data_out (dec_data[i*32 +: 32]),
         .dec_corrected(corr[i]),
         .dec_double   (dbl[i])
@@ -120,8 +139,8 @@ module tpu_l2_smem #(
   tpu_ecc_secded u_ecc_r32 (
     .enc_data     (32'd0),
     .enc_code     (),
-    .dec_data     (mem_data[abs_r32][int'(rd32_word)]),
-    .dec_code     (mem_ecc[abs_r32][int'(rd32_word)]),
+    .dec_data     (mem_data[bank_r32][row_r32][int'(rd32_word)]),
+    .dec_code     (mem_ecc[bank_r32][row_r32][int'(rd32_word)]),
     .dec_data_out (rd32_word_data),
     .dec_corrected(corr_r32),
     .dec_double   (dbl_r32)
@@ -134,13 +153,13 @@ module tpu_l2_smem #(
   always_ff @(posedge clk) begin
     if (wr_en && wr_ok) begin
       for (int i = 0; i < WPL; i++) begin
-        mem_data[abs_w][i] <= wr_merged[i*32 +: 32];
-        mem_ecc[abs_w][i]  <= enc_code[i];
+        mem_data[bank_w][row_w][i] <= wr_merged[i*32 +: 32];
+        mem_ecc[bank_w][row_w][i]  <= enc_code[i];
       end
     end
     if (inj_en && inj_ok)
-      mem_data[abs_i][int'(inj_word)] <= mem_data[abs_i][int'(inj_word)] ^
-                                         (32'd1 << inj_bit);
+      mem_data[bank_i][row_i][int'(inj_word)] <=
+          mem_data[bank_i][row_i][int'(inj_word)] ^ (32'd1 << inj_bit);
   end
 
   always_comb begin
