@@ -103,6 +103,7 @@ V2ARGS=()
 for f in "${V2[@]}"; do V2ARGS+=("$ROOT/$f"); done
 lint tpu_v2_top "${V2ARGS[@]}"
 lint tpu_v2_noc "$ROOT/rtl/v2/tpu_v2_pkg.sv" "$ROOT/rtl/v2/tpu_v2_noc.sv"
+lint tpu_hbm2e "$ROOT/rtl/v2/tpu_hbm2e.sv"
 
 # ---------------------------------------------------------------- AXI4-Lite → CSR 桥
 AXIL=(
