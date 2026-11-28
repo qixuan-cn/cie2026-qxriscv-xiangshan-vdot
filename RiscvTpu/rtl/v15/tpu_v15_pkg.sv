@@ -56,6 +56,12 @@ package tpu_v15_pkg;
   localparam logic [3:0] C_ERR        = 4'd8;
   localparam logic [3:0] C_DMA_REQ    = 4'd9;   // OP_DMA：请求 DMA 引擎
   localparam logic [3:0] C_DMA_WAIT   = 4'd10;  // OP_DMA：等待搬运完成
+  // A27：描述符级并发预取（PREFETCH=1 时的 tile 等待期子状态）
+  localparam logic [3:0] C_PF_SQ      = 4'd11;  // 读同队列下一条 SQ 条目
+  localparam logic [3:0] C_PF_DESC    = 4'd12;  // 读预取描述符
+  localparam logic [3:0] C_PF_CHK     = 4'd13;  // 校验预取描述符（必须为 OP_DMA）
+  localparam logic [3:0] C_PF_DMA_REQ = 4'd14;  // 预取 DMA：请求引擎
+  localparam logic [3:0] C_PF_DMA_WAIT= 4'd15;  // 预取 DMA：等待完成
 
   // ---------------------------------------------------------------- 描述符 op
   localparam logic [7:0] OP_GEMM  = 8'h01;
@@ -74,6 +80,7 @@ package tpu_v15_pkg;
   localparam logic [11:0] CS_CYCLES_LO = 12'h01C;
   localparam logic [11:0] CS_CYCLES_HI = 12'h020;
   localparam logic [11:0] CS_ICOUNT    = 12'h024;
+  localparam logic [11:0] CS_OVERLAP_CYC = 12'h02C;   // RO：预取 DMA 与 tile 重叠周期数（A27）
   localparam logic [11:0] CS_CAPS      = 12'h040;
   localparam logic [11:0] CS_ERROR     = 12'h044;
   localparam logic [11:0] CS_PCIE_CAP  = 12'h100;

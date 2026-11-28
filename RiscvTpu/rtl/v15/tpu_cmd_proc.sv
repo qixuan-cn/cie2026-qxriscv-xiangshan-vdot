@@ -9,6 +9,10 @@
 //=============================================================================
 module tpu_cmd_proc
   import tpu_v15_pkg::*;
+#(
+  // A27：1 = 开启"同队列一深预取 + DMA/计算重叠"；0 = 原有严格串行语义（逐拍等价）
+  parameter bit PREFETCH = 1'b0
+)
 (
   input  logic                        clk,
   input  logic                        rst_n,
@@ -31,6 +35,7 @@ module tpu_cmd_proc
   output logic [7:0]                  err_code,
   output logic [31:0]                 icount,
   output logic [63:0]                 cycles,
+  output logic [31:0]                 overlap_cyc,   // 预取 DMA 与 tile 重叠周期数
   // ---------------------------------------------------------- 主机内存主口
   output logic                        hm_rd_req,
   output logic [ADDR_W-1:0]           hm_rd_addr,
@@ -123,6 +128,56 @@ module tpu_cmd_proc
   logic [31:0]               d_m, d_n, d_k;
   logic [7:0]                chk_err;
 
+  // ---------------------------------------------------------- A27 预取状态
+  // 下一条 SQ 条目（独立于当前条目，避免污染当前描述符状态）
+  logic [31:0]               pf_sq_desc_lo;
+  logic [15:0]               pf_sq_desc_hi;
+  logic [31:0]               pf_sq_size;
+  logic [31:0]               pf_sq_cookie;
+  logic [23:0]               pf_sq_seq;
+  // 预取描述符切片（只取前 64 B 的用到的字段 + x0/x1.fmt/x2）
+  logic [7:0]                pf_op;
+  logic                      pf_dir;
+  logic [31:0]               pf_h, pf_l2, pf_len;
+  logic [31:0]               pf_x0, pf_x2;
+  logic [7:0]                pf_x1_fmt;
+  logic [7:0]                pf_chk_err;
+  // 预取执行状态
+  logic                      pf_tried;      // 本轮 tile 等待已尝试过预取
+  logic                      pf_valid;      // 存在已启动的预取条目（待写第二条 CQ）
+  logic [7:0]                pf_status;     // 预取 DMA 结果
+  logic [31:0]               pf_cookie;
+  logic [23:0]               pf_seq;
+  logic                      pf_busy;       // 预取 DMA 已授予、尚未完成（重叠计数用）
+  logic                      pf_bubble;     // 预取读描述符前的 1 拍空泡（与主机读握手隔离）
+  logic                      cq_phase;      // 完成阶段：0=当前条目，1=预取条目
+  logic                      tile_done_lat; // 预取期间锁存的 tile 完成
+  logic [7:0]                tile_status_lat;
+  logic [31:0]               overlap_cyc_r;
+  // 预取描述符地址/长度（由 SQ 条目拼出）
+  logic [47:0]               pf_desc_addr;
+  logic [31:0]               pf_size;
+
+  assign pf_desc_addr = {pf_sq_desc_hi, pf_sq_desc_lo};
+  assign pf_size      = pf_sq_size;
+
+  // 当前 tile 的"有效完成"：正常在 C_WAIT 观测，或预取期间被锁存。
+  // PREFETCH=0 时 tile_done_lat 恒为 0，退化为原有 tile_done / tile_status。
+  logic                      cur_tile_done;
+  logic [7:0]                cur_tile_status;
+  assign cur_tile_done   = tile_done | (PREFETCH && tile_done_lat);
+  assign cur_tile_status = tile_done ? tile_status
+                                     : (tile_done_lat ? tile_status_lat : tile_status);
+
+  // 预取是否可尝试：下一条存在且 CQ 至少 2 个空位（当前 + 预取）
+  logic                      pf_next_ok;
+  assign pf_next_ok =
+      (qnext(sq_head_r[cur_q*32 +: 32], sq_depth) != sq_tail[cur_q*32 +: 32]) &&
+      (qnext(cq_tail_r[cur_q*32 +: 32], cq_depth) != cq_head[cur_q*32 +: 32]) &&
+      (qnext(qnext(cq_tail_r[cur_q*32 +: 32], cq_depth), cq_depth) !=
+       cq_head[cur_q*32 +: 32]);
+
+
   // 地址与深度
   logic [31:0]               sq_depth, cq_depth;
   logic [47:0]               sq_addr, cq_addr;
@@ -145,6 +200,7 @@ module tpu_cmd_proc
   assign err_code = err_code_r;
   assign icount   = icount_r;
   assign cycles   = cycles_r;
+  assign overlap_cyc = overlap_cyc_r;
   assign dbg_state= state;
 
   assign tile_start  = tile_start_r;
@@ -209,6 +265,33 @@ module tpu_cmd_proc
     end
   end
 
+  // 预取描述符独立校验：规则与 chk_err 一致，但只用 pf_* 寄存器，互不影响。
+  always_comb begin
+    pf_chk_err = 8'd0;
+    if (pf_desc_addr[5:0] != 6'd0) begin
+      pf_chk_err = E_DESC_ALIGN;
+    end else if (pf_size != 32'd64 && pf_size != 32'd128) begin
+      pf_chk_err = E_DESC_RANGE;
+    end else if (!op_ok(pf_op)) begin
+      pf_chk_err = E_DESC_OP;
+    end else if ((pf_size == 32'd128) && (pf_x1_fmt > 8'd2)) begin
+      pf_chk_err = E_DESC_FLAGS;
+    end else if ((pf_size == 32'd128) && (pf_x2 != 32'd0)) begin
+      pf_chk_err = E_DESC_FLAGS;
+    end else if ((pf_size == 32'd128) && (pf_x0 != 32'd0) && (pf_x0[0] == 1'b0)) begin
+      pf_chk_err = E_DESC_FLAGS;
+    end else if (pf_op == OP_DMA) begin
+      if ((pf_h[5:0] != 6'd0) || (pf_l2[5:0] != 6'd0)) begin
+        pf_chk_err = E_ADDR_ALIGN;
+      end else if ((pf_len == 32'd0) || ((pf_len & 32'h3F) != 32'd0)) begin
+        pf_chk_err = E_DMA;
+      end
+    end else if (need_shape(pf_op) &&
+                 ((pf_h == 32'd0) || (pf_l2 == 32'd0) || (pf_len == 32'd0))) begin
+      pf_chk_err = E_SHAPE;
+    end
+  end
+
   function automatic logic op_ok(input logic [7:0] o);
     op_ok = (o == OP_GEMM) || (o == OP_COPY) || (o == OP_QUANT) ||
             (o == OP_BAR)  || (o == OP_NOP)  || (o == OP_END)  ||
@@ -269,6 +352,31 @@ module tpu_cmd_proc
       dma_src_r      <= 32'd0;
       dma_dst_r      <= 32'd0;
       dma_len_r      <= 32'd0;
+      // A27 预取状态
+      pf_sq_desc_lo  <= 32'd0;
+      pf_sq_desc_hi  <= 16'd0;
+      pf_sq_size     <= 32'd0;
+      pf_sq_cookie   <= 32'd0;
+      pf_sq_seq      <= 24'd0;
+      pf_op          <= 8'd0;
+      pf_dir         <= 1'b0;
+      pf_h           <= 32'd0;
+      pf_l2          <= 32'd0;
+      pf_len         <= 32'd0;
+      pf_x0          <= 32'd0;
+      pf_x2          <= 32'd0;
+      pf_x1_fmt      <= 8'd0;
+      pf_tried       <= 1'b0;
+      pf_valid       <= 1'b0;
+      pf_status      <= 8'd0;
+      pf_cookie      <= 32'd0;
+      pf_seq         <= 24'd0;
+      pf_busy        <= 1'b0;
+      pf_bubble      <= 1'b0;
+      cq_phase       <= 1'b0;
+      tile_done_lat  <= 1'b0;
+      tile_status_lat<= 8'd0;
+      overlap_cyc_r  <= 32'd0;
     end else begin
       tile_start_r <= 1'b0;
       dma_start_r  <= 1'b0;
@@ -283,6 +391,12 @@ module tpu_cmd_proc
           rd_issued <= 1'b0;
           wr_issued <= 1'b0;
           wait_cnt  <= 16'd0;
+          pf_tried  <= 1'b0;
+          pf_valid  <= 1'b0;
+          pf_busy   <= 1'b0;
+          pf_bubble <= 1'b0;
+          cq_phase  <= 1'b0;
+          tile_done_lat <= 1'b0;
           if (ctrl_en && sel_valid) begin
             cur_q <= sel_q;
             state <= C_FETCH_SQ;
@@ -354,6 +468,7 @@ module tpu_cmd_proc
         C_DISPATCH: begin
           rr_ptr   <= 2'((int'(cur_q) + 1) % DMA_QUEUES);
           wait_cnt <= 16'd0;
+          tile_done_lat <= 1'b0;
           if (desc_lo[7:0] == OP_DMA) begin
             // 描述符字段：host=desc[63:32]，L2 字节地址=desc[95:64]，长度=desc[127:96]
             dma_dir_r <= desc_lo[8];
@@ -407,16 +522,133 @@ module tpu_cmd_proc
 
         // ---------------------------------------------------------- 等待完成
         C_WAIT: begin
-          if (tile_done) begin
-            if (tile_status == 8'd0) begin
+          if (PREFETCH && !pf_tried) begin
+            // 尝试预取同队列下一条；条件不满足则原地退回串行等待
+            pf_tried <= 1'b1;
+            wait_cnt <= 16'd0;
+            if (pf_next_ok) state <= C_PF_SQ;
+          end else if (cur_tile_done) begin
+            if (cur_tile_status == 8'd0) begin
               state <= C_COMPLETE;
             end else begin
-              err_code_r <= tile_status;
+              err_code_r <= cur_tile_status;
               state      <= C_ERR;
             end
           end else if (wait_cnt == 16'hFFFF) begin
             err_code_r <= E_TIMEOUT;
             state      <= C_ERR;
+          end else begin
+            wait_cnt <= wait_cnt + 16'd1;
+          end
+        end
+
+        // ---------------------------------------------------------- 预取：读下一条 SQ
+        C_PF_SQ: begin
+          if (rd_issued && hm_rd_ack) begin
+            hm_rd_req    <= 1'b0;
+            rd_issued    <= 1'b0;
+            pf_sq_desc_lo<= hm_rd_data[63:32];
+            pf_sq_desc_hi<= hm_rd_data[79:64];
+            pf_sq_size   <= hm_rd_data[127:96];
+            pf_sq_cookie <= hm_rd_data[159:128];
+            pf_sq_seq    <= hm_rd_data[183:160];
+            if (hm_rd_data[7:0] == 8'd0) begin
+              pf_bubble <= 1'b1;
+              state     <= C_PF_DESC;
+            end
+            else begin wait_cnt <= 16'd0; state <= C_WAIT; end
+          end else if (!rd_issued) begin
+            hm_rd_req  <= 1'b1;
+            hm_rd_addr <= {16'd0, sq_base[cur_q*32 +: 32]} +
+                          ({16'd0, qnext(sq_head_r[cur_q*32 +: 32], sq_depth)} << 5);
+            rd_issued  <= 1'b1;
+          end
+        end
+
+        // ---------------------------------------------------------- 预取：读描述符
+        C_PF_DESC: begin
+          if (pf_bubble) begin
+            // 主机读握手有 1 拍延迟；留一拍空泡，隔离上一笔读的残留应答
+            pf_bubble <= 1'b0;
+          end else if (rd_issued && hm_rd_ack) begin
+            hm_rd_req  <= 1'b0;
+            rd_issued  <= 1'b0;
+            pf_op      <= hm_rd_data[7:0];
+            pf_dir     <= hm_rd_data[8];
+            pf_h       <= hm_rd_data[63:32];
+            pf_l2      <= hm_rd_data[95:64];
+            pf_len     <= hm_rd_data[127:96];
+            pf_x0      <= hm_rd_data[543:512];
+            pf_x1_fmt  <= hm_rd_data[551:544];
+            pf_x2      <= hm_rd_data[607:576];
+            state      <= C_PF_CHK;
+          end else if (!rd_issued) begin
+            hm_rd_req  <= 1'b1;
+            hm_rd_addr <= pf_desc_addr;
+            rd_issued  <= 1'b1;
+          end
+        end
+
+        // ---------------------------------------------------------- 预取：校验并请求 DMA
+        C_PF_CHK: begin
+          if ((pf_chk_err != 8'd0) || (pf_op != OP_DMA)) begin
+            // 校验失败 / 非 DMA：放弃预取，退回首条串行语义
+            wait_cnt <= 16'd0;
+            state    <= C_WAIT;
+          end else begin
+            dma_dir_r   <= pf_dir;
+            dma_qid_r   <= cur_q;
+            dma_src_r   <= pf_h;
+            dma_dst_r   <= pf_l2 >> 6;   // 字节地址 → 64 B 行号
+            dma_len_r   <= pf_len;
+            pf_cookie   <= pf_sq_cookie;
+            pf_seq      <= pf_sq_seq;
+            pf_status   <= 8'd0;
+            dma_start_r <= 1'b1;
+            wait_cnt    <= 16'd0;
+            state       <= C_PF_DMA_REQ;
+          end
+        end
+
+        // ---------------------------------------------------------- 预取 DMA：等待授予
+        C_PF_DMA_REQ: begin
+          dma_start_r <= 1'b1;
+          if (dma_ack) begin
+            dma_start_r <= 1'b0;
+            pf_busy     <= 1'b1;
+            wait_cnt    <= 16'd0;
+            state       <= C_PF_DMA_WAIT;
+          end else if (wait_cnt == 16'hFFFF) begin
+            dma_start_r <= 1'b0;
+            pf_status   <= E_TIMEOUT;
+            pf_valid    <= 1'b1;   // 仍占一条 CQ，错误仅记入第二条
+            wait_cnt    <= 16'd0;
+            state       <= C_WAIT;
+          end else begin
+            wait_cnt <= wait_cnt + 16'd1;
+          end
+        end
+
+        // ---------------------------------------------------------- 预取 DMA：等待完成
+        C_PF_DMA_WAIT: begin
+          if (dma_done) begin
+            pf_status <= 8'd0;
+            pf_valid  <= 1'b1;
+            pf_busy   <= 1'b0;
+            wait_cnt  <= 16'd0;
+            state     <= C_WAIT;
+          end else if (dma_err) begin
+            pf_status <= (dma_err_code != 8'd0) ? dma_err_code : E_DMA;
+            pf_valid  <= 1'b1;
+            pf_busy   <= 1'b0;
+            wait_cnt  <= 16'd0;
+            state     <= C_WAIT;
+          end else if (wait_cnt == 16'hFFFF) begin
+            pf_status <= E_TIMEOUT;
+            pf_valid  <= 1'b1;
+            pf_busy   <= 1'b0;
+            wait_cnt  <= 16'd0;
+            state     <= C_WAIT;
           end else begin
             wait_cnt <= wait_cnt + 16'd1;
           end
@@ -431,7 +663,18 @@ module tpu_cmd_proc
             cq_tail_r[cur_q*32 +: 32] <= qnext(cq_tail_r[cur_q*32 +: 32], cq_depth);
             icount_r <= icount_r + 32'd1;
             if (!irq_mask[cur_q]) q_irq_r[cur_q] <= 1'b1;
-            state <= C_IDLE;
+            if (PREFETCH && pf_valid && !cq_phase) begin
+              // 第一条（当前）已写，准备第二条（预取）并停留一拍
+              cq_phase <= 1'b1;
+              wr_addr_r <= {16'd0, cq_base[cur_q*32 +: 32]} +
+                           ({16'd0, qnext(cq_tail_r[cur_q*32 +: 32], cq_depth)} << 4);
+              wr_data_r <= {24'd0, 6'd0, cur_q, pf_seq, 32'd0, pf_status, pf_cookie};
+              wr_strb_r <= 16'hFFFF;
+            end else begin
+              cq_phase <= 1'b0;
+              pf_valid <= 1'b0;
+              state    <= C_IDLE;
+            end
           end else if (!wr_issued) begin
             hm_wr_req  <= 1'b1;
             hm_wr_addr <= wr_addr_r;
@@ -450,7 +693,17 @@ module tpu_cmd_proc
             cq_tail_r[cur_q*32 +: 32] <= qnext(cq_tail_r[cur_q*32 +: 32], cq_depth);
             icount_r <= icount_r + 32'd1;
             if (!irq_mask[cur_q]) q_irq_r[cur_q] <= 1'b1;
-            state <= C_IDLE;
+            if (PREFETCH && pf_valid && !cq_phase) begin
+              cq_phase <= 1'b1;
+              wr_addr_r <= {16'd0, cq_base[cur_q*32 +: 32]} +
+                           ({16'd0, qnext(cq_tail_r[cur_q*32 +: 32], cq_depth)} << 4);
+              wr_data_r <= {24'd0, 6'd0, cur_q, pf_seq, 32'd0, pf_status, pf_cookie};
+              wr_strb_r <= 16'hFFFF;
+            end else begin
+              cq_phase <= 1'b0;
+              pf_valid <= 1'b0;
+              state    <= C_IDLE;
+            end
           end else if (!wr_issued) begin
             hm_wr_req  <= 1'b1;
             hm_wr_addr <= wr_addr_r;
@@ -464,7 +717,7 @@ module tpu_cmd_proc
       endcase
 
       // ---------------------------------------------------------- CQ 条目锁存
-      if ((state == C_WAIT) && tile_done && (tile_status == 8'd0)) begin
+      if ((state == C_WAIT) && cur_tile_done && (cur_tile_status == 8'd0)) begin
         wr_addr_r <= cq_addr;
         wr_data_r <= {24'd0, 6'd0, cur_q, cur_seq, 32'd0, 8'd0, cur_cookie};
         wr_strb_r <= 16'hFFFF;
@@ -475,11 +728,11 @@ module tpu_cmd_proc
         wr_strb_r <= 16'hFFFF;
       end
       if ((state == C_WAIT) &&
-          ((tile_done && (tile_status != 8'd0)) ||
-           (!tile_done && (wait_cnt == 16'hFFFF)))) begin
+          ((cur_tile_done && (cur_tile_status != 8'd0)) ||
+           (!cur_tile_done && (wait_cnt == 16'hFFFF)))) begin
         wr_addr_r <= cq_addr;
         wr_data_r <= {24'd0, 6'd0, cur_q, cur_seq, 32'd0,
-                      tile_done ? tile_status : E_TIMEOUT, cur_cookie};
+                      cur_tile_done ? cur_tile_status : E_TIMEOUT, cur_cookie};
         wr_strb_r <= 16'hFFFF;
       end
       if ((state == C_DMA_WAIT) && dma_done) begin
@@ -495,6 +748,20 @@ module tpu_cmd_proc
                               : E_TIMEOUT,
                       cur_cookie};
         wr_strb_r <= 16'hFFFF;
+      end
+
+      // A27：预取期间 tile_done 仅 1 拍，需锁存供返回 C_WAIT 后使用
+      if (PREFETCH &&
+          ((state == C_PF_SQ) || (state == C_PF_DESC) || (state == C_PF_CHK) ||
+           (state == C_PF_DMA_REQ) || (state == C_PF_DMA_WAIT) ||
+           ((state == C_WAIT) && !pf_tried)) &&
+          tile_done && !tile_done_lat) begin
+        tile_done_lat   <= 1'b1;
+        tile_status_lat <= tile_status;
+      end
+      // A27：重叠周期 = 预取 DMA 在飞 且 tile 尚未完成的周期
+      if (PREFETCH && pf_busy && !cur_tile_done) begin
+        overlap_cyc_r <= overlap_cyc_r + 32'd1;
       end
     end
   end

@@ -7,6 +7,10 @@
 //=============================================================================
 module tpu_v15_axil_tile_top
   import tpu_v15_pkg::*;
+#(
+  // A27：透传给 tpu_v15_tile_top；默认关闭以保持既有行为
+  parameter bit PREFETCH = 1'b0
+)
 (
   input  logic          clk,
   input  logic          rst_n,
@@ -120,7 +124,7 @@ module tpu_v15_axil_tile_top
     .cfg_rdata (cfg_rdata)
   );
 
-  tpu_v15_tile_top u_tile (
+  tpu_v15_tile_top #(.PREFETCH(PREFETCH)) u_tile (
     .clk          (clk),
     .rst_n        (rst_n),
     .cfg_we       (cfg_we),

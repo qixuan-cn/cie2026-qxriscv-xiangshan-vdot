@@ -80,6 +80,12 @@ VTILESIMARGS=("${VTARGS[@]}")
 for f in "${VTILESIM[@]}"; do VTILESIMARGS+=("$ROOT/$f"); done
 lint tpu_v15_tile_sim_top "${VTILESIMARGS[@]}"
 
+# A27：预取/重叠仿真顶层（tpu_v15_tile_top 以 PREFETCH=1 例化）
+VTILEOVL=(sim/v15/tpu_axi_slave.sv sim/v15/tpu_host_mem.sv sim/v15/tpu_v15_overlap_sim_top.sv)
+VTILEOVLARGS=("${VTARGS[@]}")
+for f in "${VTILEOVL[@]}"; do VTILEOVLARGS+=("$ROOT/$f"); done
+lint tpu_v15_overlap_sim_top "${VTILEOVLARGS[@]}"
+
 # ---------------------------------------------------------------- AXI4-Lite → CSR 桥
 AXIL=(
   rtl/v15/tpu_v15_pkg.sv

@@ -49,7 +49,8 @@ module tpu_v15_csr
   input  logic [DMA_QUEUES-1:0]       q_irq_i,
   input  logic [7:0]                  err_code_i,
   input  logic [31:0]                 icount_i,
-  input  logic [63:0]                 cycles_i
+  input  logic [63:0]                 cycles_i,
+  input  logic [31:0]                 overlap_cyc_i   // A27：预取 DMA 与计算重叠周期
 );
 
   logic [DMA_QUEUES*32-1:0] sq_base_r, sq_size_r, sq_tail_r;
@@ -229,6 +230,8 @@ module tpu_v15_csr
         cfg_rdata = cycles_i[63:32];
       end else if (cfg_addr == CS_ICOUNT) begin
         cfg_rdata = icount_i;
+      end else if (cfg_addr == CS_OVERLAP_CYC) begin
+        cfg_rdata = overlap_cyc_i;
       end else if (cfg_addr == CS_CAPS) begin
         cfg_rdata = V15_CAPS;
       end else if (cfg_addr == CS_ERROR) begin

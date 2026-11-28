@@ -8,6 +8,10 @@
 //=============================================================================
 module tpu_v15_tile_top
   import tpu_v15_pkg::*;
+#(
+  // A27：透传给 tpu_cmd_proc；1 = 描述符级并发预取（默认关闭，保持串行行为）
+  parameter bit PREFETCH = 1'b0
+)
 (
   input  logic          clk,
   input  logic          rst_n,
@@ -90,6 +94,7 @@ module tpu_v15_tile_top
   logic [7:0]               err_code;
   logic [31:0]              icount;
   logic [63:0]              cycles;
+  logic [31:0]              overlap_cyc;
 
   // cmd_proc ↔ tile adapter
   logic        tile_start;
@@ -217,11 +222,12 @@ module tpu_v15_tile_top
     .q_irq_i      (q_irq),
     .err_code_i   (err_code),
     .icount_i     (icount),
-    .cycles_i     (cycles)
+    .cycles_i     (cycles),
+    .overlap_cyc_i (overlap_cyc)
   );
 
   /* verilator lint_off PINCONNECTEMPTY */   // 真实 tile 只消费 desc/start；op/qid/seq/cookie 由适配层从 desc 内部再取
-  tpu_cmd_proc u_cmd (
+  tpu_cmd_proc #(.PREFETCH(PREFETCH)) u_cmd (
     .clk           (clk),
     .rst_n         (rst_n),
     .sq_base       (sq_base),
@@ -241,6 +247,7 @@ module tpu_v15_tile_top
     .err_code      (err_code),
     .icount        (icount),
     .cycles        (cycles),
+    .overlap_cyc   (overlap_cyc),
     .hm_rd_req     (hm_rd_req),
     .hm_rd_addr    (hm_rd_addr),
     .hm_rd_data    (hm_rd_data),
