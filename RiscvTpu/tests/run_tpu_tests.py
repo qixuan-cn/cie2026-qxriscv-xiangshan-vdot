@@ -319,6 +319,76 @@ def group_gemm_case(name: str, m: int, n: int, k: int, G: int, *,
     return cs
 
 
+# ---------------------------------------------------------------- fp8 用例
+def fp8_case(name: str, m: int, n: int, k: int, e5m2: bool, *,
+             flags: int = 0, seed: int = 1, c_base: int = TM_C) -> Case:
+    """fp8（E4M3/E5M2）：输入 fp8、逐元素 fp32 顺序累加、epilogue 两次乘。"""
+    rng = random.Random(seed)
+    prec = 3
+    kb = (k + R.D - 1) // R.D
+    cs = Case(name)
+
+    # ---- 权重（fp8，1 B/元素，紧凑 64 B/块）
+    lda = R.D * kb
+    blob = {}
+    for col in range(n):
+        for b in range(kb):
+            codes = R.rand_fp8_codes(rng, R.D, e5m2)
+            raw = R.pack_row_fp8(codes)
+            blob[(col, b)] = R.pad_block(raw)
+            cs.dram(WA + col * lda + b * R.D, raw)
+
+    # ---- 行尺度：Sw(4B) + kb 个 dw 字节（fp8 忽略 dw，仅占位）
+    Sw = [np.float32(2.0 ** rng.randint(-12, -8)) for _ in range(n)]
+    sc_rows = [R.pack_wscale_row_int8(Sw[col], [0] * kb) for col in range(n)]
+    srs = align(len(sc_rows[0]), 8)
+    for col in range(n):
+        cs.dram(SC + col * srs, sc_rows[col])
+
+    # ---- 激活（fp8）+ ACT scale（fp8 只用 Sa，da 忽略）
+    act = {}
+    Sa = [np.float32(2.0 ** rng.randint(-6, -3)) for _ in range(m)]
+    for j in range(m):
+        for b in range(kb):
+            codes = R.rand_fp8_codes(rng, R.D, e5m2)
+            act[(j, b)] = R.pad_block(R.pack_row_fp8(codes))
+            cs.act(j * R.ACT_BLOCKS + b, act[(j, b)],
+                   R.pack_ascale_rec(Sa[j], [0, 0, 0, 0]))
+
+    # ---- ACC 旧值
+    c_old = None
+    if flags & R.F_ACC:
+        matrix = {(j, col): np.float32(rng.uniform(-4.0, 4.0))
+                  for j in range(m) for col in range(n)}
+        c_old = lambda j, col: matrix[(j, col)]
+        ldc = 4 * n
+        for j in range(m):
+            for col in range(n):
+                cs.tmem(c_base + j * (ldc // 4) + col, c_old(j, col))
+
+    ldc = 4 * n
+    words = desc_words(0x01, flags=flags, prec=prec, m=m, n=n, k=k,
+                       a=WA, b=0, c=c_base, lda=lda, ldb=0, ldc=ldc,
+                       sc=SC, nxt=0, k0=0, srs=srs,
+                       group=(1 if e5m2 else 0))
+    cs.lines.append(x_command(DESC, words))
+
+    exp = R.gemm_fp8_tile(m, n, k, e5m2,
+                          lambda col, b: blob[(col, b)],
+                          lambda j, b: act[(j, b)],
+                          lambda col: Sw[col],
+                          lambda j: Sa[j],
+                          flags=flags, c_old=c_old)
+    for j in range(m):
+        for col in range(n):
+            cs.watch_tmem(c_base + j * (ldc // 4) + col, exp[j][col])
+
+    cs.go(DESC)
+    cs.watch_csr(CS_ICOUNT, 1)
+    cs.expect_halt()
+    return cs
+
+
 # ---------------------------------------------------------------- COPY 用例
 def copy_d2d_case(name: str, m: int, nbytes: int, ldb: int, ldc: int,
                   seed: int = 3) -> Case:
@@ -489,6 +559,19 @@ def all_cases() -> list[Case]:
     cases.append(group_gemm_case("grp64_relu_4x4_k64", 4, 4, 64, 64,
                                  flags=R.F_RELU, seed=245))
     cases.append(group_gemm_case("grp32_16x8_k192", 16, 8, 192, 32, seed=246))
+    # --- fp8（E4M3 / E5M2）
+    cases.append(fp8_case("fp8e4m3_1x1_k64", 1, 1, 64, False, seed=300))
+    cases.append(fp8_case("fp8e4m3_4x8_k64", 4, 8, 64, False, seed=301))
+    cases.append(fp8_case("fp8e4m3_8x8_k128", 8, 8, 128, False, seed=302))
+    cases.append(fp8_case("fp8e4m3_3x5_k100", 3, 5, 100, False, seed=303))
+    cases.append(fp8_case("fp8e4m3_16x8_k64", 16, 8, 64, False, seed=304))
+    cases.append(fp8_case("fp8e4m3_acc_4x4_k128", 4, 4, 128, False,
+                          flags=R.F_ACC, seed=305))
+    cases.append(fp8_case("fp8e5m2_4x8_k64", 4, 8, 64, True, seed=310))
+    cases.append(fp8_case("fp8e5m2_8x8_k128", 8, 8, 128, True, seed=311))
+    cases.append(fp8_case("fp8e5m2_3x5_k100", 3, 5, 100, True, seed=312))
+    cases.append(fp8_case("fp8e5m2_relu_4x4_k64", 4, 4, 64, True,
+                          flags=R.F_RELU, seed=313))
     # --- COPY
     cases.append(copy_d2d_case("copy_d2d_3x64_ldb128", 3, 64, 128, 64))
     cases.append(copy_d2d_case("copy_d2d_2x100_ldb128", 2, 100, 128, 100))

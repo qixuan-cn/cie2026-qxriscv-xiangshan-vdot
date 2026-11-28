@@ -241,6 +241,69 @@ def epilogue(acc: int, Sw, Sa, W: int, c_old=None, flags: int = 0) -> np.float32
     return np.float32(y)
 
 
+# ---------------------------------------------------------------- fp8
+def p8tof32(b: int, e5m2: bool):
+    """fp8 位型 -> fp32（与 RTL f_p8tof32 同款：有限值域，含次正规）。"""
+    b = int(b) & 0xFF
+    s = -1.0 if (b & 0x80) else 1.0
+    if e5m2:
+        ef, man, mbits, bias = (b >> 2) & 0x1F, b & 0x3, 2, 15
+    else:
+        ef, man, mbits, bias = (b >> 3) & 0xF, b & 0x7, 3, 7
+    if ef == 0:
+        val = man * (2.0 ** (1 - bias - mbits))
+    else:
+        val = (1.0 + man / float(1 << mbits)) * (2.0 ** (ef - bias))
+    return np.float32(s * val)
+
+
+def rand_fp8_codes(rng, count: int, e5m2: bool) -> list:
+    """生成 count 个有限值的 fp8 码（排除 NaN/inf 位型）。"""
+    out = []
+    while len(out) < count:
+        b = rng.randint(0, 255)
+        if e5m2:
+            if ((b >> 2) & 0x1F) == 0x1F:      # inf / NaN
+                continue
+        elif (b & 0x7F) == 0x7F:               # E4M3 NaN（exp=15,man=7）
+            continue
+        out.append(b)
+    return out
+
+
+def pack_row_fp8(codes) -> bytes:
+    """fp8 行打包（1 B/元素）。"""
+    return bytes(int(c) & 0xFF for c in codes)
+
+
+def gemm_fp8_tile(m: int, n: int, k: int, e5m2: bool,
+                  wblk, ablk, wscale_sw, ascale_sa,
+                  flags: int = 0, c_old=None):
+    """fp8 tile：全局元素升序、逐元素 fp32 顺序累加；epilogue 两次 fp32 乘。
+
+    wblk(col, b) -> 权重块字节；ablk(j, b) -> 激活块字节；
+    wscale_sw(col) -> Sw；ascale_sa(j) -> Sa。块号 b = 元素 // D。
+    """
+    out = [[np.float32(0.0)] * n for _ in range(m)]
+    for j in range(m):
+        for col in range(n):
+            acc = np.float32(0.0)
+            Sw = np.float32(wscale_sw(col))
+            Sa = np.float32(ascale_sa(j))
+            for e in range(k):
+                b = e // D
+                aa = p8tof32(ablk(j, b)[e % D], e5m2)
+                ww = p8tof32(wblk(col, b)[e % D], e5m2)
+                acc = fp_add(acc, fp_mul(aa, ww))
+            y = fp_mul(fp_mul(acc, Sw), Sa)
+            if (flags & F_RELU) and y < 0:
+                y = np.float32(0.0)
+            if (flags & F_ACC) and c_old is not None:
+                y = fp_add(c_old(j, col), y)
+            out[j][col] = np.float32(y)
+    return out
+
+
 def pack_wscale_group(sg_list) -> bytes:
     """int4 group 量化：每列 ngrp 个连续 fp32 组尺度（无 Sw/dw/乘子）。"""
     return b"".join(np.float32(s).tobytes() for s in sg_list)

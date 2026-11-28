@@ -67,7 +67,8 @@ module tpu_top
   logic [7:0]  d_op, d_flags;
   logic [3:0]  d_sbuf;
   logic [1:0]  d_prec;
-  logic [1:0]  d_group;            // w0[23:22]：int4 group 量化码
+  logic [1:0]  d_group;            // w0[23:22]：int4 group 量化码（仅 prec=1）
+  logic [1:0]  d_fmt;              // w0[23:22]：fp8 格式码（仅 prec=3；0=E4M3 1=E5M2）
   logic [31:0] d_m, d_n, d_k;
   logic [31:0] d_a, d_b, d_c, d_scale;
   logic [31:0] d_lda, d_ldb, d_ldc;
@@ -94,7 +95,8 @@ module tpu_top
   assign d_flags   = w0[15:8];
   assign d_sbuf    = w0[19:16];
   assign d_prec    = w0[21:20];
-  assign d_group   = w0[23:22];
+  assign d_fmt     = w0[23:22];
+  assign d_group   = (d_prec == 2'd1) ? w0[23:22] : 2'd0;   // 仅 int4 用 group 码
   assign d_m       = w1;
   assign d_n       = w2;
   assign d_k       = w3;
@@ -165,9 +167,9 @@ module tpu_top
     if (cur_addr[5:0] != 6'd0)
       chk_err = E_DESC_ALIGN;
     else if ((w0[31:24] != 0) ||
-             ((w0[23:22] != 0) && (d_prec != 2'd1)) ||
+             ((w0[23:22] != 0) && (d_prec != 2'd1) && (d_prec != 2'd3)) ||
              (w12[31:16] != 0) || (w15[31:16] != 0) ||
-             ((d_flags & ~FLAGS_V1) != 8'd0) || (d_prec == 2'b11))
+             ((d_flags & ~FLAGS_V1) != 8'd0))
       chk_err = E_DESC_FLAGS;
     else if (!((d_op == OP_GEMM) || (d_op == OP_COPY) || (d_op == OP_QUANT) ||
                (d_op == OP_BAR) || (d_op == OP_NOP) || (d_op == OP_END)))
@@ -181,8 +183,8 @@ module tpu_top
       else if (32'(d_b) + d_m * 32'(ACT_BLOCKS) > 32'(ACT_NBLK))
         chk_err = E_DESC_RANGE;
       else if ((d_a[3:0] != 0) || (d_ldc[1:0] != 0) ||
-               ((d_prec == 2'd0 || d_group != 2'd0) ? (d_scale[1:0] != 0)
-                                                    : (d_scale[2:0] != 0)))
+               (((d_prec == 2'd0) || (d_prec == 2'd3) || (d_group != 2'd0))
+                 ? (d_scale[1:0] != 0) : (d_scale[2:0] != 0)))
         chk_err = E_ADDR_ALIGN;
       else if (32'(d_c) + (d_m - 32'd1) * (d_ldc >> 2) + d_n > 32'(TMEM_WORDS))
         chk_err = E_DESC_RANGE;
@@ -400,7 +402,7 @@ module tpu_top
     .clk (clk), .rst_n (rst_n),
     .start (mxu_start),
     .d_m (7'(d_m)), .d_n (16'(d_n)), .d_k (16'(d_k)),
-    .d_prec (d_prec), .d_group (d_group), .d_flags (d_flags),
+    .d_prec (d_prec), .d_group (d_group), .d_fmt (d_fmt), .d_flags (d_flags),
     .d_a_addr (d_a), .d_scale_addr (d_scale),
     .d_srs (d_srs), .d_k0 (d_k0),
     .d_lda (d_lda), .d_ldc (d_ldc), .d_c_addr (d_c), .d_b_addr (d_b),

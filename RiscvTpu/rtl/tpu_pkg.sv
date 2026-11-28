@@ -99,11 +99,12 @@ package tpu_pkg;
 
   localparam logic [31:0] CAPS_VAL = 32'h0000_0027;    // int8|int4|tern|RELU
 
-  // 权重/激活 block 的紧凑字节数
+  // 权重/激活 block 的紧凑字节数（fp8 为 1 B/元素，与 int8 相同）
   function automatic int blk_bytes(input logic [1:0] prec);
     if (prec == 2'd0) return 64;
     else if (prec == 2'd1) return 32;
-    else return 16;
+    else if (prec == 2'd2) return 16;
+    else return 64;
   endfunction
 
   function automatic int w_shift(input logic [1:0] prec);
@@ -219,6 +220,40 @@ package tpu_pkg;
     if (e <= 0) return 32'h0;
     if (e >= 255) return {hi[31], 8'hFF, 23'd0};
     return {hi[31], e[7:0], ms[27:5]};
+  endfunction
+
+  // fp8（E4M3 / E5M2）位型 -> fp32（有限值域；NaN/inf 码不在测试中生成）
+  //   E4M3: 1-4-3，bias 7；E5M2: 1-5-2，bias 15；次正规按 2^(1-bias-M) 归一。
+  function automatic logic [31:0] f_p8tof32(input logic [7:0] b, input logic e5m2);
+    logic               sgn;
+    logic [4:0]         ef;
+    logic [2:0]         man;
+    int                 mbits, bias, h, i;
+    logic signed [10:0] e;
+    logic [22:0]        frac;
+    sgn = b[7];
+    if (e5m2) begin
+      ef    = b[6:2];
+      man   = {1'b0, b[1:0]};
+      mbits = 2;
+      bias  = 15;
+    end else begin
+      ef    = {1'b0, b[6:3]};
+      man   = b[2:0];
+      mbits = 3;
+      bias  = 7;
+    end
+    if (ef == 5'd0) begin
+      if (man == 3'd0) return {sgn, 31'd0};         // 有符号零（后续 f_mul/f_add 归一）
+      h = 0;
+      for (i = 0; i < 3; i++) if ((i < mbits) && man[i]) h = i;
+      e    = 11'(h + 1 - bias - mbits + 127);
+      frac = 23'((32'(man) - (32'd1 << h)) << (23 - h));
+      return {sgn, e[7:0], frac};
+    end else begin
+      e = 11'(int'(ef) - bias + 127);
+      return {sgn, e[7:0], 23'(man) << (23 - mbits)};
+    end
   endfunction
 
   // 乘 2^e（e 为常数），等价于 f_mul(x, 2^e)

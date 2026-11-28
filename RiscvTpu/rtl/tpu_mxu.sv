@@ -25,6 +25,7 @@ module tpu_mxu
   input  logic [15:0]  d_k,
   input  logic [1:0]   d_prec,
   input  logic [1:0]   d_group,     // 00=off 01=G32 10=G64 11=G128（仅 int4）
+  input  logic [1:0]   d_fmt,       // fp8 格式：00=E4M3 01=E5M2（仅 prec=3）
   input  logic [7:0]   d_flags,
   input  logic [31:0]  d_a_addr,
   input  logic [31:0]  d_scale_addr,
@@ -70,6 +71,7 @@ module tpu_mxu
   logic [6:0]          cfg_m;
   logic [15:0]         cfg_k, cfg_kb;
   logic [1:0]          cfg_prec;
+  logic [1:0]          cfg_fmt;        // fp8 格式（00=E4M3 01=E5M2）
   logic [7:0]          cfg_flags;
   logic [31:0]         cfg_a, cfg_sc;
   logic [15:0]         cfg_srs, cfg_k0;
@@ -80,6 +82,7 @@ module tpu_mxu
   logic [2:0]          epi_c;
   logic [2:0]          rwait;          // DRAM 读等待计数
   logic signed [63:0]  acc [MCOLS];
+  logic [31:0]         acc_f32 [MCOLS];  // fp8：逐元素 fp32 顺序累加器
   logic [31:0]         sw_reg;
   logic [31:0]         sa_reg [MCOLS];
 
@@ -102,7 +105,7 @@ module tpu_mxu
   always_comb begin
     if (cfg_srs != 16'd0)
       srs_eff = 32'(cfg_srs);
-    else if (cfg_prec == 2'd0)
+    else if ((cfg_prec == 2'd0) || (cfg_prec == 2'd3))
       srs_eff = 32'd4 + 32'(cfg_kb);
     else
       srs_eff = 32'd8 + 32'd4 * 32'(cfg_kb);
@@ -126,7 +129,7 @@ module tpu_mxu
       s_raddr = 32'(cfg_sc) + 32'(col) * 32'(cfg_ngrp) * 32'd4;
     else if (state == MX_SW)
       s_raddr = 32'(cfg_sc) + 32'(col) * srs_eff;
-    else if (cfg_prec == 2'd0)
+    else if ((cfg_prec == 2'd0) || (cfg_prec == 2'd3))
       s_raddr = 32'(cfg_sc) + 32'(col) * srs_eff + 32'd4 + 32'(cfg_k0) + 32'(kb_i);
     else
       s_raddr = 32'(cfg_sc) + 32'(col) * srs_eff + 32'd8 + 32'd4 * (32'(cfg_k0) + 32'(kb_i));
@@ -174,6 +177,26 @@ module tpu_mxu
     return s;
   endfunction
 
+  // ---------------------------------------------------------------- fp8 累加
+  // 块内按元素升序做 fp32 顺序累加：acc = f_add(acc, f_mul(a, w))。
+  // 全局元素升序由块升序 + 块内升序共同保证（与参考模型同序）。
+  function automatic logic [31:0] fp8_dot(
+    input logic [31:0]  init,
+    input logic [511:0] ab,
+    input logic [511:0] wb,
+    input logic         e5m2,
+    input int           cnt
+  );
+    logic [31:0] s;
+    s = init;
+    for (int e = 0; e < D; e++) begin
+      if (e < cnt)
+        s = f_add(s, f_mul(f_p8tof32(ab[e*8 +: 8], e5m2),
+                           f_p8tof32(wb[e*8 +: 8], e5m2)));
+    end
+    return s;
+  endfunction
+
   // ---------------------------------------------------------------- 派生
   logic [13:0] epi_addr, tm_waddr_r;
   logic [31:0] nxt_jg;
@@ -217,14 +240,16 @@ module tpu_mxu
       rwait     <= 3'd0;
       sw_reg    <= 32'h0;
       cfg_group <= 2'd0;
+      cfg_fmt   <= 2'd0;
       cfg_ngrp  <= 7'd0;
       cfg_nsub  <= 4'd2;
       gsub_n    <= 4'd0;
       sub_i     <= 2'd0;
       g_gi      <= 7'd0;
       for (int c = 0; c < MCOLS; c++) begin
-        acc[c]    <= 64'sd0;
-        sa_reg[c] <= 32'h0;
+        acc[c]     <= 64'sd0;
+        acc_f32[c] <= 32'h0;
+        sa_reg[c]  <= 32'h0;
         gsub[c]   <= 32'sd0;
         g_acc[c]  <= 32'h0;
         for (int t = 0; t < 4; t++) sbuf[c][t] <= 24'sd0;
@@ -242,6 +267,7 @@ module tpu_mxu
             cfg_k     <= d_k;
             cfg_kb    <= (d_k + 16'd63) >> 6;
             cfg_prec  <= d_prec;
+            cfg_fmt   <= d_fmt;
             cfg_flags <= d_flags;
             cfg_a     <= d_a_addr;
             cfg_sc    <= d_scale_addr;
@@ -272,9 +298,10 @@ module tpu_mxu
             g_gi      <= 7'd0;
             err_ovf   <= 1'b0;
             for (int c = 0; c < MCOLS; c++) begin
-              acc[c]   <= 64'sd0;
-              gsub[c]  <= 32'sd0;
-              g_acc[c] <= 32'h0;
+              acc[c]     <= 64'sd0;
+              acc_f32[c] <= 32'h0;
+              gsub[c]    <= 32'sd0;
+              g_acc[c]   <= 32'h0;
             end
             state     <= (d_group != 2'd0) ? MX_WR : MX_SW;
           end
@@ -300,7 +327,26 @@ module tpu_mxu
         end
         // ---------------------------------------------------------- 精确累加
         MX_CALC: begin
-          if (cfg_group != 2'd0) begin
+          if (cfg_prec == 2'd3) begin
+            // fp8：块内逐元素 fp32 顺序累加，块升序等价全局元素升序
+            for (int c = 0; c < MCOLS; c++) begin
+              if (32'(jg * MCOLS + c) < 32'(cfg_m)) begin
+                if (kb_i == 6'd0) sa_reg[c] <= act_scl[c][31:0];
+                acc_f32[c] <= fp8_dot((kb_i == 6'd0) ? 32'h0 : acc_f32[c],
+                                      act_dat[c], w_rdata,
+                                      (cfg_fmt == 2'd1), int'(blk_cnt));
+              end
+            end
+            if (kb_i == 6'(cfg_kb - 16'd1)) begin
+              kb_i  <= 6'd0;
+              epi_c <= 3'd0;
+              rwait <= 3'd0;
+              state <= MX_EPI0;
+            end else begin
+              kb_i  <= kb_i + 6'd1;
+              state <= MX_WR;
+            end
+          end else if (cfg_group != 2'd0) begin
             // 组模式：先算本 block 的 4 个 16 元子块精确和
             for (int c = 0; c < MCOLS; c++)
               for (int g = 0; g < 4; g++)
@@ -416,6 +462,8 @@ module tpu_mxu
           if (32'(jg * MCOLS + epi_c) < 32'(cfg_m)) begin
             if (cfg_group != 2'd0)
               y_val = g_acc[epi_c];            // 组模式：组间 fp32 累加结果
+            else if (cfg_prec == 2'd3)
+              y_val = f_mul(f_mul(acc_f32[epi_c], sw_reg), sa_reg[epi_c]);
             else
               y_val = f_mul(f_mul(f_i2f48(48'(acc[epi_c])), sw_reg),
                             f_scale_pow2(sa_reg[epi_c], -w_shift(cfg_prec)));
