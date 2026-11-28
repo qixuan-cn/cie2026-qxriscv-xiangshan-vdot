@@ -86,6 +86,21 @@ VTILEOVLARGS=("${VTARGS[@]}")
 for f in "${VTILEOVL[@]}"; do VTILEOVLARGS+=("$ROOT/$f"); done
 lint tpu_v15_overlap_sim_top "${VTILEOVLARGS[@]}"
 
+# ---------------------------------------------------------------- V2 多 tile 阵列骨架
+V2=(
+  "${RTL[@]}"
+  rtl/v15/tpu_ecc_secded.sv
+  rtl/v15/tpu_l2_smem.sv
+  rtl/v15/tpu_l2_window.sv
+  rtl/v15/tpu_tile_adapter.sv
+  rtl/v2/tpu_v2_pkg.sv
+  rtl/v2/tpu_v2_tile.sv
+  rtl/v2/tpu_v2_top.sv
+)
+V2ARGS=()
+for f in "${V2[@]}"; do V2ARGS+=("$ROOT/$f"); done
+lint tpu_v2_top "${V2ARGS[@]}"
+
 # ---------------------------------------------------------------- AXI4-Lite → CSR 桥
 AXIL=(
   rtl/v15/tpu_v15_pkg.sv

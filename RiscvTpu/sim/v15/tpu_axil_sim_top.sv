@@ -101,7 +101,9 @@ module tpu_axil_sim_top
     .err_code_i (8'd0),
     .icount_i   (32'd0),
     .cycles_i   (64'd0),
-    .overlap_cyc_i (32'd0)
+    .overlap_cyc_i (32'd0),
+    .ecc_1bit_cnt_i (32'd0),
+    .ecc_2bit_cnt_i (32'd0)
   );
   /* verilator lint_on PINCONNECTEMPTY */
 
