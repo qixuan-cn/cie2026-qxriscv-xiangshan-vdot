@@ -256,6 +256,11 @@ package tpu_pkg;
     end
   endfunction
 
+  // bf16 位型 -> fp32：{bf16, 16'b0}（指数/尾数高位对齐，精确）
+  function automatic logic [31:0] f_bf16tof32(input logic [15:0] b);
+    return {b, 16'd0};
+  endfunction
+
   // 乘 2^e（e 为常数），等价于 f_mul(x, 2^e)
   function automatic logic [31:0] f_scale_pow2(input logic [31:0] x, input int e);
     logic [31:0] p;

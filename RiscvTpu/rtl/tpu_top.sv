@@ -97,6 +97,9 @@ module tpu_top
   assign d_prec    = w0[21:20];
   assign d_fmt     = w0[23:22];
   assign d_group   = (d_prec == 2'd1) ? w0[23:22] : 2'd0;   // 仅 int4 用 group 码
+
+  logic bf16_mode;
+  assign bf16_mode = (d_prec == 2'd3) && (d_fmt == 2'd2);   // fp8 槽的 fmt=2 表示 bf16
   assign d_m       = w1;
   assign d_n       = w2;
   assign d_k       = w3;
@@ -168,6 +171,7 @@ module tpu_top
       chk_err = E_DESC_ALIGN;
     else if ((w0[31:24] != 0) ||
              ((w0[23:22] != 0) && (d_prec != 2'd1) && (d_prec != 2'd3)) ||
+             ((d_prec == 2'd3) && (w0[23:22] == 2'b11)) ||
              (w12[31:16] != 0) || (w15[31:16] != 0) ||
              ((d_flags & ~FLAGS_V1) != 8'd0))
       chk_err = E_DESC_FLAGS;
@@ -178,7 +182,7 @@ module tpu_top
       chk_err = E_SBUF;
     else if (d_op == OP_GEMM) begin
       if ((d_m == 0) || (d_m > 32'(ACT_ROWS)) || (d_n == 0) || (d_k == 0) ||
-          (d_k > 32'(ACT_BLOCKS * D)))
+          (d_k > (bf16_mode ? 32'(ACT_BLOCKS * (D / 2)) : 32'(ACT_BLOCKS * D))))
         chk_err = E_SHAPE;
       else if (32'(d_b) + d_m * 32'(ACT_BLOCKS) > 32'(ACT_NBLK))
         chk_err = E_DESC_RANGE;

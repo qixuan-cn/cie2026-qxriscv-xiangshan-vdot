@@ -111,12 +111,16 @@ module tpu_mxu
       srs_eff = 32'd8 + 32'd4 * 32'(cfg_kb);
   end
 
-  // 末块可能的不足 64 个元素（其余按 0 参与，等价 ZERO_PAD）
+  // 末块可能的不足一个整块（bf16 每块 32 元素，其余 64；不足按 0 参与）
   always_comb begin
-    if (kb_i == 6'(cfg_kb - 16'd1))
-      blk_cnt = 7'(cfg_k - (16'(kb_i) << 6));
-    else
-      blk_cnt = 7'd64;
+    if (kb_i == 6'(cfg_kb - 16'd1)) begin
+      if ((cfg_prec == 2'd3) && (cfg_fmt == 2'd2))
+        blk_cnt = 7'(cfg_k - (16'(kb_i) << 5));
+      else
+        blk_cnt = 7'(cfg_k - (16'(kb_i) << 6));
+    end else begin
+      blk_cnt = ((cfg_prec == 2'd3) && (cfg_fmt == 2'd2)) ? 7'd32 : 7'd64;
+    end
   end
 
   always_comb begin
@@ -197,6 +201,24 @@ module tpu_mxu
     return s;
   endfunction
 
+  // ---------------------------------------------------------------- bf16 累加
+  // 每块 32 个 bf16（64 B，2 B/元素），块内按元素升序 fp32 顺序累加。
+  function automatic logic [31:0] bf16_dot(
+    input logic [31:0]  init,
+    input logic [511:0] ab,
+    input logic [511:0] wb,
+    input int           cnt
+  );
+    logic [31:0] s;
+    s = init;
+    for (int e = 0; e < D/2; e++) begin
+      if (e < cnt)
+        s = f_add(s, f_mul(f_bf16tof32(ab[e*16 +: 16]),
+                           f_bf16tof32(wb[e*16 +: 16])));
+    end
+    return s;
+  endfunction
+
   // ---------------------------------------------------------------- 派生
   logic [13:0] epi_addr, tm_waddr_r;
   logic [31:0] nxt_jg;
@@ -265,7 +287,9 @@ module tpu_mxu
             cfg_m     <= d_m;
             cfg_n     <= d_n;
             cfg_k     <= d_k;
-            cfg_kb    <= (d_k + 16'd63) >> 6;
+            // bf16（prec=3,fmt=2）每块 32 元素；其余每块 64 元素
+            cfg_kb    <= ((d_prec == 2'd3) && (d_fmt == 2'd2))
+                         ? ((d_k + 16'd31) >> 5) : ((d_k + 16'd63) >> 6);
             cfg_prec  <= d_prec;
             cfg_fmt   <= d_fmt;
             cfg_flags <= d_flags;
@@ -332,9 +356,13 @@ module tpu_mxu
             for (int c = 0; c < MCOLS; c++) begin
               if (32'(jg * MCOLS + c) < 32'(cfg_m)) begin
                 if (kb_i == 6'd0) sa_reg[c] <= act_scl[c][31:0];
-                acc_f32[c] <= fp8_dot((kb_i == 6'd0) ? 32'h0 : acc_f32[c],
-                                      act_dat[c], w_rdata,
-                                      (cfg_fmt == 2'd1), int'(blk_cnt));
+                if (cfg_fmt == 2'd2)
+                  acc_f32[c] <= bf16_dot((kb_i == 6'd0) ? 32'h0 : acc_f32[c],
+                                         act_dat[c], w_rdata, int'(blk_cnt));
+                else
+                  acc_f32[c] <= fp8_dot((kb_i == 6'd0) ? 32'h0 : acc_f32[c],
+                                        act_dat[c], w_rdata,
+                                        (cfg_fmt == 2'd1), int'(blk_cnt));
               end
             end
             if (kb_i == 6'(cfg_kb - 16'd1)) begin
@@ -509,7 +537,10 @@ module tpu_mxu
         end
         // ---------------------------------------------------------- 收尾
         MX_DONE: begin
-          mac_count <= 64'(cfg_m) * 64'(cfg_n) * 64'(cfg_kb) * 64'(D);
+          if ((cfg_prec == 2'd3) && (cfg_fmt == 2'd2))
+            mac_count <= 64'(cfg_m) * 64'(cfg_n) * 64'(cfg_kb) * 64'(D/2);
+          else
+            mac_count <= 64'(cfg_m) * 64'(cfg_n) * 64'(cfg_kb) * 64'(D);
           done      <= 1'b1;
           state     <= MX_IDLE;
         end

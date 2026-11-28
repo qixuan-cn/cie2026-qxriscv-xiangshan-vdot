@@ -389,6 +389,77 @@ def fp8_case(name: str, m: int, n: int, k: int, e5m2: bool, *,
     return cs
 
 
+# ---------------------------------------------------------------- bf16 用例
+def bf16_case(name: str, m: int, n: int, k: int, *,
+              flags: int = 0, seed: int = 1, c_base: int = TM_C) -> Case:
+    """bf16：每块 32 元素（64 B），逐元素 fp32 顺序累加，epilogue 两次乘。"""
+    rng = random.Random(seed)
+    prec = 3
+    epb = R.D // 2                      # 32 bf16 / 块
+    kb = (k + epb - 1) // epb
+    cs = Case(name)
+
+    # ---- 权重（bf16，2 B/元素，64 B/块）
+    lda = R.D * kb
+    blob = {}
+    for col in range(n):
+        for b in range(kb):
+            codes = R.rand_bf16_codes(rng, epb)
+            raw = R.pack_row_bf16(codes)
+            blob[(col, b)] = R.pad_block(raw)
+            cs.dram(WA + col * lda + b * R.D, raw)
+
+    # ---- 行尺度：Sw(4B) + kb 个占位字节（bf16 忽略 dw）
+    Sw = [np.float32(2.0 ** rng.randint(-12, -8)) for _ in range(n)]
+    sc_rows = [R.pack_wscale_row_int8(Sw[col], [0] * kb) for col in range(n)]
+    srs = align(len(sc_rows[0]), 8)
+    for col in range(n):
+        cs.dram(SC + col * srs, sc_rows[col])
+
+    # ---- 激活（bf16）+ ACT scale（只用 Sa）
+    act = {}
+    Sa = [np.float32(2.0 ** rng.randint(-6, -3)) for _ in range(m)]
+    for j in range(m):
+        for b in range(kb):
+            codes = R.rand_bf16_codes(rng, epb)
+            act[(j, b)] = R.pad_block(R.pack_row_bf16(codes))
+            cs.act(j * R.ACT_BLOCKS + b, act[(j, b)],
+                   R.pack_ascale_rec(Sa[j], [0, 0, 0, 0]))
+
+    # ---- ACC 旧值
+    c_old = None
+    if flags & R.F_ACC:
+        matrix = {(j, col): np.float32(rng.uniform(-4.0, 4.0))
+                  for j in range(m) for col in range(n)}
+        c_old = lambda j, col: matrix[(j, col)]
+        ldc = 4 * n
+        for j in range(m):
+            for col in range(n):
+                cs.tmem(c_base + j * (ldc // 4) + col, c_old(j, col))
+
+    ldc = 4 * n
+    # bf16 = fp8 槽（prec=3）的 fmt=2
+    words = desc_words(0x01, flags=flags, prec=prec, m=m, n=n, k=k,
+                       a=WA, b=0, c=c_base, lda=lda, ldb=0, ldc=ldc,
+                       sc=SC, nxt=0, k0=0, srs=srs, group=2)
+    cs.lines.append(x_command(DESC, words))
+
+    exp = R.gemm_bf16_tile(m, n, k,
+                           lambda col, b: blob[(col, b)],
+                           lambda j, b: act[(j, b)],
+                           lambda col: Sw[col],
+                           lambda j: Sa[j],
+                           flags=flags, c_old=c_old)
+    for j in range(m):
+        for col in range(n):
+            cs.watch_tmem(c_base + j * (ldc // 4) + col, exp[j][col])
+
+    cs.go(DESC)
+    cs.watch_csr(CS_ICOUNT, 1)
+    cs.expect_halt()
+    return cs
+
+
 # ---------------------------------------------------------------- COPY 用例
 def copy_d2d_case(name: str, m: int, nbytes: int, ldb: int, ldc: int,
                   seed: int = 3) -> Case:
@@ -572,6 +643,17 @@ def all_cases() -> list[Case]:
     cases.append(fp8_case("fp8e5m2_3x5_k100", 3, 5, 100, True, seed=312))
     cases.append(fp8_case("fp8e5m2_relu_4x4_k64", 4, 4, 64, True,
                           flags=R.F_RELU, seed=313))
+    # --- bf16
+    cases.append(bf16_case("bf16_1x1_k32", 1, 1, 32, seed=400))
+    cases.append(bf16_case("bf16_4x8_k32", 4, 8, 32, seed=401))
+    cases.append(bf16_case("bf16_8x8_k64", 8, 8, 64, seed=402))
+    cases.append(bf16_case("bf16_3x5_k50", 3, 5, 50, seed=403))
+    cases.append(bf16_case("bf16_16x8_k32", 16, 8, 32, seed=404))
+    cases.append(bf16_case("bf16_8x8_k128", 8, 8, 128, seed=405))
+    cases.append(bf16_case("bf16_acc_4x4_k64", 4, 4, 64,
+                           flags=R.F_ACC, seed=406))
+    cases.append(bf16_case("bf16_relu_4x4_k32", 4, 4, 32,
+                           flags=R.F_RELU, seed=407))
     # --- COPY
     cases.append(copy_d2d_case("copy_d2d_3x64_ldb128", 3, 64, 128, 64))
     cases.append(copy_d2d_case("copy_d2d_2x100_ldb128", 2, 100, 128, 100))

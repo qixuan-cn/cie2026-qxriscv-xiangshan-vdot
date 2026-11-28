@@ -304,6 +304,57 @@ def gemm_fp8_tile(m: int, n: int, k: int, e5m2: bool,
     return out
 
 
+# ---------------------------------------------------------------- bf16
+def bf16tof32(b: int):
+    """bf16 位型 -> fp32：高位对齐（与 RTL f_bf16tof32 同款）。"""
+    return np.uint32((int(b) & 0xFFFF) << 16).view(np.float32)
+
+
+def rand_bf16_codes(rng, count: int) -> list:
+    """生成 count 个 bf16 码：正常指数 120..134（值约 2^-7..2^7），避免溢出/次正规。"""
+    out = []
+    for _ in range(count):
+        sign = rng.randint(0, 1)
+        ef = rng.randint(120, 134)
+        man = rng.randint(0, 127)
+        out.append((sign << 15) | (ef << 7) | man)
+    return out
+
+
+def pack_row_bf16(codes) -> bytes:
+    """bf16 行打包（2 B/元素，小端）。"""
+    out = bytearray()
+    for c in codes:
+        out += int(c & 0xFFFF).to_bytes(2, "little")
+    return bytes(out)
+
+
+def gemm_bf16_tile(m: int, n: int, k: int,
+                   wblk, ablk, wscale_sw, ascale_sa,
+                   flags: int = 0, c_old=None):
+    """bf16 tile：每块 32 元素（64 B）；逐元素 fp32 顺序累加，epilogue 两次乘。"""
+    epb = D // 2
+    out = [[np.float32(0.0)] * n for _ in range(m)]
+    for j in range(m):
+        for col in range(n):
+            acc = np.float32(0.0)
+            Sw = np.float32(wscale_sw(col))
+            Sa = np.float32(ascale_sa(j))
+            for e in range(k):
+                b = e // epb
+                off = (e % epb) * 2
+                aa = bf16tof32(int.from_bytes(ablk(j, b)[off:off + 2], "little"))
+                ww = bf16tof32(int.from_bytes(wblk(col, b)[off:off + 2], "little"))
+                acc = fp_add(acc, fp_mul(aa, ww))
+            y = fp_mul(fp_mul(acc, Sw), Sa)
+            if (flags & F_RELU) and y < 0:
+                y = np.float32(0.0)
+            if (flags & F_ACC) and c_old is not None:
+                y = fp_add(c_old(j, col), y)
+            out[j][col] = np.float32(y)
+    return out
+
+
 def pack_wscale_group(sg_list) -> bytes:
     """int4 group 量化：每列 ngrp 个连续 fp32 组尺度（无 Sw/dw/乘子）。"""
     return b"".join(np.float32(s).tobytes() for s in sg_list)
