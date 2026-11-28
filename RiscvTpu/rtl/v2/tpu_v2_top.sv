@@ -1,17 +1,19 @@
 //=============================================================================
-// tpu_v2_top.sv -- V2 多 tile 阵列骨架（4 × tile + 私有 L2 分片 + 命令邮箱）
+// tpu_v2_top.sv -- V2 多 tile 阵列 + 共享 L2 + 简化 NoC
 //
-// 结构（本增量）：
-//   * 4 个 tpu_v2_tile 并列，各自带一片 1 MiB L2（合计 4 MiB）；
-//   * 描述符邮箱：CS2_DESC_ADDR/CS2_DESC_DATA 暂存 64 B 描述符，
-//     CS2_CMD 按位启动对应 tile，CS2_DONE 汇报完成；
-//   * V2 CSR：TILE_NUM / TILE_STATUS / TILE_PERF / NOC_STATUS。
+// 结构：
+//   * 4 个 tpu_v2_tile 并列，各自带一片 1 MiB 私有 L2（合计 4 MiB）；
+//   * 顶层另有一片 1 MiB 共享 L2（节点号 TILE_NUM），四 tile 均可经 NoC 访问；
+//   * tpu_v2_noc：4 条命令槽位（虚通道），轮转仲裁，64 B flit 搬运，节点寻址；
+//   * 描述符邮箱：CS2_DESC_ADDR/CS2_DESC_DATA 暂存 64 B 描述符，CS2_CMD 启动；
+//   * NoC 命令邮箱：CS2_NOC_CFG/SRC/DST 配置槽位，CS2_NOC_GO 启动；
+//   * V2 CSR：TILE_NUM / TILE_STATUS / TILE_PERF / NOC_STATUS / NOC_DONE / NOC_ERR。
 //
 // 调度语义：每个 tile 一个启动请求位，tile 空闲时派发（一拍 start 脉冲），
 // 天然支持 4 条命令并发。GEMM 的 M/N 切分与跨 tile 依赖留待 WP5.3。
 //
-// 后门：ACT/TMEM/L2 三类后门共用一套总线，用 bd_tile 选择目标 tile，
-// 便于仿真与 DFT 逐 tile 预装载/回读。
+// 后门：ACT/TMEM/L2 三类后门共用一套总线，用 bd_tile 选择目标 tile；
+// 共享 L2 有独立后门 sh_*，便于主机/测试直接预装载与回读。
 //=============================================================================
 module tpu_v2_top
   import tpu_v2_pkg::*;
@@ -36,13 +38,20 @@ module tpu_v2_top
   input  logic [13:0]  tm_h_addr,
   input  logic [31:0]  tm_h_data,
   output logic [31:0]  tm_h_rdata,
-  // ---------------------------------------------------------- L2 后门
+  // ---------------------------------------------------------- tile L2 后门
   input  logic         bb_we,
   input  logic         bb_re,
   input  logic [31:0]  bb_addr,
   input  logic [31:0]  bb_wdata,
   input  logic [3:0]   bb_wstrb,
   output logic [31:0]  bb_rdata,
+  // ---------------------------------------------------------- 共享 L2 后门
+  input  logic         sh_we,
+  input  logic         sh_re,
+  input  logic [31:0]  sh_addr,
+  input  logic [31:0]  sh_wdata,
+  input  logic [3:0]   sh_wstrb,
+  output logic [31:0]  sh_rdata,
   // ---------------------------------------------------------- 后门 tile 选择
   input  logic [$clog2(TILE_NUM)-1:0] bd_tile,
   // ---------------------------------------------------------- 调试
@@ -51,6 +60,9 @@ module tpu_v2_top
 );
 
   localparam int TILE_W = (TILE_NUM > 1) ? $clog2(TILE_NUM) : 1;
+  localparam int SLOTS  = TPU_V2_NOC_SLOTS;
+  localparam int NODES  = TILE_NUM + 1;
+  localparam int SHNODE = TPU_V2_SHARED_NODE;
 
   // ---------------------------------------------------------------- tile 侧信号
   logic          t_start [TILE_NUM];
@@ -72,6 +84,26 @@ module tpu_v2_top
   logic [7:0]          status_r [TILE_NUM];
   logic [63:0]         mac_r    [TILE_NUM];
 
+  // ---------------------------------------------------------------- NoC 命令/节点
+  logic [SLOTS-1:0]      noc_go;
+  logic [SLOTS-1:0]      noc_bad;
+  logic [SLOTS-1:0]      noc_done;
+  logic [SLOTS-1:0]      noc_err;
+  logic [SLOTS-1:0]      noc_active;
+  logic [1:0]            noc_sel;
+  logic [2:0]            noc_src_n [SLOTS];
+  logic [2:0]            noc_dst_n [SLOTS];
+  logic [15:0]           noc_len   [SLOTS];
+  logic [31:0]           noc_src_a [SLOTS];
+  logic [31:0]           noc_dst_a [SLOTS];
+
+  logic [NODES-1:0]      n_rd_en;
+  logic [NODES*32-1:0]   n_rd_line;
+  logic [NODES*512-1:0]  n_rd_data;
+  logic [NODES-1:0]      n_wr_en;
+  logic [NODES*32-1:0]   n_wr_line;
+  logic [NODES*512-1:0]  n_wr_data;
+
   // 描述符由 16 个字拼成 512 bit（V1 兼容前 64 B）
   always_comb begin
     for (int i = 0; i < TILE_NUM; i++)
@@ -85,6 +117,22 @@ module tpu_v2_top
       t_start[i] = start_req[i] && !t_busy[i];
   end
 
+  // NoC 命令打包：字节地址 → 64 B 行号；非 64 B 对齐由 noc_bad 上报
+  logic [SLOTS*4-1:0]   noc_cmd_src, noc_cmd_dst;
+  logic [SLOTS*32-1:0]  noc_cmd_src_line, noc_cmd_dst_line;
+  logic [SLOTS*16-1:0]  noc_cmd_len;
+
+  always_comb begin
+    for (int i = 0; i < SLOTS; i++) begin
+      noc_cmd_src[i*4 +: 4]       = {1'b0, noc_src_n[i]};
+      noc_cmd_dst[i*4 +: 4]       = {1'b0, noc_dst_n[i]};
+      noc_cmd_src_line[i*32 +: 32] = noc_src_a[i] >> 6;
+      noc_cmd_dst_line[i*32 +: 32] = noc_dst_a[i] >> 6;
+      noc_cmd_len[i*16 +: 16]      = noc_len[i];
+      noc_bad[i] = (noc_src_a[i][5:0] != 6'd0) || (noc_dst_a[i][5:0] != 6'd0);
+    end
+  end
+
   // ---------------------------------------------------------------- 命令/状态寄存器
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -92,6 +140,8 @@ module tpu_v2_top
       desc_sel_word <= 4'd0;
       start_req     <= '0;
       done_st       <= '0;
+      noc_go        <= '0;
+      noc_sel       <= 2'd0;
       for (int i = 0; i < TILE_NUM; i++) begin
         status_r[i] <= 8'd0;
         mac_r[i]    <= 64'd0;
@@ -99,10 +149,18 @@ module tpu_v2_top
       for (int i = 0; i < TILE_NUM; i++)
         for (int k = 0; k < 16; k++)
           desc_mem[i][k] <= 32'd0;
+      for (int i = 0; i < SLOTS; i++) begin
+        noc_src_n[i] <= 3'd0;
+        noc_dst_n[i] <= 3'd0;
+        noc_len[i]   <= 16'd0;
+        noc_src_a[i] <= 32'd0;
+        noc_dst_a[i] <= 32'd0;
+      end
     end else begin
-      // 已派发的请求自动撤销
+      // 已派发的请求 / NoC 启动脉冲自动撤销
       for (int i = 0; i < TILE_NUM; i++)
         if (t_start[i]) start_req[i] <= 1'b0;
+      noc_go <= '0;
 
       if (cfg_we) begin
         case (cfg_addr)
@@ -120,6 +178,15 @@ module tpu_v2_top
                 done_st[i]   <= 1'b0;
               end
           end
+          CS2_NOC_CFG: begin
+            noc_sel              <= cfg_wdata[1:0];
+            noc_src_n[cfg_wdata[1:0]] <= cfg_wdata[6:4];
+            noc_dst_n[cfg_wdata[1:0]] <= cfg_wdata[10:8];
+            noc_len  [cfg_wdata[1:0]] <= cfg_wdata[31:16];
+          end
+          CS2_NOC_SRC: noc_src_a[noc_sel] <= cfg_wdata;
+          CS2_NOC_DST: noc_dst_a[noc_sel] <= cfg_wdata;
+          CS2_NOC_GO:  noc_go <= cfg_wdata[SLOTS-1:0];
           default: ;
         endcase
       end
@@ -137,12 +204,16 @@ module tpu_v2_top
   // ---------------------------------------------------------------- CSR 读
   logic [31:0] rdata_comb;
   logic [31:0] tile_status_word;
+  logic [31:0] noc_status_word;
 
   always_comb begin
     tile_status_word = 32'd0;
     for (int i = 0; i < TILE_NUM; i++)
       tile_status_word[i*8 +: 8] = {6'd0, (status_r[i] != 8'd0), t_busy[i]};
   end
+
+  // [3:0] active / [7:4] done / [11:8] err / [12] busy
+  assign noc_status_word = {19'd0, noc_err, noc_done, noc_active, (|noc_active)};
 
   always_comb begin
     rdata_comb = 32'd0;
@@ -151,11 +222,19 @@ module tpu_v2_top
       CS2_VERSION:   rdata_comb = V2_VERSION;
       CS2_TILE_NUM:  rdata_comb = 32'(TILE_NUM);
       CS2_TILE_STATUS: rdata_comb = tile_status_word;
-      CS2_NOC_STATUS:  rdata_comb = 32'd0;      // 本增量未接 NoC
+      CS2_NOC_STATUS:  rdata_comb = noc_status_word;
       CS2_DESC_ADDR:   rdata_comb = {26'd0, desc_sel_tile, desc_sel_word};
       CS2_DESC_DATA:   rdata_comb = desc_mem[desc_sel_tile][desc_sel_word];
       CS2_CMD:         rdata_comb = 32'd0;      // 写触发，读 0
       CS2_DONE:        rdata_comb = {{(32-TILE_NUM){1'b0}}, done_st};
+      CS2_NOC_CFG:     rdata_comb = {noc_len[noc_sel], 5'd0,
+                                     noc_dst_n[noc_sel], 1'b0,
+                                     noc_src_n[noc_sel], 1'b0, 1'b0, noc_sel};
+      CS2_NOC_SRC:     rdata_comb = noc_src_a[noc_sel];
+      CS2_NOC_DST:     rdata_comb = noc_dst_a[noc_sel];
+      CS2_NOC_GO:      rdata_comb = 32'd0;      // 写触发，读 0
+      CS2_NOC_DONE:    rdata_comb = {{(32-SLOTS){1'b0}}, noc_done};
+      CS2_NOC_ERR:     rdata_comb = {{(32-SLOTS){1'b0}}, noc_err};
       default: begin
         for (int i = 0; i < TILE_NUM; i++) begin
           if (cfg_addr == CS2_TILE_PERF + 12'(4*i))
@@ -169,7 +248,7 @@ module tpu_v2_top
 
   assign cfg_rdata = cfg_re ? rdata_comb : 32'd0;
 
-  // ---------------------------------------------------------------- 后门/调试汇总
+  // ---------------------------------------------------------------- tile L2 后门汇总
   always_comb begin
     tm_h_rdata = t_tm_rd[bd_tile];
     bb_rdata   = t_bb_rd[bd_tile];
@@ -182,9 +261,67 @@ module tpu_v2_top
     end
   end
 
+  // ---------------------------------------------------------------- NoC
+  tpu_v2_noc #(.NODES (NODES), .SLOTS (SLOTS), .LINES (TPU_V2_SHARED_LINES))
+  u_noc (
+    .clk          (clk),
+    .rst_n        (rst_n),
+    .cmd_valid    (noc_go),
+    .cmd_bad      (noc_bad),
+    .cmd_src_node (noc_cmd_src),
+    .cmd_dst_node (noc_cmd_dst),
+    .cmd_src_line (noc_cmd_src_line),
+    .cmd_dst_line (noc_cmd_dst_line),
+    .cmd_len      (noc_cmd_len),
+    .slot_done    (noc_done),
+    .slot_err     (noc_err),
+    .slot_active  (noc_active),
+    .node_rd_en   (n_rd_en),
+    .node_rd_line (n_rd_line),
+    .node_rd_data (n_rd_data),
+    .node_wr_en   (n_wr_en),
+    .node_wr_line (n_wr_line),
+    .node_wr_data (n_wr_data)
+  );
+
+  // ---------------------------------------------------------------- 共享 L2（节点 SHNODE）
+  /* verilator lint_off PINCONNECTEMPTY */
+  tpu_l2_window #(.MEM_LINES (TPU_V2_SHARED_LINES), .NQ (1),
+                  .BANKS (TPU_V2_L2_BANKS)) u_shared (
+    .clk          (clk),
+    .rst_n        (rst_n),
+    .dma_wr_en    (n_wr_en[SHNODE]),
+    .dma_wr_qid   (2'd0),
+    .dma_wr_line  (n_wr_line[SHNODE*32 +: 32]),
+    .dma_wr_data  (n_wr_data[SHNODE*512 +: 512]),
+    .dma_wr_ovf   (),
+    .dma_rd_en    (n_rd_en[SHNODE]),
+    .dma_rd_qid   (2'd0),
+    .dma_rd_line  (n_rd_line[SHNODE*32 +: 32]),
+    .dma_rd_data  (n_rd_data[SHNODE*512 +: 512]),
+    .t_rd64_addr  (32'd0),
+    .t_rd64_data  (),
+    .t_rd32_addr  (32'd0),
+    .t_rd32_data  (),
+    .t_we         (1'b0),
+    .t_waddr      (32'd0),
+    .t_wdata      (512'd0),
+    .t_wstrb      (64'd0),
+    .t_wr_err     (),
+    .bb_we        (sh_we),
+    .bb_re        (sh_re),
+    .bb_addr      (sh_addr),
+    .bb_wdata     (sh_wdata),
+    .bb_wstrb     (sh_wstrb),
+    .bb_rdata     (sh_rdata),
+    .ecc_1bit_cnt (),
+    .ecc_2bit_cnt ()
+  );
+  /* verilator lint_on PINCONNECTEMPTY */
+
   // ---------------------------------------------------------------- tile 阵列
   for (genvar i = 0; i < TILE_NUM; i++) begin : g_tile
-    /* verilator lint_off PINCONNECTEMPTY */   // 无 DMA；ECC 计数留待遥测增量
+    /* verilator lint_off PINCONNECTEMPTY */   // ECC 计数留待遥测增量
     tpu_v2_tile u_tile (
       .clk         (clk),
       .rst_n       (rst_n),
@@ -194,6 +331,12 @@ module tpu_v2_top
       .status      (t_status[i]),
       .busy        (t_busy[i]),
       .mac_ops     (t_mac[i]),
+      .n_rd_en     (n_rd_en[i]),
+      .n_rd_line   (n_rd_line[i*32 +: 32]),
+      .n_rd_data   (n_rd_data[i*512 +: 512]),
+      .n_wr_en     (n_wr_en[i]),
+      .n_wr_line   (n_wr_line[i*32 +: 32]),
+      .n_wr_data   (n_wr_data[i*512 +: 512]),
       .act_h_we    (act_h_we  && (bd_tile == TILE_W'(i))),
       .act_h_idx   (act_h_idx),
       .act_h_off   (act_h_off),

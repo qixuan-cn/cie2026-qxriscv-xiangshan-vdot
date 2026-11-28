@@ -8,9 +8,11 @@
 //   * start/desc/done/status/busy/mac_ops：与 V1.5 适配层一致，由顶层调度；
 //   * act_h_*/tm_h_*：tile 内 ACT/TMEM 后门，顶层按 tile 选择路由；
 //   * bb_*：本 tile L2 的 32-bit 字后门（预装载/回读，仿真与 DFT 用）；
+//   * n_rd_*/n_wr_*：本 tile L2 分片的 64 B 行口，接顶层 NoC（跨 tile 搬运）；
 //   * dbg_state：V1 前端状态，便于多 tile 并发调试。
 //
-// 本增量不做 DMA：主机数据经 bb_* 后门写入分片，跨分片搬运在 NoC 增量接入。
+// tile 引擎仍按零延迟存储器使用本分片；跨分片访问不经引擎地址空间，而由
+// NoC 以显式 64 B flit 命令搬运（避免改动 V1 数据通路的时序假设）。
 //=============================================================================
 module tpu_v2_tile
   import tpu_v2_pkg::*;
@@ -24,6 +26,13 @@ module tpu_v2_tile
   output logic [7:0]   status,
   output logic         busy,
   output logic [63:0]  mac_ops,
+  // ---------------------------------------------------------- NoC 节点行口
+  input  logic         n_rd_en,
+  input  logic [31:0]  n_rd_line,
+  output logic [511:0] n_rd_data,
+  input  logic         n_wr_en,
+  input  logic [31:0]  n_wr_line,
+  input  logic [511:0] n_wr_data,
   // ---------------------------------------------------------- ACT 后门
   input  logic         act_h_we,
   input  logic [10:0]  act_h_idx,
@@ -83,20 +92,20 @@ module tpu_v2_tile
     .dbg_state   (dbg_state)
   );
 
-  /* verilator lint_off PINCONNECTEMPTY */   // 无 DMA；ECC 计数留待遥测增量接入
+  /* verilator lint_off PINCONNECTEMPTY */   // ECC 计数留待遥测增量接入
   tpu_l2_window #(.MEM_LINES (TPU_V2_L2_LINES), .NQ (1),
                   .BANKS (TPU_V2_L2_BANKS)) u_l2 (
     .clk          (clk),
     .rst_n        (rst_n),
-    .dma_wr_en    (1'b0),
+    .dma_wr_en    (n_wr_en),
     .dma_wr_qid   (2'd0),
-    .dma_wr_line  (32'd0),
-    .dma_wr_data  (512'd0),
+    .dma_wr_line  (n_wr_line),
+    .dma_wr_data  (n_wr_data),
     .dma_wr_ovf   (),
-    .dma_rd_en    (1'b0),
+    .dma_rd_en    (n_rd_en),
     .dma_rd_qid   (2'd0),
-    .dma_rd_line  (32'd0),
-    .dma_rd_data  (),
+    .dma_rd_line  (n_rd_line),
+    .dma_rd_data  (n_rd_data),
     .t_rd64_addr  (t_rd64_addr),
     .t_rd64_data  (t_rd64_data),
     .t_rd32_addr  (t_rd32_addr),

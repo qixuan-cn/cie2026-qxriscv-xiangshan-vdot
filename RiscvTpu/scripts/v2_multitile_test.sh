@@ -33,6 +33,7 @@ SRCS=(
   rtl/v15/tpu_l2_window.sv
   rtl/v15/tpu_tile_adapter.sv
   rtl/v2/tpu_v2_pkg.sv
+  rtl/v2/tpu_v2_noc.sv
   rtl/v2/tpu_v2_tile.sv
   rtl/v2/tpu_v2_top.sv
 )
