@@ -6,19 +6,20 @@
 - 指令约束：`SEW = 8`，`VLEN = 128`，分组长度 `K = 8`
 - 三条指令：`vdot.vv`（INT8）、`vdot4x2.vv`（INT4 打包、双结果）、`vtdot.vv`（BitNet b1.58 三值、双结果）
 - 交付范围：环境验证 → 指令语义与 RTL 实现 → NEMU 协同仿真与性能分析
+- 后续演进：**RiscvTpu V1 → V1.5 → V2.0**（tile 级 TPU，含系统外壳与四 tile 集群，见下文）
 
 ## 差异化创新（一句话）
 
 本设计走**双结果双累加流**（一条指令产出两个独立 8-lane 部分和）与 **BitNet b1.58 三值融合**（16 MAC/指令、零乘法器、权重相对 INT8 4× 压缩），且不修改既有 VFu 与调度器。
 
-### RiscvTpu：把创新从"指令"推到"系统"（V1 已实现，V1.5 系统外壳已跑通）
+### RiscvTpu：把创新从"指令"推到"系统"（V1 / V1.5 / V2.0 均已实现）
 
 一句话：**openTPU 用私有宏指令做 TPU，我们用 RISC-V 做 TPU** —— 同一套 RISC-V 指令流从标量核贯到 tile 引擎，不加 opcode、不换工具链。规格基线见 [RiscvTpu/](RiscvTpu/README.md)。
 
 | 层次 | 创新点 | 现状 | 对照 |
 |---|---|---|---|
 | **指令级** | 双结果双累加流 + 三值融合；INT4 单位 MAC 面积仅为 INT8 的 1/4 | 已实测 | 对标量 9.8×、对 RVV 11.8× |
-| **架构级** | **三层计算塔**：标量核（控制/采样）→ RVV + `vdot` 三指令（GEMV/epilogue/量化）→ MXU tile 引擎（GEMM）；控制面是 64 B 描述符 + CSR，**除已有三条 `vdot` 外 opcode 零新增** | **V1 已实现**：8 个 SV 模块 + 41/41 tile 用例 + 28/28 设备级 difftest；**V1.5**：SQ/CQ + AXI4-Lite BAR0 + 片上 L2 + DMA + 中断向量化 + PCIe EP/MSI-X + 驱动与描述符生成器 | openTPU 需 16 条私有宏指令 + 自研编译器 |
+| **架构级** | **三层计算塔**：标量核（控制/采样）→ RVV + `vdot` 三指令（GEMV/epilogue/量化）→ MXU tile 引擎（GEMM）；控制面是 64 B 描述符 + CSR，**除已有三条 `vdot` 外 opcode 零新增** | **V1**：8 个 SV 模块 + 41/41 tile 用例 + 28/28 设备级 difftest；**V1.5**：SQ/CQ + AXI4-Lite BAR0 + 片上 L2 + DMA + 中断向量化 + PCIe EP/MSI-X + 驱动与描述符生成器；**V2.0**：4 tile + 简化 NoC + 共享 L2 + 调度/同步 + HBM2e 数字接口 + L2 缓存 + int4 group/fp8/bf16/2:4 稀疏 | openTPU 需 16 条私有宏指令 + 自研编译器 |
 | **应用级** | **"位宽即速度"的端侧推理**：prefill 计算受限、decode 带宽受限，同一流水按 `prec` 在 int8/int4/三值间切换 | 规划 | 7B 模型 decode 上限 2.4 / 4.9 / 9.8 tok/s（17.07 GB/s） |
 
 三个落地方案：
@@ -46,6 +47,8 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 证据：[06_yosys_synth_3mode.log](docs/phase4/06_yosys_synth_3mode.log)、[05_yosys_synth_int8_recheck.log](docs/phase4/05_yosys_synth_int8_recheck.log)；完整拆解见 [release_report.md §3](docs/phase4/release_report.md)。
 口径：generic 单元数（2 输入门）与拓扑深度，**不含 µm² 与 ns**；PDK 签核未做。
 
+**RiscvTpu 侧最新收敛（2026-11-29，Verilator 仿真级）**：int8/fp8 在 `K=2048` 时利用率 **97.25%**（1,053 cycles），`K=1024` 时 **94.6%**（541 cycles），int4/三值/稀疏 4,189 cycles（48.9% of 512）；面积经 P0-1 改造 int8 单列 **145,241 → 86,360 门（−40%）**，epilogue 关键路径 **359 → 149 级**，寄存器 ≈4.0 → 5.7 kbit。门禁：`tests/run_tpu_tests.py` **87/87**、`scripts/lint.sh` **29 目标零告警**、V1.5 14 个与 V2 7 个专项脚本全部 PASS。V2 当前 4 tile / 1024 MAC，峰值约 9.6 TOPS（78.6–196 TOPS 目标的约 1/8）。
+
 ## 项目状态
 
 | 阶段 | 内容 | 状态 |
@@ -55,7 +58,8 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 阶段三 | NEMU 扩展、协同仿真、基线对比与加速分析 | **完成（三模式）**：3032 用例 / 4551 结果字 / 0 fail，三模式 boundary 全 PASS；单元级 3 cycle / 1.0 inst/cycle，MAC/cycle = 8:16:16；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界）**（INT8，NITER=2000） |
 | 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；PDK 签核待实施 |
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
-| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等测试全 PASS；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；L5 系统级用例（G6 桩级）串联配置→队列→DMA→中断→错误全通过；PCIe 内核驱动（probe/BAR0/MSI-X/DMA/字符设备）与用户态真卡后端可编译，`ECC_STATUS/L2_CTRL` 寄存器已补齐 |
+| RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等 **14 个专项脚本全 PASS**；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；PCIe 内核驱动与用户态真卡后端可编译 |
+| RiscvTpu V2.0 | 集群与数值：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、多作业队列、HBM2e 数字接口、L2 缓存、`WPB=2`、int4 group/fp8/bf16/2:4 稀疏 | **V2.0 完成**：**7 个专项脚本全 PASS**；四 tile 并发与单 tile 错误隔离、NoC 共享段零失配、`OP_BAR`/跨 cluster barrier、HBM2e 长短读写回、L2 缓存预取/写回均验证；总回归 **87/87**、lint **29 目标零告警** |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -157,7 +161,7 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 验证（`RiscvTpu/scripts/`，全部本机可复跑）：
 
 ```bash
-bash RiscvTpu/scripts/lint.sh            # 21 个目标 Verilator -Wall 零告警
+bash RiscvTpu/scripts/lint.sh            # 29 个目标 Verilator -Wall 零告警
 bash RiscvTpu/scripts/v15_smoke.sh       # 冒烟：SQ→描述符→tile→CQ（正常 + 错误）
 bash RiscvTpu/scripts/drv_test.sh        # 驱动端到端：open/队列/提交/中断/错误/回绕
 bash RiscvTpu/scripts/kdrv_test.sh       # 内核驱动+用户态真卡后端：编译 tpu_pci.ko，无卡则诚实 SKIP
@@ -173,6 +177,41 @@ bash RiscvTpu/scripts/v15_pcie_test.sh   # 配置空间/BAR0 尺寸/MSI-X/错误
 bash RiscvTpu/scripts/v15_desc_test.sh   # 描述符生成器 + runtime 提交
 bash RiscvTpu/scripts/v15_system_test.sh # L5 系统级：配置→BAR0→4 队列→DMA/COPY→MSI-X 向量/错误
 ```
+
+## RiscvTpu V2.0：四 tile 集群、NoC 与数值扩展（已实现）
+
+V1.5 解决了"单 tile 如何被主机驱动"，V2.0 解决"多 tile 如何协同、存储如何跟上、精度如何覆盖端侧 LLM"。设计见 [ar/08_V2_详细设计.md](ar/08_V2_详细设计.md)。
+
+| 方向 | 实现 |
+|---|---|
+| 集群 | 4 个 tile + 简化星型 NoC（4 槽位 VC、64 B flit、共享段），单 tile `WPB=2` 达 **1024 MAC/cycle** |
+| 调度与同步 | 64×64 work item 轮转调度、64-bit 事件、`OP_BAR`、跨 cluster barrier；多作业队列深度 4 |
+| 存储 | HBM2e 数字接口（4 通道 / 64 B flit / 256 B 交织 / 读优先）+ L2 缓存（4 分区直接映射、写回、顺序/跨步预取） |
+| 数值 | 新增 int4 group（32/64/128）、fp8 E4M3/E5M2、bf16、2:4 稀疏；与软件参考逐位对拍 |
+| 错误隔离 | 单 tile 故障只影响自身，邻居状态保持干净；NoC 对非法命令与未对齐访问正确上报 |
+
+**验证与收敛**（本机 Verilator 5.034，可复跑）：
+
+```bash
+cd RiscvTpu
+python3 tests/run_tpu_tests.py          # 总回归：87/87
+bash scripts/lint.sh                    # 29 个目标，零告警
+for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
+for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
+```
+
+| 指标 | 实测 |
+|---|---|
+| int8 / fp8 `K=2048` | 利用率 **97.25%**（1,053 cycles） |
+| int8 `K=1024` | 利用率 **94.6%**（541 cycles） |
+| int4 / 三值 / 稀疏 | 4,189 cycles（48.9% of 512） |
+| 面积（int8 单列） | 145,241 → **86,360 门（−40%）** |
+| epilogue 关键路径 | 359 → **149 级** |
+| V2 峰值 | 4 tile × 1024 MAC ≈ **9.6 TOPS** |
+
+> 口径边界：V2 为仿真级实现，**无 PDK 面积/时序、无真实 PCIe PHY 与 HBM 控制器**；78.6–196 TOPS 为设计目标，当前约为其 1/8，签核与 PHY 集成为后续工程项。
+
+**配套提交材料**：技术说明 `docs/submission/RiscvTpu_V1.5_V2_特性说明.md`；证据摘要 `docs/submission/RiscvTpu_验证证据摘要.md`；演示视频 `doc/operation_record/stage5_riscvtpu/video/阶段五_RiscvTpu_V1.5_V2_解说字幕版.mp4`（5:44.9，19 场景，中文解说 + 硬字幕）。
 
 ## 当前环境（2026-11-01）
 
@@ -208,19 +247,21 @@ bash RiscvTpu/scripts/v15_system_test.sh # L5 系统级：配置→BAR0→4 队�
 │   ├── verilog/VDot.v   # 三模式 RTL（INT8 / INT4 双结果 / 三值双结果，已验证）
 │   └── chisel/          # VDot.scala（已编译）+ VDotCore.sv（生成的 SV）+ VDotWrap.v（端口适配壳）
 ├── ar/                  # RiscvTpu V1.5/V2/V3 设计与开发计划（Markdown，含 A 系列 WBS）
-├── RiscvTpu/            # 已实现：tile 级 TPU（V1 三精度 MXU + V1.5 系统外壳）
+├── RiscvTpu/            # 已实现：tile 级 TPU（V1 三精度 MXU + V1.5 系统外壳 + V2.0 四 tile 集群）
 │   ├── README.md        # 项目入口：快速验证、已定决策、文档索引
 │   ├── TODO.md          # 待办与待决策（每日交接）
 │   ├── docs/            # 01 可行性 … 08 验证工具链与 difftest（8 篇）
 │   ├── rtl/             # V1 8 个 SV 模块：tpu_top / mxu / tmem / act / quant / copy / csr / pkg
-│   │   └── v15/         # V1.5：csr / cmd_proc / tile_adapter / l2 / dma / axil_cfg / pcie_ep / top
+│   │   ├── v15/         # V1.5：csr / cmd_proc / tile_adapter / l2 / dma / axil_cfg / pcie_ep / top
+│   │   └── v2/          # V2.0：tile 阵列 / NoC / 调度同步 / HBM 接口 / L2 缓存 / 参数包
 │   ├── sim/             # 存储模型、仿真顶层、fp32/tile testbench
 │   │   ├── difftest/    #   设备级 difftest：C 参考模型 + DUT 封装 + 主循环
 │   │   ├── emu/         #   T3a：emu 宿主侧 MMIO 适配层与自检
-│   │   └── v15/         #   V1.5 仿真外壳与 testbench（smoke/drv/tile/l2/ecc/dma/pcie/desc）
+│   │   ├── v15/         #   V1.5 仿真外壳与 testbench（smoke/drv/tile/l2/ecc/dma/pcie/desc）
+│   │   └── v2/          #   V2.0 testbench（multitile/noc/sched/sync/hbm/l2_cache/tile_param）
 │   ├── drv/             # 驱动与 UAPI：tpu_lib + tpu_uapi + 仿真后端；kernel/ PCIe 内核驱动 + 真卡后端
-│   ├── tests/           # ref_tpu.py 黄金模型；difftest/gen_desc_stream.py 描述符流
-│   └── scripts/         # lint / regress / difftest / emu_selftest / v15_*
+│   ├── tests/           # ref_tpu.py 黄金模型；run_tpu_tests.py 总回归；difftest/gen_desc_stream.py
+│   └── scripts/         # lint / regress / difftest / emu_selftest / v15_* / v2_*
 ├── patches/
 │   ├── nemu-vdot.patch  # NEMU 三模式扩展补丁（3 文件，170 行）
 │   ├── xiangshan-vdot.patch  # 香山三模式集成补丁（5 文件，+157/−7）
@@ -265,7 +306,7 @@ bash RiscvTpu/scripts/v15_system_test.sh # L5 系统级：配置→BAR0→4 队�
 | [阶段三最终总结报告](docs/phase3/final_report.md) | 阶段三目标、交付物、功能/性能结果、G5 重复测量、门径与风险的一页式总结 |
 | [阶段四收口与综合报告](docs/phase4/release_report.md) | RTL 死逻辑清理、严格 lint、generic 综合与 GE 估算、加速模型与剩余阻塞 |
 | [阶段三性能分析](docs/phase3/perf_analysis.md) | 基线定义与等价性、延迟/吞吐估算、平台实测协议（**估算部分非实测**） |
-| [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript，按官方业务流程编号；四阶段均含中文解说字幕版 |
+| [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景，真实日志/源码/表格）；五段均含中文解说字幕版 |
 | [任务进度跟踪表](docs/PROGRESS.md) | 里程碑、官方交付对照、详细任务、阻塞项与变更记录（持续更新） |
 
 ## 关键设计结论（摘要）
@@ -356,6 +397,18 @@ yosys -p "read_verilog -sv rtl/verilog/VDot.v; synth -top VDot -noabc; techmap; 
 ```
 
 预期：lint 无输出告警；三模式综合 `Number of cells: 7427`、`$_SDFF_PP0_ 356`、`Longest topological path ... (length=25)`。INT8 单模式对照为 4187 单元 / 172 FF / 25 级。
+
+### RiscvTpu V1.5 / V2.0
+
+```bash
+cd RiscvTpu
+python3 tests/run_tpu_tests.py                  # 总回归：87/87
+bash scripts/lint.sh                            # 29 个目标，零告警
+for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
+for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
+```
+
+预期：总回归末行 `87/87`；lint 各目标 `-> clean` 且 `exit=0`；V1.5 逐脚本 `[xxx] PASS`；V2 逐脚本 `[xxx] PASS (0 failures)`。完整日志与证据见 `docs/submission/RiscvTpu_验证证据摘要.md`。首次全量编译四个 tile 顶层耗时较长（单线程 Verilator）。
 
 ## 版本锁定
 

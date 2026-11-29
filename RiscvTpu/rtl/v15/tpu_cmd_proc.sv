@@ -246,8 +246,8 @@ module tpu_cmd_proc
       chk_err = E_DESC_RANGE;
     end else if (!op_ok(desc_lo[7:0])) begin
       chk_err = E_DESC_OP;
-    end else if ((cur_size == 32'd128) && (x1_fmt_r > 8'd2)) begin
-      chk_err = E_DESC_FLAGS;       // x1.fmt：V1.5 只支持 int8/int4/三值
+    end else if (x1_fmt_r > 8'd2) begin
+      chk_err = E_DESC_FLAGS;       // w0[21:20]=prec：V1.5 只支持 int8/int4/三值
     end else if ((cur_size == 32'd128) && (x2_r != 32'd0)) begin
       chk_err = E_DESC_FLAGS;       // x2.sparse：V2 能力
     end else if ((cur_size == 32'd128) && (x0_r != 32'd0) && (x0_r[0] == 1'b0)) begin
@@ -274,7 +274,7 @@ module tpu_cmd_proc
       pf_chk_err = E_DESC_RANGE;
     end else if (!op_ok(pf_op)) begin
       pf_chk_err = E_DESC_OP;
-    end else if ((pf_size == 32'd128) && (pf_x1_fmt > 8'd2)) begin
+    end else if (pf_x1_fmt > 8'd2) begin
       pf_chk_err = E_DESC_FLAGS;
     end else if ((pf_size == 32'd128) && (pf_x2 != 32'd0)) begin
       pf_chk_err = E_DESC_FLAGS;
@@ -444,7 +444,7 @@ module tpu_cmd_proc
             rd_issued <= 1'b0;
             desc_lo   <= hm_rd_data[511:0];
             x0_r      <= hm_rd_data[543:512];
-            x1_fmt_r  <= hm_rd_data[551:544];
+            x1_fmt_r  <= {6'd0, hm_rd_data[21:20]};  // 与数据通路一致：w0[21:20]=prec
             x2_r      <= hm_rd_data[607:576];
             state     <= C_CHECK;
           end else if (!rd_issued) begin
@@ -579,7 +579,7 @@ module tpu_cmd_proc
             pf_l2      <= hm_rd_data[95:64];
             pf_len     <= hm_rd_data[127:96];
             pf_x0      <= hm_rd_data[543:512];
-            pf_x1_fmt  <= hm_rd_data[551:544];
+            pf_x1_fmt  <= {6'd0, hm_rd_data[21:20]};  // 与数据通路一致：w0[21:20]=prec
             pf_x2      <= hm_rd_data[607:576];
             state      <= C_PF_CHK;
           end else if (!rd_issued) begin

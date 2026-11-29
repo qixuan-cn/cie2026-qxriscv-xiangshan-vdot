@@ -50,12 +50,18 @@ RiscvTpu/
 │   └── 08_验证工具链与difftest方案.md
 ├── rtl/                      tpu_pkg / tpu_top / tpu_mxu / tpu_tmem / tpu_act /
 │                             tpu_quant / tpu_copy / tpu_csr
+│   ├── v15/                  V1.5 系统外壳：csr / cmd_proc / tile_adapter / l2 /
+│   │                         dma / axil_cfg / pcie_ep / top
+│   └── v2/                   V2.0 集群：tile 阵列 / NoC / 调度同步 / HBM 接口 / L2 缓存 / 参数包
 ├── sim/                      存储器模型、仿真顶层、fp32/tile testbench；
-│                             difftest/（设备级 difftest 与 C 参考模型）、emu/（T3a 适配层）
+│                             difftest/（设备级 difftest 与 C 参考模型）、emu/（T3a 适配层）、
+│                             v15/（smoke/drv/tile/l2/ecc/dma/pcie/desc）、
+│                             v2/（multitile/noc/sched/sync/hbm/l2_cache/tile_param）
 ├── tests/                    ref_tpu.py 黄金模型 + run_tpu_tests.py 用例生成与对拍；
 │                             difftest/gen_desc_stream.py 描述符流生成
 ├── scripts/                  lint.sh（Verilator -Wall）、regress.sh（数值 + 端到端）、
-│                             difftest.sh（T2/T4 设备级 difftest）、emu_selftest.sh（T3a 适配层）
+│                             difftest.sh（T2/T4 设备级 difftest）、emu_selftest.sh（T3a 适配层）、
+│                             v15_*.sh（14 个系统外壳专项）、v2_*.sh（7 个集群/存储/数值专项）
 └── sw/                       M4 起：intrinsics 封装、tile 库、描述符生成器
 ```
 
@@ -63,14 +69,17 @@ RiscvTpu/
 
 ```bash
 cd RiscvTpu
-scripts/lint.sh       # Verilator -Wall 零告警
-scripts/regress.sh    # fp32 495k 条逐位对拍 + 41 个 tile 用例
-scripts/difftest.sh   # 设备级 difftest：28 个描述符流，DUT(RTL) vs REF(C 模型)
+python3 tests/run_tpu_tests.py     # 总回归：87/87
+scripts/lint.sh                    # Verilator -Wall，29 目标零告警
+scripts/regress.sh                 # fp32 495k 条逐位对拍 + 41 个 tile 用例
+scripts/difftest.sh                # 设备级 difftest：28 个描述符流，DUT(RTL) vs REF(C 模型)
 RD_LATENCY=2 scripts/difftest.sh   # T4：DRAM 读延迟 2 拍，功能仍须 28/28
 scripts/emu_selftest.sh            # T3a：emu MMIO 适配层回归
+for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
+for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 ```
 
-结果：`FP32: 495448 checks, 0 failures`、`41/41 通过`、difftest `28/28`（详见 06/08 文）。
+结果：总回归 `87/87`；`FP32: 495448 checks, 0 failures`、`41/41 通过`、difftest `28/28`、V1.5 `14/14`、V2 `7/7`（详见 06/08 文与 `docs/submission/RiscvTpu_验证证据摘要.md`）。
 
 ## 已定决策
 
@@ -83,6 +92,8 @@ scripts/emu_selftest.sh            # T3a：emu MMIO 适配层回归
 
 ## 状态
 
-- V1 的 RTL、黄金模型、仿真设施与回归脚本已落地并跑通：**41/41 tile 用例通过，49.5 万条 fp32 数值对拍 0 失败**，Verilator `-Wall` 零告警。
-- 面积、频率、吞吐数字仍为**预算或目标值**，待门级综合确认；实现与规格的 15 条偏差见 [06 文](docs/06_实现说明与验证报告.md) §4。
-- 未提交 git；`vdot` FU 与香山补丁保持现状。
+- **V1**：RTL、黄金模型、仿真设施与回归脚本已落地并跑通：**41/41 tile 用例通过，49.5 万条 fp32 数值对拍 0 失败**，Verilator `-Wall` 零告警。
+- **V1.5（tag `v1.5.0`）**：SQ/CQ、AXI4-Lite BAR0、片上 4 MiB ECC L2、SG-DMA ×4、描述符级预取重叠、PCIe EP/MSI-X、驱动与描述符生成器；**14 个专项脚本全 PASS**。
+- **V2.0**：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、HBM2e 数字接口、L2 缓存、`WPB=2`（1024 MAC/tile/cycle）、int4 group / fp8 / bf16 / 2:4 稀疏；**7 个专项脚本全 PASS**，总回归 **87/87**，lint **29 目标零告警**。
+- 收敛：int8/fp8 `K=2048` 利用率 **97.25%**、`K=1024` **94.6%**；面积 int8 单列 145,241 → 86,360 门，epilogue 关键路径 359 → 149 级。
+- 口径：面积/频率/吞吐除标注“实测”者外仍为预算或目标值；V2 峰值约 9.6 TOPS，为 78.6–196 TOPS 目标的约 1/8，PHY/HBM 控制器与签核待实施。

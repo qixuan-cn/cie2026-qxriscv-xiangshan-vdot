@@ -5,9 +5,11 @@
 // （第二权重读口 + 第二 ACT 读口），8 列 × 128 = 1024 MAC/cycle；int4/tern、
 // group 量化与 2:4 稀疏仍走单块路径（标度字布局按块独立，后续再配对）。
 //
-// epilogue 与 MAC 解耦：每个 (col, jg) 完成时把累加器快照进 out_* 寄存器，
-// 主状态机立即继续下一个 (col, jg) 的 MAC；独立的 epilogue 进程每拍写回一个
-// 输出（读 TMEM C_old 为组合读），从而在 K 足够大时把写回完全隐藏在 MAC 后面。
+// epilogue 与 MAC 解耦（P0-2）：每个 (col, jg) 完成时把累加器快照进 ping-pong
+// 双 bank 之一，主状态机只需等目标 bank 空出即可继续下一个 (col, jg) 的 MAC；
+// 独立 epilogue 进程按元素顺序读 bank，经“发射 → ×Sw → ×scale → relu →
+// +C_old”五级流水每拍写回一个输出。关键路径从 359 级降到 149 级（f_add），
+// F_ACC 的 C_old 在 p3 发起 TMEM 读、p4 寄存，不与 f_add 同拍叠加。
 //
 // 与模型的一致性：所有浮点都走 tpu_pkg 的 f_mul/f_add/f_i2f48/f_scale_pow2；
 // WPB=2 只是把相邻两个块的精确整数和/浮点顺序累加合并到一拍，数值契约不变。
@@ -107,20 +109,44 @@ module tpu_mxu
   logic [31:0]         g_acc [MCOLS];  // 组间 fp32 累加器
 
   // ---------------------------------------------------------------- epilogue 快照
-  // out_* 由主状态机在 (col,jg) 结束时写入；o_valid/o_epi 与 TMEM 写口由
-  // 独立 epilogue 进程维护，故两个进程不会同时驱动同一寄存器。
-  logic signed [63:0]  o_acc  [MCOLS];
-  logic [31:0]         o_accf [MCOLS];
-  logic [31:0]         o_gacc [MCOLS];
-  logic [31:0]         o_sw;
-  logic [31:0]         o_sa   [MCOLS];
-  logic [1:0]          o_prec;
-  logic                o_group;
-  logic [15:0]         o_col;
-  logic [2:0]          o_jg;
+  // P0-2：算完的 (col,jg) 快照进 ping-pong 双 bank，epilogue 进程按元素
+  // 顺序读出（每拍 1 个），主状态机只需在目标 bank 空出后即可推进，不必
+  // 等整批写回完成。写回路径被拆成 4 级流水，最深一级是一次 f_add。
+  logic signed [63:0]  epi_acc  [2][MCOLS];
+  logic [31:0]         epi_accf [2][MCOLS];
+  logic [31:0]         epi_gacc [2][MCOLS];
+  logic [31:0]         epi_sa   [2][MCOLS];
+  logic [31:0]         epi_sw   [2];
+  logic [1:0]          epi_prec [2];
+  logic                epi_grp  [2];
+  logic [15:0]         epi_col  [2];
+  logic [2:0]          epi_jg   [2];
+  logic                bank_has_data [2];
+  logic                wr_bank;        // 主状态机下次推入的 bank
+  logic                push_bank;      // 本拍推入的 bank
   logic                push_pulse;
-  logic                o_valid;
-  logic [2:0]          o_epi;
+  logic                epi_bank;       // 当前正在发射的 bank（最早未服务）
+  logic [2:0]          epi_cnt;        // 当前 bank 内元素号 0..7
+  // epilogue 流水（p1..p4 为寄存器级，p5 为组合输出级）
+  logic [31:0]         p1_v, p1_sc, p1_sw;
+  logic                p1_grp, p1_dw, p1_vld;
+  logic [13:0]         p1_addr;
+  logic [31:0]         p2_v, p2_sc;
+  logic                p2_grp, p2_dw, p2_vld;
+  logic [13:0]         p2_addr;
+  logic [31:0]         p3_v;
+  logic                p3_dw, p3_vld;
+  logic [13:0]         p3_addr;
+  logic [31:0]         p4_v, p4_cold;
+  logic                p4_dw, p4_vld;
+  logic [13:0]         p4_addr;
+  // 发射级组合量
+  logic                iss_en;
+  logic [2:0]          iss_c;
+  logic [31:0]         ln_v, ln_sc, ln_sw;
+  logic                ln_grp, ln_dw;
+  logic [13:0]         ln_addr;
+  logic                bank_free;
 
   // ---------------------------------------------------------------- 组合地址
   logic [31:0] blk_b, srs_eff;
@@ -244,7 +270,7 @@ module tpu_mxu
       sh = w_shift(2'd0) - int'(dw) - int'(ascl[(4+g)*8 +: 8]);
       if (sh >= 0) begin
         gs = grp_sum(ab, wb, 2'd0, g, cnt);
-        s  = s + (64'sd1 <<< sh) * {{40{gs[23]}}, gs};
+        s  = s + ({{40{gs[23]}}, gs} <<< sh);
       end
     end
     return s;
@@ -318,31 +344,45 @@ module tpu_mxu
 
   // ---------------------------------------------------------------- 派生
   logic [31:0] nxt_jg;
-  logic [13:0] o_addr;
-  logic [31:0] y_comb;
   assign nxt_jg = 32'(jg + 3'd1) * 32'(MCOLS);
-  assign o_addr = 14'(32'(cfg_c) + (32'(o_jg) * 32'(MCOLS) + 32'(o_epi)) *
-                      (cfg_ldc >> 2) + 32'(o_col));
-  assign tm_raddr0 = o_addr;
   assign dbg_acc0  = acc[0][31:0];
   assign dbg_acc1  = acc[1][31:0];
 
-  // epilogue 组合求值：快照 + TMEM C_old（组合读）
+  // ---------------------------------------------------------------- epilogue 发射
+  // 每个 bank 的 8 个元素按 epi_cnt 顺序读出；元素值 / i2f48 / scale 在发射
+  // 级组合求值（与 i2f48 并行），随后进入 p1..p4 流水，最深一级是一次 f_add。
+  assign iss_en = bank_has_data[epi_bank] ||
+                  (push_pulse && (push_bank == epi_bank));
+  assign iss_c  = epi_cnt;
+
   always_comb begin
-    logic [31:0] yv;
-    if (o_group)
-      yv = o_gacc[int'(o_epi)];
-    else if (o_prec == 2'd3)
-      yv = f_mul(f_mul(o_accf[int'(o_epi)], o_sw), o_sa[int'(o_epi)]);
+    ln_v  = epi_grp[epi_bank] ? epi_gacc[epi_bank][iss_c] :
+            ((epi_prec[epi_bank] == 2'd3) ? epi_accf[epi_bank][iss_c]
+                                          : f_i2f48(48'(epi_acc[epi_bank][iss_c])));
+    ln_sw = epi_sw[epi_bank];
+    if (epi_grp[epi_bank])
+      ln_sc = 32'h0;
+    else if (epi_prec[epi_bank] == 2'd3)
+      ln_sc = epi_sa[epi_bank][iss_c];
     else
-      yv = f_mul(f_mul(f_i2f48(48'(o_acc[int'(o_epi)])), o_sw),
-                 f_scale_pow2(o_sa[int'(o_epi)], -w_shift(o_prec)));
-    if (cfg_flags[F_RELU] && yv[31] && (yv[30:0] != 31'd0))
-      yv = 32'h0;
-    if (cfg_flags[F_ACC])
-      yv = f_add(tm_rdata0, yv);
-    y_comb = yv;
+      ln_sc = f_scale_pow2(epi_sa[epi_bank][iss_c], -w_shift(epi_prec[epi_bank]));
+    ln_grp  = epi_grp[epi_bank];
+    ln_dw   = (32'(epi_jg[epi_bank]) * 32'(MCOLS) + 32'(iss_c) < 32'(cfg_m));
+    ln_addr = 14'(32'(cfg_c) + (32'(epi_jg[epi_bank]) * 32'(MCOLS) + 32'(iss_c)) *
+                     (cfg_ldc >> 2) + 32'(epi_col[epi_bank]));
   end
+
+  // 目标 bank 可用：空，或本拍正好发射完它的最后一个元素（同拍覆盖安全）
+  assign bank_free = (!bank_has_data[wr_bank] &&
+                      !(push_pulse && (push_bank == wr_bank))) ||
+                     (iss_en && (epi_bank == wr_bank) && (epi_cnt == 3'd7));
+
+  // TMEM：F_ACC 的 C_old 在 p3 级发起读、p4 级寄存结果，使 SRAM 读不落在
+  // f_add 的同一条组合路径上；写数据在 p4 -> p5 组合级求出。
+  assign tm_raddr0 = (cfg_flags[F_ACC] && p3_vld && p3_dw) ? p3_addr : 14'd0;
+  assign tm_we     = p4_vld && p4_dw;
+  assign tm_waddr  = p4_addr;
+  assign tm_wdata  = cfg_flags[F_ACC] ? f_add(p4_cold, p4_v) : p4_v;
 
   // 下一个 (col,jg) 开始 K 循环的入口状态（WPB=2 且零延迟时直接进 MX_CALC）
   function automatic mx_state_t job_entry_state();
@@ -351,20 +391,22 @@ module tpu_mxu
     return MX_WR;
   endfunction
 
-  // 提交一个 (col,jg) 作业：快照累加器给 epilogue，并推进到下一个作业
+  // 提交一个 (col,jg) 作业：快照累加器进 wr_bank，并推进到下一个作业
   task automatic push_job();
-    o_sw    <= sw_reg;
-    o_prec  <= cfg_prec;
-    o_group <= (cfg_group != 2'd0);
-    o_col   <= col;
-    o_jg    <= jg;
+    epi_sw[wr_bank]   <= sw_reg;
+    epi_prec[wr_bank] <= cfg_prec;
+    epi_grp[wr_bank]  <= (cfg_group != 2'd0);
+    epi_col[wr_bank]  <= col;
+    epi_jg[wr_bank]   <= jg;
     for (int c = 0; c < MCOLS; c++) begin
-      o_acc[c]  <= acc[c];
-      o_accf[c] <= acc_f32[c];
-      o_gacc[c] <= g_acc[c];
-      o_sa[c]   <= sa_reg[c];
+      epi_acc[wr_bank][c]  <= acc[c];
+      epi_accf[wr_bank][c] <= acc_f32[c];
+      epi_gacc[wr_bank][c] <= g_acc[c];
+      epi_sa[wr_bank][c]   <= sa_reg[c];
     end
+    push_bank  <= wr_bank;
     push_pulse <= 1'b1;
+    wr_bank    <= ~wr_bank;
     kb_i   <= 6'd0;
     sub_i  <= 2'd0;
     gsub_n <= 4'd0;
@@ -391,41 +433,76 @@ module tpu_mxu
                      ((state == MX_WR) && (int'(rwait) + 1 < RD_LATENCY));
 
   // ---------------------------------------------------------------- epilogue 进程
-  /* verilator lint_off BLKSEQ */
+  // 发射：从 epi_bank 顺序读 8 个元素，每拍 1 个填入 p1。
+  // 流水：p1(操作数) -> p2(x Sw) -> p3(x scale) -> p4(relu + 寄存 C_old) -> 写回。
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      o_valid    <= 1'b0;
-      o_epi      <= 3'd0;
-      tm_we      <= 1'b0;
-      tm_waddr   <= 14'd0;
-      tm_wdata   <= 32'h0;
+      bank_has_data[0] <= 1'b0;
+      bank_has_data[1] <= 1'b0;
+      epi_bank <= 1'b0;
+      epi_cnt  <= 3'd0;
+      p1_vld   <= 1'b0;
+      p2_vld   <= 1'b0;
+      p3_vld   <= 1'b0;
+      p4_vld   <= 1'b0;
+      p4_dw    <= 1'b0;
+      p4_addr  <= 14'd0;
+      p4_v     <= 32'h0;
+      p4_cold  <= 32'h0;
     end else begin
-      tm_we <= 1'b0;
-      if (push_pulse) begin
-        o_valid <= 1'b1;
-        o_epi   <= 3'd0;
-      end else if (o_valid) begin
-        if (32'(o_jg) * 32'(MCOLS) + 32'(o_epi) < 32'(cfg_m)) begin
-          tm_waddr <= 14'(o_addr);
-          tm_wdata <= y_comb;
-          tm_we    <= 1'b1;
-        end
-        if (o_epi == 3'd7) begin
-          o_valid <= 1'b0;
-          o_epi   <= 3'd0;
+      // ---- 发射级
+      if (iss_en) begin
+        p1_v    <= ln_v;
+        p1_sc   <= ln_sc;
+        p1_sw   <= ln_sw;
+        p1_grp  <= ln_grp;
+        p1_dw   <= ln_dw;
+        p1_addr <= ln_addr;
+        p1_vld  <= 1'b1;
+        if (epi_cnt == 3'd7) begin
+          epi_cnt  <= 3'd0;
+          epi_bank <= ~epi_bank;
         end else begin
-          o_epi <= o_epi + 3'd1;
+          epi_cnt <= epi_cnt + 3'd1;
         end
+      end else begin
+        p1_vld <= 1'b0;
       end
+
+      // ---- 流水级
+      p2_v    <= p1_grp ? p1_v : f_mul(p1_v, p1_sw);
+      p2_sc   <= p1_sc;
+      p2_grp  <= p1_grp;
+      p2_addr <= p1_addr;
+      p2_dw   <= p1_dw;
+      p2_vld  <= p1_vld;
+
+      p3_v    <= p2_grp ? p2_v : f_mul(p2_v, p2_sc);
+      p3_addr <= p2_addr;
+      p3_dw   <= p2_dw;
+      p3_vld  <= p2_vld;
+
+      p4_v    <= (cfg_flags[F_RELU] && p3_v[31] && (p3_v[30:0] != 31'd0))
+                 ? 32'h0 : p3_v;
+      p4_cold <= tm_rdata0;
+      p4_addr <= p3_addr;
+      p4_dw   <= p3_dw;
+      p4_vld  <= p3_vld;
+
+      // ---- bank 占用/释放（同拍推入同一 bank 时以推入为准）
+      if (iss_en && (epi_cnt == 3'd7))
+        bank_has_data[epi_bank] <= 1'b0;
+      if (push_pulse)
+        bank_has_data[push_bank] <= 1'b1;
     end
   end
-  /* verilator lint_on BLKSEQ */
 
   // ---------------------------------------------------------------- 主状态机
   /* verilator lint_off BLKSEQ */
   always_ff @(posedge clk or negedge rst_n) begin
     logic signed [63:0] sum_tmp [MCOLS];
     logic signed [63:0] term;
+    logic signed [35:0] mg_prod;      // mul_g(<=32) * gs(24b) 的精确积
     logic signed [23:0] gs;
     logic [5:0]         mul_g;
     int                 sh_g;
@@ -470,21 +547,29 @@ module tpu_mxu
       gsub_n    <= 4'd0;
       sub_i     <= 2'd0;
       g_gi      <= 7'd0;
-      o_sw      <= 32'h0;
-      o_prec    <= 2'd0;
-      o_group   <= 1'b0;
-      o_col     <= 16'd0;
-      o_jg      <= 3'd0;
+      wr_bank   <= 1'b0;
+      push_bank <= 1'b0;
+      for (int b = 0; b < 2; b++) begin
+        epi_sw[b]   <= 32'h0;
+        epi_prec[b] <= 2'd0;
+        epi_grp[b]  <= 1'b0;
+        epi_col[b]  <= 16'd0;
+        epi_jg[b]   <= 3'd0;
+      end
       for (int c = 0; c < MCOLS; c++) begin
         acc[c]     <= 64'sd0;
         acc_f32[c] <= 32'h0;
         sa_reg[c]  <= 32'h0;
         gsub[c]    <= 32'sd0;
         g_acc[c]   <= 32'h0;
-        o_acc[c]   <= 64'sd0;
-        o_accf[c]  <= 32'h0;
-        o_gacc[c]  <= 32'h0;
-        o_sa[c]    <= 32'h0;
+        epi_acc[0][c]  <= 64'sd0;
+        epi_acc[1][c]  <= 64'sd0;
+        epi_accf[0][c] <= 32'h0;
+        epi_accf[1][c] <= 32'h0;
+        epi_gacc[0][c] <= 32'h0;
+        epi_gacc[1][c] <= 32'h0;
+        epi_sa[0][c]   <= 32'h0;
+        epi_sa[1][c]   <= 32'h0;
         for (int t = 0; t < 4; t++) sbuf[c][t] <= 24'sd0;
       end
     end else begin
@@ -609,12 +694,12 @@ module tpu_mxu
             end
             if (last_pair) begin
               // 收尾：把本拍结果落到 acc/acc_f32，再快照给 epilogue。
-              // 若上一作业尚未排空才多等一拍（K 较大时不会发生）。
+              // 目标 bank 仍被 epilogue 占用时多等一拍（K 较大时不会发生）。
               for (int c = 0; c < MCOLS; c++) begin
                 if (cfg_prec == 2'd3) acc_f32[c] = fs_arr[c];
                 else                  acc[c]     = sum_tmp[c];
               end
-              if (!o_valid && !push_pulse) begin
+              if (bank_free) begin
                 push_job();
               end else begin
                 rwait <= 3'd0;
@@ -643,7 +728,9 @@ module tpu_mxu
                   mul_g = (cfg_prec == 2'd0) ? 6'd1 : 6'(sc_word[8 + 6*g +: 6]);
                   if (sh_g >= 0) begin
                     gs   = grp_sum(act_dat[c], wb_eff, cfg_prec, g, int'(blk_cnt));
-                    term = ($signed({58'd0, mul_g}) <<< sh_g) * {{40{gs[23]}}, gs};
+                    // 先做 30x8 的小乘法再移位，避免综合出 64x64 乘法器
+                    mg_prod = $signed({{6{gs[23]}}, gs}) * $signed({2'b00, mul_g});
+                    term = {{28{mg_prod[35]}}, mg_prod} <<< sh_g;
                     sum_tmp[c] = sum_tmp[c] + term;
                   end
                 end
@@ -728,14 +815,17 @@ module tpu_mxu
           end
         end
         // ---------------------------------------------------------- 作业结束
-        // 把累加器快照给 epilogue（若上一作业尚未排空则等待），随后立即开始
-        // 下一个 (col,jg) 的 MAC，实现写回与计算重叠。
+        // 把累加器快照进空闲 bank（双 bank 轮流），随后立即开始下一个
+        // (col,jg) 的 MAC，实现写回与计算重叠。
         MX_JEND: begin
-          if (!o_valid && !push_pulse) push_job();
+          if (bank_free) push_job();
         end
         // ---------------------------------------------------------- 等待排空
+        // 等 epilogue 把两个 bank 和 p1..p4 流水全部排空。
         MX_FIN: begin
-          if (!o_valid && !push_pulse) state <= MX_DONE;
+          if (!bank_has_data[0] && !bank_has_data[1] &&
+              !p1_vld && !p2_vld && !p3_vld && !p4_vld && !push_pulse)
+            state <= MX_DONE;
         end
         // ---------------------------------------------------------- 收尾
         MX_DONE: begin
