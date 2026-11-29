@@ -19,6 +19,7 @@
 | [06_实现说明与验证报告.md](docs/06_实现说明与验证报告.md) | V1 RTL 的模块映射、数值契约落地、15 条实现偏差、复现命令与实测结果（41/41 用例、49.5 万条 fp32 对拍） | RTL、验证、项目管理 |
 | [07_偏差修复计划.md](docs/07_偏差修复计划.md) | D1~D15 的修复方案、改动点、验收标准、V1.1/V1.2/V1.3/V2 批次与门禁、待澄清规格项 | 架构、RTL、项目管理 |
 | [08_验证工具链与difftest方案.md](docs/08_验证工具链与difftest方案.md) | 本地工具实测盘点、香山 difftest/NEMU/gem5 方法论的迁移评分、T0~T4 四层 difftest 方案、落地路线 | 验证、架构 |
+| [09_开源PHY与HBM集成方案.md](docs/09_开源PHY与HBM集成方案.md) | 开源选型（openCologne-PCIE / ramulator2）、TLP 桥与 DFI 控制器架构、接口契约、验证结果、风险与口径边界 | 架构、RTL、评审 |
 
 ## 一句话定位
 
@@ -52,7 +53,8 @@ RiscvTpu/
 │                             tpu_quant / tpu_copy / tpu_csr
 │   ├── v15/                  V1.5 系统外壳：csr / cmd_proc / tile_adapter / l2 /
 │   │                         dma / axil_cfg / pcie_ep / top
-│   └── v2/                   V2.0 集群：tile 阵列 / NoC / 调度同步 / HBM 接口 / L2 缓存 / 参数包
+│   ├── v2/                   V2.0 集群：tile 阵列 / NoC / 调度同步 / HBM 接口 / L2 缓存 / 参数包
+│   └── integ/                开源集成层：TLP 桥 / PCIe 无缝封装 / HBM DFI 控制器+行为模型
 ├── sim/                      存储器模型、仿真顶层、fp32/tile testbench；
 │                             difftest/（设备级 difftest 与 C 参考模型）、emu/（T3a 适配层）、
 │                             v15/（smoke/drv/tile/l2/ecc/dma/pcie/desc）、
@@ -61,7 +63,9 @@ RiscvTpu/
 │                             difftest/gen_desc_stream.py 描述符流生成
 ├── scripts/                  lint.sh（Verilator -Wall）、regress.sh（数值 + 端到端）、
 │                             difftest.sh（T2/T4 设备级 difftest）、emu_selftest.sh（T3a 适配层）、
-│                             v15_*.sh（14 个系统外壳专项）、v2_*.sh（7 个集群/存储/数值专项）
+│                             v15_*.sh（14 个系统外壳专项）、v2_*.sh（7 个集群/存储/数值专项）、
+│                             integ_phy_test.sh（开源 TLP 桥 / HBM DFI 功能级 + 周期级端到端）
+├── third_party/              开源项目拉取脚本（固定 commit）与许可证说明，不 vendor 源码
 └── sw/                       M4 起：intrinsics 封装、tile 库、描述符生成器
 ```
 
@@ -70,13 +74,14 @@ RiscvTpu/
 ```bash
 cd RiscvTpu
 python3 tests/run_tpu_tests.py     # 总回归：87/87
-scripts/lint.sh                    # Verilator -Wall，29 目标零告警
+scripts/lint.sh                    # Verilator -Wall，37 目标零告警
 scripts/regress.sh                 # fp32 495k 条逐位对拍 + 41 个 tile 用例
 scripts/difftest.sh                # 设备级 difftest：28 个描述符流，DUT(RTL) vs REF(C 模型)
 RD_LATENCY=2 scripts/difftest.sh   # T4：DRAM 读延迟 2 拍，功能仍须 28/28
 scripts/emu_selftest.sh            # T3a：emu MMIO 适配层回归
 for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
 for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
+scripts/integ_phy_test.sh          # 开源集成：TLP 桥 + HBM DFI 功能级/周期级 PASS
 ```
 
 结果：总回归 `87/87`；`FP32: 495448 checks, 0 failures`、`41/41 通过`、difftest `28/28`、V1.5 `14/14`、V2 `7/7`（详见 06/08 文与 `docs/submission/RiscvTpu_验证证据摘要.md`）。
@@ -94,6 +99,7 @@ for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 
 - **V1**：RTL、黄金模型、仿真设施与回归脚本已落地并跑通：**41/41 tile 用例通过，49.5 万条 fp32 数值对拍 0 失败**，Verilator `-Wall` 零告警。
 - **V1.5（tag `v1.5.0`）**：SQ/CQ、AXI4-Lite BAR0、片上 4 MiB ECC L2、SG-DMA ×4、描述符级预取重叠、PCIe EP/MSI-X、驱动与描述符生成器；**14 个专项脚本全 PASS**。
-- **V2.0**：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、HBM2e 数字接口、L2 缓存、`WPB=2`（1024 MAC/tile/cycle）、int4 group / fp8 / bf16 / 2:4 稀疏；**7 个专项脚本全 PASS**，总回归 **87/87**，lint **29 目标零告警**。
+- **V2.0**：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、HBM2e 数字接口、L2 缓存、`WPB=2`（1024 MAC/tile/cycle）、int4 group / fp8 / bf16 / 2:4 稀疏；**7 个专项脚本全 PASS**，总回归 **87/87**，lint **37 目标零告警**。
+- **开源 PHY/HBM 集成**：PCIe 采用 openCologne-PCIE（Gen1 x1 软 EP，BSD-3-Clause）经 `tpu_pcie_tlp_bridge` 无缝接入现有端点；HBM 采用自研 `tpu_hbm_dfi_ctrl`（DFI 5.0 子集，端口兼容 `tpu_hbm2e`）+ 行为 PHY 模型，ramulator2 选作性能后端。**路径 A 已落地**：新增 `tpu_hbm_dfi_phy_cycle`（FAMSE 风格周期精准 PHY：行缓冲/时序代价/刷新/频率倒挂）+ `tpu_hbm_dfi_cycle_top` + `hbm_perf_backend.h`，`scripts/integ_phy_test.sh` 三套仿真 **PASS**，lint 零告警。另评估：**litepcie**（FPGA 原型路径）与 **DRAM-Bender**（真机 HBM2 表征平台），不纳入仿真流；路径 B（YuQuan/UberDDR4 真实 DDR4）与路径 C（Alveo U50 真实 HBM2）仅出方案、不写代码，见 09 文第 8~10 节、04 文 §9、02 文 §13、06 文 §8。
 - 收敛：int8/fp8 `K=2048` 利用率 **97.25%**、`K=1024` **94.6%**；面积 int8 单列 145,241 → 86,360 门，epilogue 关键路径 359 → 149 级。
 - 口径：面积/频率/吞吐除标注“实测”者外仍为预算或目标值；V2 峰值约 9.6 TOPS，为 78.6–196 TOPS 目标的约 1/8，PHY/HBM 控制器与签核待实施。

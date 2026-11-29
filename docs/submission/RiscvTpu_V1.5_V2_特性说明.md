@@ -422,6 +422,10 @@ V1 的 `0x000–0x05C` 全部保留，新增寄存器如下（节选，完整表
 
 **共同局限**：HBM 无 refresh/时序参数/ECC/跨通道重排（属控制器 IP）；L2 为直接映射（非 16 slice 8-way），行 64 B（目标 128 B），预取不淘汰不合并，设备侧无多核 coherence（由主机 `cbo` 维护）。
 
+**路径 A：周期精准 DFI PHY（补充实现）**
+
+在上述数字接口之外，新增 `rtl/integ/tpu_hbm_dfi_ctrl.sv`（DFI 5.0 子集控制器前端）、`tpu_hbm_dfi_phy_cycle.sv`（FAMSE 风格周期 PHY）与 `tpu_hbm_dfi_cycle_top.sv`（同构替换顶层）；`sim/integ/hbm_perf_backend.h` 提供带宽/行命中/命令密度采样。参数为 `T_RCD=3 / T_CL=4 / T_RP=3 / T_RFC=8 / T_REFI=64`，每通道 16 bank 行缓冲，整数倍 `R` 近似频率倒挂。`scripts/integ_phy_test.sh` 三套仿真（TLP 桥 / DFI 功能级 / DFI 周期级）全部 PASS；样例 `cycles=467, rd/wr=1472B, act=46, ref=28, row_hit=95.8%`，仅作自检口径。仍**不含** DFI 全握手、真实 CDC、`tRAS/tFAW/tRRD` 硬约束与训练序列，故不用于时序签核。
+
 ### 4.9 数值扩展（WP6.1–6.4）
 
 | 格式 | 使能方式 | 数据组织 | 累加策略 | 用例 |
@@ -555,7 +559,7 @@ P0-2 之前分别为 39.2%（653）、77.9%（657）、97.5%（1,050）。ping-p
 | 门禁 | 结果 |
 |---|---|
 | 数值/端点对拍 `tests/run_tpu_tests.py` | **87/87 PASS** |
-| Verilator 严格 lint `scripts/lint.sh` | **29 个目标零告警** |
+| Verilator 严格 lint `scripts/lint.sh` | **37 个目标零告警**（含开源集成层） |
 | V1 tile 回归 `scripts/regress.sh` | 41/41 |
 | V1 fp32 对拍 | 495,448 checks / 0 failures |
 | 设备级 difftest `scripts/difftest.sh` | 28/28 |
@@ -629,7 +633,8 @@ scripts/v2_l2_cache_test.sh
 2. **V1.5 把「核内 FU」变成「可插卡设备」**：多队列、SG-DMA ×4、4 MiB ECC L2、MSI-X、描述符级重叠、内核驱动与真卡后端，均在 RTL/仿真层闭环；真实 PHY/板卡与时序签核是剩余工程项。
 3. **V2 把「单 tile」变成「多 tile + 多数值」**：4 tile/NoC/调度/同步、HBM2e 数字接口、L2 缓存、int4 group/fp8/bf16/2:4 稀疏全部落地并与软件参考逐位对拍；峰值算力仍约为目标的 1/8，瓶颈明确在阵列规模、权重复用与物理 PE 阵列。
 4. **性能已收敛到可用区间**：int8/fp8 K=2048 利用率 97.25%，K=1024 94.6%，K=512 受写口限制 48.3%；面积经 P0-1 下降 34–40%，时序关键路径从 228 级降到 161 级。
-5. **所有数字可复现**：87/87 对拍、29 目标 lint 零告警、V1 41/41 与 difftest 28/28、V1.5 14 个与 V2 7 个专项脚本全部 PASS。
+5. **所有数字可复现**：87/87 对拍、37 目标 lint 零告警、V1 41/41 与 difftest 28/28、V1.5 14 个与 V2 7 个专项脚本、开源集成 3 套仿真全部 PASS。
+6. **开源 HBM 验证补上周期维度（路径 A）**：`tpu_hbm_dfi_phy_cycle` 以行缓冲、`T_RCD/T_CL/T_RP/T_RFC/T_REFI` 与整数倍频率倒挂，给出周期趋势；`tpu_hbm_dfi_cycle_top` 保持与 `tpu_hbm_dfi_top` 同构端口，替换只改例化名。该模型是性能趋势评估器，不是时序签核工具，也不改变 HBM 带宽/TOPS 结论。
 
 ---
 
@@ -662,6 +667,10 @@ scripts/v2_l2_cache_test.sh
 
 `tpu_hbm2e`、`tpu_l2_cache`、`tpu_v2_noc`、`tpu_v2_pkg`、`tpu_v2_sched`、`tpu_v2_tile`、`tpu_v2_top`
 
+**开源集成模块（`RiscvTpu/rtl/integ/`）**
+
+`tpu_pcie_tlp_bridge`、`tpu_pcie_open_wrap`、`tpu_hbm_dfi_ctrl`、`tpu_hbm_dfi_model`、`tpu_hbm_dfi_phy_cycle`、`tpu_hbm_dfi_cycle_top`、`tpu_hbm_dfi_top`
+
 **V1.5 脚本（`RiscvTpu/scripts/`，14 个）**
 
 `v15_smoke`、`v15_tile_test`、`v15_axil_test`、`v15_axil_tile_test`、`v15_ecc_test`、`v15_l2_test`、`v15_l2_tile_test`、`v15_dma_test`、`v15_dma4_test`、`v15_mem_if_test`、`v15_overlap_test`、`v15_pcie_test`、`v15_system_test`、`v15_desc_test`
@@ -669,3 +678,7 @@ scripts/v2_l2_cache_test.sh
 **V2 脚本（`RiscvTpu/scripts/`，7 个）**
 
 `v2_multitile_test`、`v2_noc_test`、`v2_sched_test`、`v2_sync_test`、`v2_tile_param_test`、`v2_hbm_test`、`v2_l2_cache_test`
+
+**开源集成脚本（`RiscvTpu/scripts/`）**
+
+`integ_phy_test`（`tb_pcie_tlp` / `tb_hbm_dfi` / `tb_hbm_dfi_cycle` 三套仿真）

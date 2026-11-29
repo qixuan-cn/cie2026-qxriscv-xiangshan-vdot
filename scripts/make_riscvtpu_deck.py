@@ -112,8 +112,11 @@ cols = [
     ("V2.0", "算力与数值", AMBER,
      ["4 tile + 简化 NoC + 共享 L2", "调度器 / 事件 / barrier", "HBM2e 数字接口 + L2 缓存",
       "WPB=2 → 1024 MAC/cycle", "int4 group / fp8 / bf16 / 2:4 稀疏", "7 个专项脚本 PASS"]),
+    ("INTEG", "开源 PHY / HBM", RGBColor(0x7C, 0x3A, 0xED),
+     ["openCologne PCIe TLP 桥", "DFI 5.0 控制器 + 行为 PHY",
+      "路径 A 周期精准 DFI PHY", "行缓冲 / 刷新 / 频率倒挂", "3 套集成仿真 PASS"]),
 ]
-cw = (CW - 0.5) / 3
+cw = (CW - 0.5 * (len(cols) - 1)) / len(cols)
 for i, (ver, sub, col, items) in enumerate(cols):
     x = M + i * (cw + 0.25)
     rect(s, x, 1.65, cw, 4.85, fill=LIGHT, line=LINE)
@@ -172,12 +175,13 @@ foot(s, 4)
 
 # ------------------------------------------------------------------ 5 验证矩阵
 s = blank()
-head(s, "VERIFICATION", "验证门禁：87/87 回归、29 目标零告警、21 个专项脚本")
+head(s, "VERIFICATION", "验证门禁：87/87 回归、37 目标零告警、21 个专项 + 3 套集成仿真")
 rows = [
     ("总回归 run_tpu_tests.py", "87 / 87 通过"),
-    ("严格 lint（29 目标）", "全部 clean，零告警"),
+    ("严格 lint（37 目标）", "全部 clean，零告警"),
     ("V1.5 专项脚本（14 个）", "14 / 14 PASS"),
     ("V2.0 专项脚本（7 个）", "7 / 7 PASS"),
+    ("开源集成（3 套）", "TLP 桥 / DFI 功能级 / DFI 周期级 PASS"),
     ("非法精度 prec=3", "RTL 报 E_DESC_FLAGS（本轮修正并复跑）"),
     ("四 tile 并发", "4 tile 结果一致；故障隔离到单 tile"),
     ("NoC / HBM / L2 缓存", "共享段零失配；预取与命中计数符合预期"),

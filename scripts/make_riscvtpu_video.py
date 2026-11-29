@@ -422,7 +422,8 @@ SCENES = [
      "subtitle": "系统地基、算力扩展与数值扩展 —— 全部取自本机刚跑出的真实日志与源码",
      "bullets": ["V1.5：PCIe / 多队列 / SG-DMA ×4 / 4 MiB ECC L2 / 描述符级重叠",
                  "V2.0：4 tile + NoC + 调度同步 + HBM2e + L2 缓存 + 新精度",
-                 "回归 87/87 · lint 29 目标零告警 · V1.5 14 个与 V2 7 个专项脚本"],
+                 "路径 A：周期精准 DFI PHY + 性能后端",
+                 "回归 87/87 · lint 37 目标零告警 · V1.5 14 个 / V2 7 个 / 集成 3 套"],
      "caption": "本片不播放示意动画：日志、源码、表格均为现场产物",
      "narr": "RiscvTpu 从 V1 到 V1.5，再到 V2.0。这一段讲系统地基、算力扩展与数值扩展。本片所有画面，都取自刚刚在本机跑出的真实日志、真实源码和实测表格。",
      "min": 9},
@@ -438,10 +439,10 @@ SCENES = [
      "narr": "先看总回归。tests/run_tpu_tests.py 的八十七个用例全部通过，覆盖 GEMM、COPY、QUANT、错误注入，以及 WPB 等于二的吞吐用例。画面是原始输出，最后一行给出八十七比八十七通过。",
      "min": 9},
 
-    {"kind": "log", "title": "严格 lint：29 个目标零告警", "log": "02_lint.log",
+    {"kind": "log", "title": "严格 lint：37 个目标零告警", "log": "02_lint.log",
      "anchor": r"exit=0", "before": 14,
      "caption": "scripts/lint.sh：逐模块 Verilator 严格检查，最后 exit=0",
-     "narr": "严格 lint 覆盖二十九个目标，每个模块输出 clean，最后 exit 等于零，零告警、零错误。",
+     "narr": "严格 lint 覆盖三十七个目标，包含开源 PCIe 与 HBM 集成层，每个模块输出 clean，最后 exit 等于零，零告警、零错误。",
      "min": 8},
 
     {"kind": "log", "title": "V1.5：AXI-Lite 配置直达真实 tile", "log": "v15/v15_axil_tile_test.log",
@@ -504,6 +505,12 @@ SCENES = [
      "narr": "HBM2e 数字接口：四个通道、六十四字节 flit、二百五十六字节交织、读优先。长读、短读、写回和字节计数全部通过。",
      "min": 9},
 
+    {"kind": "log", "title": "路径 A：周期精准 DFI PHY", "log": "05_integ_phy.log",
+     "anchor": r"\[hbm-perf\]", "before": 6,
+     "caption": "行缓冲 + T_RCD/T_CL/T_RP/T_RFC/T_REFI + 刷新 + 频率倒挂；样例仅自检口径",
+     "narr": "路径 A 是本轮 HBM 的新增量。周期精准的 DFI PHY 模型加入行缓冲、读写时序代价、刷新窗口和整数倍频率倒挂，并输出带宽、行命中率与命令密度。三套集成仿真全部通过；样例四百六十七周期、读写各一千四百七十二字节、行命中率百分之九十五点八，仅用于自检与口径演示，不是芯片性能结论。",
+     "min": 12},
+
     {"kind": "log", "title": "V2.0：L2 缓存与预取", "log": "v2/v2_l2_cache_test.log",
      "anchor": r"\[l2\] PASS", "before": 16,
      "caption": "4 分区直接映射、写回；顺序与跨步预取命中计数符合预期",
@@ -526,7 +533,7 @@ SCENES = [
      "caption": "数字取自 regress.log 与专项日志；V2 峰值约 9.6 TOPS，为目标 78.6–196 TOPS 的约 1/8",
      "rows": [
          ("总回归通过", "87 / 87", True),
-         ("lint 目标", "29 个，零告警", True),
+         ("lint 目标", "37 个，零告警", True),
          ("V1.5 专项脚本", "14 个全部 PASS", True),
          ("V2.0 专项脚本", "7 个全部 PASS", True),
          ("int8 K=2048 利用率", "97.25%（1,053 cycles）", True),
@@ -536,13 +543,14 @@ SCENES = [
          ("epilogue 关键路径（级）", "359 → 149", True),
          ("寄存器（kbit）", "≈4.0 → 5.7", False),
      ],
-     "narr": "收敛数据。总回归八十七比八十七，lint 二十九个目标零告警，V1.5 十四个专项和 V2 七个专项全部通过。int8 与 fp8 在 K 等于两千零四十八时利用率百分之九十七点二五，一千零二十四时百分之九十四点六。面积经 P0-1 改造，int8 单列从十四万五千二百四十一门降到八万六千三百六十门；epilogue 关键路径从三百五十九级降到一百四十九级。",
+     "narr": "收敛数据。总回归八十七比八十七，lint 三十七个目标零告警，V1.5 十四个专项、V2 七个专项和开源集成三套仿真全部通过。int8 与 fp8 在 K 等于两千零四十八时利用率百分之九十七点二五，一千零二十四时百分之九十四点六。面积经 P0-1 改造，int8 单列从十四万五千二百四十一门降到八万六千三百六十门；epilogue 关键路径从三百五十九级降到一百四十九级。",
      "min": 15},
 
     {"kind": "end", "title": "边界与后续",
      "bullets": ["V2 当前 4 tile / 1024 MAC，峰值约 9.6 TOPS",
                  "78.6–196 TOPS 为设计目标，差距约 8 倍",
-                 "PCIe PHY、HBM 控制器与主频/面积签核为后续工程项",
+                 "路径 A 已落地周期精准 DFI PHY；真实 HBM2e PHY 仍为后续项",
+                 "PCIe PHY、主频/面积签核为后续工程项",
                  "以上结论均来自本机真实回归，未做签核级宣称"],
      "caption": "RiscvTpu V1.5 / V2.0 证据链：日志 + 源码 + 实测表格",
      "narr": "最后说明边界。V2 当前是四 tile、一千零二十四次乘加，峰值约九点六 TOPS；七十八点六到一百九十六 TOPS 是设计目标，仍有约八倍差距。PCIe PHY、HBM 控制器和主频、面积签核都是后续工程项。以上结论全部来自本机真实回归，不做签核级宣称。",
@@ -551,7 +559,7 @@ SCENES = [
 
 
 def main():
-    for p in ("01_run_tpu_tests.log", "02_lint.log", "v15", "v2"):
+    for p in ("01_run_tpu_tests.log", "02_lint.log", "05_integ_phy.log", "v15", "v2"):
         if not os.path.exists(os.path.join(EVID, p)):
             raise SystemExit(f"缺少证据文件：{EVID}/{p}（先运行现场回归并复制到 build/rtt_evidence）")
     if os.path.isdir(WORK):

@@ -9,7 +9,7 @@
 | 项 | 值 |
 |---|---|
 | 回归入口 | `RiscvTpu/tests/run_tpu_tests.py` |
-| 严格 lint | `RiscvTpu/scripts/lint.sh`（29 个目标） |
+| 严格 lint | `RiscvTpu/scripts/lint.sh`（37 个目标） |
 | V1.5 专项 | `RiscvTpu/scripts/v15_*.sh`（14 个） |
 | V2.0 专项 | `RiscvTpu/scripts/v2_*.sh`（7 个） |
 | 仿真器 | Verilator 5.034，`--binary` 构建，单线程 |
@@ -21,7 +21,8 @@
 |---|---|---|
 | `run_tpu_tests.py` | **87 / 87 通过**（exit=0） | `logs/01_run_tpu_tests.log` |
 | 完整回归明细 | 含 `UTIL 97.25% (mac=1048576 cycles=1053)` | `logs/00_regress_full.log` |
-| `lint.sh` | **29 个目标全部 clean**，零告警（exit=0） | `logs/02_lint.log` |
+| `lint.sh` | **37 个目标全部 clean**，零告警（exit=0） | `logs/02_lint.log` |
+| `integ_phy_test.sh` | **3 套仿真全部 PASS**（TLP 桥 / DFI 功能级 / DFI 周期级） | `logs/05_integ_phy.log` |
 
 总回归覆盖 GEMM、COPY、QUANT、错误注入、链式作业，以及 `WPB=2` 的吞吐用例（`wpb2_util_i8_64x8_k2048` 等）。
 
@@ -56,6 +57,23 @@
 | `v2_sync_test` | `[sync] PASS (0 failures)` | 跨 cluster barrier 与事件位 |
 | `v2_tile_param_test` | `== v2_tile_param: ALL PASS` | TILE_M/TILE_N/TILE_NUM 参数化（L4/S4 两组） |
 
+## 4.1 开源 PHY / HBM 集成（路径 A，已落地）
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| `scripts/integ_phy_test.sh` | **3/3 套仿真 PASS**，总末行 `ALL PASS` | `logs/05_integ_phy.log` |
+| `tb_pcie_tlp` | openCologne TLP 桥：配置空间、BAR0、MSI-X、队列/NOP/CQ 全链路 PASS | 同上 |
+| `tb_hbm_dfi` | DFI 功能级：初始化/交织/读写/4-flit 突发/反压/读优先 PASS | 同上 |
+| `tb_hbm_dfi_cycle` | 周期精准 PHY：行缓冲命中、刷新、频率倒挂；`PASS (0 failures)` | 同上 |
+| 周期样例 | `cycles=467, rd=1472B, wr=1472B, act=46, rd=23, wr=23, ref=28, hit=23, miss=1` | `[hbm-perf]` 行 |
+| 派生指标 | `bw=6.304 B/cyc (6.304 GB/s @1GHz)`、`row_hit=95.8%`、`cmd/cyc=0.197` | 同上 |
+| lint | 新增 `tpu_hbm_dfi_phy_cycle` / `tpu_hbm_dfi_cycle_top` 后共 **37 目标** 全 clean | `logs/02_lint.log` |
+
+新增文件：`rtl/integ/tpu_hbm_dfi_phy_cycle.sv`、`rtl/integ/tpu_hbm_dfi_cycle_top.sv`、
+`sim/integ/hbm_perf_backend.h`、`sim/integ/tb_hbm_dfi_cycle.cpp`。
+周期样例仅用于自检与口径演示，**不是芯片性能结论**；路径 B（YuQuan/UberDDR4 真实 DDR4）
+与路径 C（Alveo U50 HBM2 表征）仅出方案，不写代码。
+
 ## 5. 本轮发现与修复（如实记录）
 
 首次全量回归时，`v15_desc_test` 失败 2 项：
@@ -84,7 +102,7 @@
 | 指标 | 结果 | 出处 |
 |---|---|---|
 | 总回归 | 87 / 87 | `01_run_tpu_tests.log` |
-| lint | 29 目标零告警 | `02_lint.log` |
+| lint | 37 目标零告警 | `02_lint.log` |
 | int8 K=2048 利用率 | 97.25%（1,053 cycles，mac=1,048,576） | `00_regress_full.log` |
 | int8 K=1024 利用率 | 94.6%（541 cycles） | 回归明细 |
 | int4 / 三值 / 稀疏 | 4,189 cycles（48.9% of 512） | 回归明细 |
@@ -107,9 +125,10 @@
 ```bash
 cd RiscvTpu
 python3 tests/run_tpu_tests.py        # 期望：87/87
-bash scripts/lint.sh                  # 期望：29 目标 clean
+bash scripts/lint.sh                  # 期望：37 目标 clean
 for s in scripts/v15_*.sh; do bash "$s"; done   # 期望：14/14 exit=0
 for s in scripts/v2_*.sh;  do bash "$s"; done   # 期望：7/7  PASS
+bash scripts/integ_phy_test.sh        # 期望：TLP 桥 + DFI 功能级/周期级 3/3 PASS
 ```
 
 需要 Verilator 5.034；单次全量约十余分钟（四个 tile 顶层编译占主要时间）。

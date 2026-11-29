@@ -222,12 +222,15 @@ rect(s, 0, 0, W, 0.10, fill=TEAL, line=None)
 txt(s, M, 1.35, CW, 0.30, "2026 CIE  ·  RISC-V 自定义指令赛  ·  香山昆明湖 V2",
     11, True, TEAL, MONO, check=False)
 txt(s, M, 1.80, CW, 1.85,
-    "vdot 指令族：INT8 点积、INT4 打包双流\n与 BitNet b1.58 三值融合",
+    "从 vdot 指令族到 RiscvTpu：\n端侧 LLM 推理的指令—架构协同设计",
     37, True, NAVY, CJK, spacing=1.12)
 rect(s, M, 3.78, 1.9, 0.035, fill=TEAL, line=None)
-txt(s, M, 3.98, CW, 0.62,
+txt(s, M, 3.92, CW, 0.34,
     "一条 uop 完成 8 / 16 路乘累加  ·  三模式共享流水  ·  BitNet 路径零乘法器  ·  16 MAC/cycle",
     13.5, False, GREY)
+txt(s, M, 4.34, CW, 0.34,
+    "RiscvTpu：同一套 RISC-V 指令流从标量核贯到 tile 引擎，V1 / V1.5 / V2.0 均已实现",
+    11.5, True, TEAL)
 for i, (a, b) in enumerate([("vdot.vv", "INT8 · 8 MAC"), ("vdot4x2.vv", "INT4 · 16 MAC"),
                             ("vtdot.vv", "三值 · 16 MAC · 0 乘法器")]):
     x = M + i * 3.30
@@ -235,7 +238,7 @@ for i, (a, b) in enumerate([("vdot.vv", "INT8 · 8 MAC"), ("vdot4x2.vv", "INT4 �
     txt(s, x + 0.16, 5.06, 2.8, 0.28, a, 13, True, TEAL, MONO)
     txt(s, x + 0.16, 5.38, 2.8, 0.26, b, 9.5, False, GREY)
 txt(s, M, 6.42, CW, 0.30,
-    "启煊Vdot  ·  单元回归 3047/3047  ·  协同仿真 3032 用例 / 4551 字 / 0 mismatch  ·  综合 7427 单元 / 25 级",
+    "启煊Vdot  ·  vdot 单元回归 3047/3047  ·  RiscvTpu 总回归 87/87  ·  lint 37 目标  ·  综合 7427 单元 / 25 级",
     9.5, False, GREY, check=False)
 
 # ------------------------------------------------------------------ 02 问题
@@ -408,24 +411,107 @@ txt(s, M, 5.36, 6.55, 0.55,
     9.5, False, GREY)
 strip(s, "口径：generic 单元数（二输入门）与拓扑深度，不含 µm²/ns；PDK 签核列为后续项。", y=6.30)
 
-# ------------------------------------------------------------------ 12 结论
-s = header("11 / 结论", "完成度、限制与下一步",
+# ------------------------------------------------------------------ 11 RiscvTpu 定位
+s = header("11 / RiscvTpu 定位", "从一条指令到一个 TPU：三层计算塔",
+           "标量核（控制/采样）→ RVV + vdot 三指令（GEMV/epilogue/量化）→ MXU tile 引擎（GEMM）")
+cards(s, [("0", "新增 opcode：控制面是 64 B 描述符 + CSR"),
+          ("512", "V1 MXU int8 MAC/cycle（8 列 × 64 深）"),
+          ("4", "V2 tile 数，1024 MAC/tile/cycle"),
+          ("9.6", "V2 峰值 TOPS，约为 78.6–196 目标的 1/8")])
+table(s, ["层次", "实现", "状态"], [
+    ["指令级", "vdot / vdot4x2 / vtdot，3 级流水，8:16:16 MAC/cycle", "已实测"],
+    ["架构级 V1", "8 个 SV 模块 + 描述符驱动 MXU/TMEM/ACT/QUANT/COPY", "41/41 tile、difftest 28/28"],
+    ["系统级 V1.5", "SQ/CQ、AXI4-Lite BAR0、片上 L2、DMA、PCIe EP/MSI-X", "14/14 专项 PASS"],
+    ["集群级 V2.0", "4 tile + NoC + 共享 L2 + 调度/同步 + HBM2e + 新精度", "7/7 专项 PASS"],
+], y=3.50, row_h=0.38, col=[0.95, 4.3, 1.35])
+strip(s, "openTPU 用私有宏指令做 TPU；RiscvTpu 用 RISC-V 做 TPU——除已有三条 vdot 外 opcode 零新增。", y=6.20)
+
+# ------------------------------------------------------------------ 12 V1.5
+s = header("12 / V1.5 系统外壳", "把 tile 包成可被主机驱动的设备",
+           "命令队列、BAR0、片上 L2、DMA、PCIe 与驱动全部落地")
+cards(s, [("14/14", "V1.5 专项脚本全 PASS"),
+          ("4 MiB", "片上 L2，SECDED ECC（单纠 2496 / 双检 1280）"),
+          ("4", "SG-DMA 通道，预取与执行重叠 11 拍"),
+          ("5", "MSI-X 向量，4 队列 + 错误向量")])
+bullets(s, [
+    "**命令面**：64 B 描述符 + SQ/CQ 门铃；`OP_BAR` / `OP_END` / 错误码统一，非法精度在描述符入口拦截。",
+    "**数据面**：AXI4-Lite BAR0 + AXI4 主口；L2 预取/写回、ECC 注入与 DMA 双向搬运均经专项用例验证。",
+    "**主机面**：PCIe Type-0 配置空间、MSI-X、内核驱动与用户态真卡后端可编译；对接 openCologne TLP 桥。",
+], y=3.46, gap=0.72, size=11.2)
+strip(s, "V1.5 的价值：tile 以上零改动即可被 Linux 驱动发现、配置、搬数与收中断。", y=6.20)
+
+# ------------------------------------------------------------------ 13 V2
+s = header("13 / V2.0 集群与数值", "四个 tile 共享一条可调度、可隔离的数据通路",
+           "NoC + 共享 L2 + 调度/事件/barrier + HBM2e 数字接口 + int4 group / fp8 / bf16 / 2:4 稀疏")
+cards(s, [("87/87", "RiscvTpu 总回归"),
+          ("97.25%", "int8 K=2048 利用率（1053 cycles）"),
+          ("48.9%", "int4 / 三值 / 稀疏利用率（4189 cycles）"),
+          ("7/7", "V2 专项脚本 PASS")])
+bullets(s, [
+    "**并发与隔离**：四 tile 并发结果一致；单 tile 错误被隔离，不污染其他 tile 与共享 L2。",
+    "**共享与同步**：简化星型 NoC 的共享段零失配；`OP_BAR` 与跨 cluster barrier 通过。",
+    "**存储与数值**：HBM2e 长短读写回、L2 缓存预取/写回；`WPB=2` 下 1024 MAC/tile/cycle，新增 fp8/bf16 与 2:4 稀疏。",
+], y=3.46, gap=0.72, size=11.2)
+strip(s, "V2 仍是仿真级：9.6 TOPS 为设计目标的一小步，真实 HBM PHY 与签核不在本阶段。", y=6.20)
+
+# ------------------------------------------------------------------ 14 开源 PHY / HBM
+s = header("14 / 开源 PHY 与 HBM", "用开源协议栈固定接口契约，用周期模型补齐趋势",
+           "PCIe：openCologne TLP 桥；HBM：自研 DFI 5.0 控制器前端 + 行为/周期 PHY")
+flow(s, [
+    ("PCIe", "openCologne\nGen1 x1 软 EP"),
+    ("TLP 桥", "tpu_pcie_tlp_bridge\nMRd/MWr/Cfg/Cpl"),
+    ("端点", "tpu_pcie_top\nCSR/队列/DMA/MSI-X"),
+    ("HBM", "DFI 5.0 子集\nACT + RD/WR"),
+    ("路径 A", "周期精准 PHY\n行缓冲/刷新/倒挂"),
+], y=1.92, h=1.02)
+cards(s, [("3/3", "集成仿真 PASS：TLP / DFI 功能级 / DFI 周期级"),
+          ("467", "周期样例（读写各 1472 B）"),
+          ("95.8%", "行命中率（23 hit / 1 miss）"),
+          ("6.30", "B/cycle @1 GHz（自检口径）")], y=3.18, h=1.28)
+bullets(s, [
+    "**路径 A（已实现）**：`tpu_hbm_dfi_phy_cycle` 建模 `T_RCD/T_CL/T_RP/T_RFC/T_REFI`、16 bank 行缓冲与整数倍频率倒挂，接 `hbm_perf_backend.h` 输出带宽/命中/命令密度。",
+    "**路径 B / C（仅方案）**：B 用 YuQuan/UberDDR4 做真实 DDR4 对照，C 用 Alveo U50 做 HBM2 表征；均不写代码、不进当前仿真流。",
+], y=4.72, gap=0.62, size=10.6)
+strip(s, "边界：周期样例只用于自检与口径演示，不是芯片性能结论；开源界无 HBM2e PHY 与 Gen4 PHY。", y=6.20)
+
+# ------------------------------------------------------------------ 15 收敛与边界
+s = header("15 / RiscvTpu 收敛与边界", "数字能复现，边界说清楚",
+           "同一套回归门禁覆盖 V1 / V1.5 / V2 与开源集成层")
+cards(s, [("87/87", "总回归"),
+          ("37", "lint 目标零告警"),
+          ("14+7", "V1.5 / V2 专项脚本"),
+          ("3/3", "开源集成仿真")], y=1.86, h=1.20)
+table(s, ["指标", "收敛结果", "口径"], [
+    ["int8 单列面积", "145,241 → 86,360 门（−40%）", "P0-1 改造后仿真级"],
+    ["epilogue 关键路径", "359 → 149 级", "同流程对比"],
+    ["int8 利用率", "K=2048 97.25% / K=1024 94.6%", "Verilator 仿真"],
+    ["V2 峰值", "约 9.6 TOPS", "目标 78.6–196 的约 1/8"],
+], y=3.16, row_h=0.38, col=[1.35, 2.5, 1.55])
+bullets(s, [
+    "**未闭环**：无 PDK 面积/时序签核、无真实 PCIe/HBM2e PHY；V2 为仿真级实现。",
+    "**下一步**：扩充阵列/频率逼近 TOPS 目标；路径 B/C 进入真实 DDR4/HBM2 表征；补齐 PHY 与签核。",
+], y=5.10, gap=0.44, size=10.8)
+strip(s, "结论：指令级创新已闭环到系统级可验证设备，剩余差距主要是 PHY、工艺与规模。", y=6.20)
+
+# ------------------------------------------------------------------ 16 结论
+s = header("16 / 结论", "完成度、限制与下一步",
            "把可验证的部分做透，把没做的边界说清楚")
 table(s, ["阶段", "状态", "关键证据"], [
     ["阶段一", "完成", "emu / hello 打印 / vadd 波形入库"],
     ["阶段二", "完成", "3047/3047、55/55、Chisel 等价、香山编译 PASS"],
     ["阶段三", "完成", "3032 用例 / 4551 字 / 0 mismatch；基线 1513/1513"],
     ["阶段四", "完成", "lint 0 告警、综合 7427/356/25、九步回归 ALL PASS"],
-], y=1.92, row_h=0.36, col=[0.7, 0.6, 3.4])
+    ["RiscvTpu", "完成（V1/V1.5/V2）", "总回归 87/87、lint 37 目标、14+7+3 脚本、HBM 路径 A"],
+], y=1.92, row_h=0.36, col=[0.8, 1.05, 3.4])
 bullets(s, [
-    "**已闭环**：三条指令的语义、RTL、Chisel、NEMU、香山集成、单元与协同验证、综合面积与时序拓扑。",
-    "**未闭环**：PDK 级面积/时序签核未做；系统级 emu 实测仍只覆盖 INT8，INT4/三值的 emu 重跑列为后续项。",
-    "**下一步**：把三值路径的取反逻辑合并为“掩码累加 + 一次减法”，并复用 INT8 乘法阵列承载 INT4，可再压缩 15%–20% 面积。",
-], y=4.00, gap=0.66)
+    "**已闭环**：三条指令的语义、RTL、Chisel、NEMU、香山集成、单元与协同验证、综合面积与时序拓扑；RiscvTpu 从 tile 到 4-tile 集群与开源 PHY 接口。",
+    "**未闭环**：PDK 级面积/时序签核未做；系统级 emu 实测仍只覆盖 INT8；无真实 PCIe/HBM2e PHY。",
+    "**下一步**：三值取反合并为“掩码累加 + 一次减法”、复用 INT8 乘法阵列承载 INT4；RiscvTpu 扩充阵列/频率，路径 B/C 进入真实 DDR4/HBM2 表征。",
+], y=4.20, gap=0.62)
 strip(s, "一句话总结：同一条编码空间，8/16 MAC 三档吞吐，BitNet 权重免乘法，集成面最小。")
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else \
-    "/home/dbqxxs/xsriscv/cieriscv/submission_bundle/04_其他材料附件/答辩PPT_启煊Vdot_12页.pptx"
+    "/home/dbqxxs/xsriscv/cieriscv/submission_bundle/04_其他材料附件/答辩PPT_启煊Vdot_RiscvTpu_17页.pptx"
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 PRES.save(OUT)
 print(f"saved {OUT}  slides={len(PRES.slides)}")

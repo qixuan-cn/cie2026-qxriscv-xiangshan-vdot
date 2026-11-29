@@ -47,7 +47,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 证据：[06_yosys_synth_3mode.log](docs/phase4/06_yosys_synth_3mode.log)、[05_yosys_synth_int8_recheck.log](docs/phase4/05_yosys_synth_int8_recheck.log)；完整拆解见 [release_report.md §3](docs/phase4/release_report.md)。
 口径：generic 单元数（2 输入门）与拓扑深度，**不含 µm² 与 ns**；PDK 签核未做。
 
-**RiscvTpu 侧最新收敛（2026-11-29，Verilator 仿真级）**：int8/fp8 在 `K=2048` 时利用率 **97.25%**（1,053 cycles），`K=1024` 时 **94.6%**（541 cycles），int4/三值/稀疏 4,189 cycles（48.9% of 512）；面积经 P0-1 改造 int8 单列 **145,241 → 86,360 门（−40%）**，epilogue 关键路径 **359 → 149 级**，寄存器 ≈4.0 → 5.7 kbit。门禁：`tests/run_tpu_tests.py` **87/87**、`scripts/lint.sh` **29 目标零告警**、V1.5 14 个与 V2 7 个专项脚本全部 PASS。V2 当前 4 tile / 1024 MAC，峰值约 9.6 TOPS（78.6–196 TOPS 目标的约 1/8）。
+**RiscvTpu 侧最新收敛（2026-11-29，Verilator 仿真级）**：int8/fp8 在 `K=2048` 时利用率 **97.25%**（1,053 cycles），`K=1024` 时 **94.6%**（541 cycles），int4/三值/稀疏 4,189 cycles（48.9% of 512）；面积经 P0-1 改造 int8 单列 **145,241 → 86,360 门（−40%）**，epilogue 关键路径 **359 → 149 级**，寄存器 ≈4.0 → 5.7 kbit。门禁：`tests/run_tpu_tests.py` **87/87**、`scripts/lint.sh` **37 目标零告警**、V1.5 14 个与 V2 7 个专项脚本全部 PASS。V2 当前 4 tile / 1024 MAC，峰值约 9.6 TOPS（78.6–196 TOPS 目标的约 1/8）。HBM 侧新增 **路径 A** 周期精准 DFI PHY 仿真器（行缓冲/时序/刷新/频率倒挂），三套集成仿真 PASS。
 
 ## 项目状态
 
@@ -59,7 +59,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；PDK 签核待实施 |
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
 | RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等 **14 个专项脚本全 PASS**；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；PCIe 内核驱动与用户态真卡后端可编译 |
-| RiscvTpu V2.0 | 集群与数值：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、多作业队列、HBM2e 数字接口、L2 缓存、`WPB=2`、int4 group/fp8/bf16/2:4 稀疏 | **V2.0 完成**：**7 个专项脚本全 PASS**；四 tile 并发与单 tile 错误隔离、NoC 共享段零失配、`OP_BAR`/跨 cluster barrier、HBM2e 长短读写回、L2 缓存预取/写回均验证；总回归 **87/87**、lint **29 目标零告警** |
+| RiscvTpu V2.0 | 集群与数值：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、多作业队列、HBM2e 数字接口、L2 缓存、`WPB=2`、int4 group/fp8/bf16/2:4 稀疏 | **V2.0 完成**：**7 个专项脚本全 PASS**；四 tile 并发与单 tile 错误隔离、NoC 共享段零失配、`OP_BAR`/跨 cluster barrier、HBM2e 长短读写回、L2 缓存预取/写回均验证；总回归 **87/87**、lint **37 目标零告警** |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -130,6 +130,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | [实现说明与验证报告](RiscvTpu/docs/06_实现说明与验证报告.md) | V1 RTL 结构、模块接口、回归结果、与规格的偏差 |
 | [偏差修复计划](RiscvTpu/docs/07_偏差修复计划.md) | D1–D12 偏差项、修复优先级与退出准则 |
 | [验证工具链与 difftest 方案](RiscvTpu/docs/08_验证工具链与difftest方案.md) | T0–T4 四层 difftest、T2 设备级方案、T3/T4 路线图与落地记录 |
+| [开源 PHY 与 HBM 集成方案](RiscvTpu/docs/09_开源PHY与HBM集成方案.md) | openCologne-PCIE / ramulator2 选型、TLP 桥与 DFI 控制器架构、接口契约与口径边界 |
 
 > **状态**：RiscvTpu V1 已实现并自测通过；**未改动 `vdot` FU 与香山补丁**，两者保持独立。面积/频率/吞吐除标注"实测"者外仍为预算或目标值。T3b（接 RTL 整机）依赖 07 文 D8/D9 的 AXI 壳，尚未启动。
 
@@ -161,7 +162,7 @@ V1 的 `tpu_top` 只暴露寄存器/存储后门；V1.5 在它外面补齐了主
 验证（`RiscvTpu/scripts/`，全部本机可复跑）：
 
 ```bash
-bash RiscvTpu/scripts/lint.sh            # 29 个目标 Verilator -Wall 零告警
+bash RiscvTpu/scripts/lint.sh            # 37 个目标 Verilator -Wall 零告警
 bash RiscvTpu/scripts/v15_smoke.sh       # 冒烟：SQ→描述符→tile→CQ（正常 + 错误）
 bash RiscvTpu/scripts/drv_test.sh        # 驱动端到端：open/队列/提交/中断/错误/回绕
 bash RiscvTpu/scripts/kdrv_test.sh       # 内核驱动+用户态真卡后端：编译 tpu_pci.ko，无卡则诚实 SKIP
@@ -195,7 +196,7 @@ V1.5 解决了"单 tile 如何被主机驱动"，V2.0 解决"多 tile 如何协�
 ```bash
 cd RiscvTpu
 python3 tests/run_tpu_tests.py          # 总回归：87/87
-bash scripts/lint.sh                    # 29 个目标，零告警
+bash scripts/lint.sh                    # 37 个目标，零告警
 for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
 for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 ```
@@ -210,6 +211,27 @@ for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 | V2 峰值 | 4 tile × 1024 MAC ≈ **9.6 TOPS** |
 
 > 口径边界：V2 为仿真级实现，**无 PDK 面积/时序、无真实 PCIe PHY 与 HBM 控制器**；78.6–196 TOPS 为设计目标，当前约为其 1/8，签核与 PHY 集成为后续工程项。
+
+### 开源 PHY 与 HBM 控制器集成（已实现）
+
+在不夸大边界的前提下，用当前最合适的开源项目补齐可仿真的协议栈与控制器前端（详见 [09 文](RiscvTpu/docs/09_开源PHY与HBM集成方案.md)）：
+
+| 方向 | 选型 | 落点 |
+|---|---|---|
+| PCIe 协议栈 | **openCologne-PCIE**（Gen1 x1 软 EP，BSD-3-Clause，commit `970daae6`） | `rtl/integ/tpu_pcie_tlp_bridge.sv` 把其 TLP AXI-Stream 接到既有 `cfg_*`/BAR0；`tpu_pcie_open_wrap.sv` 提供无缝可综合顶层 |
+| HBM 控制器 | 自研 **DFI 5.0 子集**控制器前端（端口兼容 `tpu_hbm2e`）+ 行为 PHY 模型 | `rtl/integ/tpu_hbm_dfi_{ctrl,model,top}.sv`；性能后端可选 **ramulator2**（MIT，commit `7bead6cb`） |
+| HBM 周期精准 PHY（路径 A） | 自研 FAMSE 风格周期仿真器（行缓冲/时序代价/刷新/频率倒挂）+ 性能采样 | `rtl/integ/tpu_hbm_dfi_phy_cycle.sv`、`tpu_hbm_dfi_cycle_top.sv`、`sim/integ/hbm_perf_backend.h`；`tb_hbm_dfi_cycle` PASS |
+| FPGA 原型路径 | **litepcie**（Gen3 x16 硬核 + SG-DMA + Linux 驱动，BSD-2，commit `2d7377ad`） | 上板时替换端点前端，复用同一 TLP 桥；不纳入仿真流 |
+| 真机 HBM2 表征 | **DRAM-Bender**（MIT，commit `ee802e6c`） | Alveo U50 外部表征平台，校准命令/时序/带宽；不纳入 RTL 集成 |
+| DFI 方法学参照 | **YuQuan**（Mulan PSL v2，DDR4/DFI 3.1）+ **UberDDR4**（GPL-3.0，仅独立对照） | 路径 B：真实 DDR4 标定；路径 C：真实 HBM2 表征；均只出方案不写代码 |
+| 复现 | 固定 commit 拉取脚本 | `RiscvTpu/third_party/fetch.sh` |
+
+```bash
+cd RiscvTpu
+scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套 PASS（0 failures）
+```
+
+> 诚实边界：开源界**没有**可流片的 PCIe Gen4 x16 PHY，也**没有** HBM2e PHY。openCologne 是 Gen1 x1 PIO；本项目 HBM 提供的是可仿真控制器前端 + 行为模型，未做时序签核；真实 HBM PHY 仍为厂商/晶圆厂硬 IP。集成层的作用是把接口契约固定下来，使后续替换为真实 IP 时上层零改动。
 
 **配套提交材料**：技术说明 `docs/submission/RiscvTpu_V1.5_V2_特性说明.md`；证据摘要 `docs/submission/RiscvTpu_验证证据摘要.md`；演示视频 `doc/operation_record/stage5_riscvtpu/video/阶段五_RiscvTpu_V1.5_V2_解说字幕版.mp4`（5:44.9，19 场景，中文解说 + 硬字幕）。
 
@@ -403,7 +425,7 @@ yosys -p "read_verilog -sv rtl/verilog/VDot.v; synth -top VDot -noabc; techmap; 
 ```bash
 cd RiscvTpu
 python3 tests/run_tpu_tests.py                  # 总回归：87/87
-bash scripts/lint.sh                            # 29 个目标，零告警
+bash scripts/lint.sh                            # 37 个目标，零告警
 for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
 for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 ```

@@ -210,4 +210,31 @@ for f in "${MIF[@]}"; do MIFARGS+=("$ROOT/$f"); done
 lint tpu_axi_slave_pl "${MIFARGS[@]}"
 lint tpu_mem_if_sim_top "${MIFARGS[@]}"
 
+# ---------------------------------------------------------------- 开源集成层
+# openCologne TLP AXI-Stream ↔ cfg/BAR0 桥（纯事务层适配）
+lint tpu_pcie_tlp_bridge "$ROOT/rtl/integ/tpu_pcie_tlp_bridge.sv"
+
+# TLP 流仿真顶层（桥 + V1.5 PCIe 端点仿真顶层）
+PCIEOPEN=("${PCIESIM[@]}" "$ROOT/rtl/integ/tpu_pcie_tlp_bridge.sv"
+          "$ROOT/sim/integ/tpu_pcie_tlp_sim_top.sv")
+lint tpu_pcie_tlp_sim_top "${PCIEOPEN[@]}"
+
+# 可综合无缝封装（桥 + tpu_pcie_top）
+PCIEOW=("${PCIE[@]}" "$ROOT/rtl/integ/tpu_pcie_tlp_bridge.sv"
+        "$ROOT/rtl/integ/tpu_pcie_open_wrap.sv")
+lint tpu_pcie_open_wrap "${PCIEOW[@]}"
+
+# HBM2e DFI 控制器前端 + 行为 PHY 模型 + 顶层（与 tpu_hbm2e 端口兼容）
+lint tpu_hbm_dfi_model "$ROOT/rtl/integ/tpu_hbm_dfi_model.sv"
+lint tpu_hbm_dfi_ctrl  "$ROOT/rtl/integ/tpu_hbm_dfi_ctrl.sv"
+lint tpu_hbm_dfi_top   "$ROOT/rtl/integ/tpu_hbm_dfi_ctrl.sv" \
+                       "$ROOT/rtl/integ/tpu_hbm_dfi_model.sv" \
+                       "$ROOT/rtl/integ/tpu_hbm_dfi_top.sv"
+
+# 周期精准 PHY（FAMSE 风格）与对应的 controller+PHY 顶层
+lint tpu_hbm_dfi_phy_cycle "$ROOT/rtl/integ/tpu_hbm_dfi_phy_cycle.sv"
+lint tpu_hbm_dfi_cycle_top "$ROOT/rtl/integ/tpu_hbm_dfi_ctrl.sv" \
+                           "$ROOT/rtl/integ/tpu_hbm_dfi_phy_cycle.sv" \
+                           "$ROOT/rtl/integ/tpu_hbm_dfi_cycle_top.sv"
+
 exit $fail
