@@ -20,7 +20,7 @@
 |---|---|---|---|
 | **指令级** | 双结果双累加流 + 三值融合；INT4 单位 MAC 面积仅为 INT8 的 1/4 | 已实测 | 对标量 9.8×、对 RVV 11.8× |
 | **架构级** | **三层计算塔**：标量核（控制/采样）→ RVV + `vdot` 三指令（GEMV/epilogue/量化）→ MXU tile 引擎（GEMM）；控制面是 64 B 描述符 + CSR，**除已有三条 `vdot` 外 opcode 零新增** | **V1**：8 个 SV 模块 + 41/41 tile 用例 + 28/28 设备级 difftest；**V1.5**：SQ/CQ + AXI4-Lite BAR0 + 片上 L2 + DMA + 中断向量化 + PCIe EP/MSI-X + 驱动与描述符生成器；**V2.0**：4 tile + 简化 NoC + 共享 L2 + 调度/同步 + HBM2e 数字接口 + L2 缓存 + int4 group/fp8/bf16/2:4 稀疏 | openTPU 需 16 条私有宏指令 + 自研编译器 |
-| **应用级** | **"位宽即速度"的端侧推理**：prefill 计算受限、decode 带宽受限，同一流水按 `prec` 在 int8/int4/三值间切换 | 规划 | 7B 模型 decode 上限 2.4 / 4.9 / 9.8 tok/s（17.07 GB/s） |
+| **应用级** | **"位宽即速度"的端侧推理**：prefill 计算受限、decode 带宽受限，同一流水按 `prec` 在 int8/int4/三值间切换 | **已 demo**：Qwen2.5-0.5B-Instruct 端到端生成，NEMU 上真实执行 `vdot.vv` 并逐位验证；7B 仍为规划 | 7B 模型 decode 上限 2.4 / 4.9 / 9.8 tok/s（17.07 GB/s） |
 
 三个落地方案：
 
@@ -51,6 +51,8 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 
 **RiscvTpu 侧最新收敛（2026-11-29，Verilator 仿真级）**：int8/fp8 在 `K=2048` 时利用率 **97.25%**（1,053 cycles），`K=1024` 时 **94.6%**（541 cycles），int4/三值/稀疏 4,189 cycles（48.9% of 512）；面积经 P0-1 改造 int8 单列 **145,241 → 86,360 门（−40%）**，epilogue 关键路径 **359 → 149 级**，寄存器 ≈4.0 → 5.7 kbit。门禁：`tests/run_tpu_tests.py` **87/87**、`scripts/lint.sh` **37 目标零告警**、V1.5 14 个与 V2 7 个专项脚本全部 PASS。V2 当前 4 tile / 1024 MAC，峰值约 9.6 TOPS（78.6–196 TOPS 目标的约 1/8）。HBM 侧新增 **路径 A** 周期精准 DFI PHY 仿真器（行缓冲/时序/刷新/频率倒挂），三套集成仿真 PASS。
 
+**VDOT-LLM 应用验证（2026-11-30）**：`vdot-llm` 分支（已合入 `main`）用 Qwen2.5-0.5B-Instruct 验证 `vdot.vv` 的端侧推理能力。线性层全部为 INT8 W8A8（权重按输出通道、激活按 token 向量量化，`int8×int8→int32`），算术口径与 `vdot8` 内核一致；NumPy 后端端到端生成 17 token 连贯中文；真实权重/激活下 NEMU 裸机内核 5 个目标逐位一致（`max_abs_diff=0`）；解码步可切到 NEMU 逐 matvec 执行 `vdot.vv`（约 63 s/token，token 与 NumPy 一致）。诚实边界：完整权重 943 MiB 装不进 NEMU 8 MiB 裸机 RAM，采用“NumPy 预填充 + 解码按步路由 NEMU”，不是整模型在 NEMU 内一次性跑完。
+
 ## 项目状态
 
 | 阶段 | 内容 | 状态 |
@@ -62,6 +64,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
 | RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等 **14 个专项脚本全 PASS**；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；PCIe 内核驱动与用户态真卡后端可编译 |
 | RiscvTpu V2.0 | 集群与数值：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、多作业队列、HBM2e 数字接口、L2 缓存、`WPB=2`、int4 group/fp8/bf16/2:4 稀疏 | **V2.0 完成**：**7 个专项脚本全 PASS**；四 tile 并发与单 tile 错误隔离、NoC 共享段零失配、`OP_BAR`/跨 cluster barrier、HBM2e 长短读写回、L2 缓存预取/写回均验证；总回归 **87/87**、lint **37 目标零告警** |
+| VDOT-LLM 应用验证 | 用 `vdot.vv` 承载 Qwen2.5-0.5B-Instruct 线性层：INT8 W8A8、NEMU 裸机内核、真实权重逐位验证、端到端中文生成 | **完成**：端到端生成 17 token；5 个线性层 NEMU 逐位 `max_abs_diff=0`；解码步可切 NEMU（2 token 与 NumPy 一致，约 63 s/token）；见 [vdot_llm/README.md](vdot_llm/README.md) |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -238,6 +241,33 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 
 **配套提交材料**：技术说明 `docs/submission/RiscvTpu_V1.5_V2_特性说明.md`；证据摘要 `docs/submission/RiscvTpu_验证证据摘要.md`；演示视频 `doc/operation_record/stage5_riscvtpu/video/阶段五_RiscvTpu_V1.5_V2_解说字幕版.mp4`（5:44.9，19 场景，中文解说 + 硬字幕）。
 
+## VDOT-LLM：用 vdot 指令跑小千问（已实现）
+
+`vdot-llm` 分支（已合入 `main`）把验证从单元/系统级推进到**应用级**：用 Qwen2.5-0.5B-Instruct 做端到端中文生成，矩阵乘全部落在 `vdot8` 语义上。详细说明见 [vdot_llm/README.md](vdot_llm/README.md) 与 [VDOT_LLM端侧推理.md](docs/submission/VDOT_LLM端侧推理.md)。
+
+```
+文本 → tokenizer → Qwen2 控制流（NumPy：RMSNorm/RoPE/GQA/KV cache/SwiGLU）
+                      │
+             QLinear：INT8 W8A8（权重按行 / 激活按向量）
+                      │
+        backend = numpy（int32 累加）│ nemu（裸机执行 vdot.vv）
+                      │
+             反量化 + argmax → 下一个 token（greedy）
+```
+
+**口径**：权重按输出通道对称量化到 `[-127,127]`（每行一 scale），激活按 token 向量对称量化（每向量一 scale），`int8×int8→int32` 累加，输出 `y = acc × (s_x × s_w)`；`q/k/v_proj` 带 bias，`lm_head` 复用 `embed_tokens` 权重并分块计算。
+
+| 验证项 | 结果 | 证据 |
+|---|---|---|
+| 端到端生成（NumPy / INT8） | `1+1=`→`2`、`The capital of France is`→` Paris`、`中国的首都是`→`北京`；17 token 输出“我是一个人工智能助手，可以帮助您解答问题、提供信息、处理任务等。” | `vdot_llm/out/evidence/01_generate_numpy.log`（运行后生成） |
+| NEMU 真实权重逐位验证 | 5 个目标（896×896、896×4864、lm_head 4096×896）`max_abs_diff=0`，`RESULT: PASS` | `vdot_llm/out/evidence/02_verify_nemu.log`、[tests/verify_nemu.py](vdot_llm/tests/verify_nemu.py) |
+| 解码步在 NEMU 上执行 | 2 token（`我`、`是一个`）与 NumPy 一致，约 63 s/token | `vdot_llm/out/evidence/03_generate_nemu.log` |
+| 内核指令 | `vdot.vv v3,v1,v2` → `0xFE2081D7` | [runtime/vdot.S](vdot_llm/runtime/vdot.S) |
+
+**诚实边界**：完整 0.5B 权重约 943 MiB，无法装入 NEMU 8 MiB 裸机 RAM，因此不是“整模型在 NEMU 内一次性跑完”；采用 NumPy 预填充 + 解码按步路由 NEMU。63 s/token 为解释器逐 matvec 的进程启动开销，不代表硬件性能。INT8 量化会降低长文本的流畅度与事实性。
+
+演示视频：`submission_bundle/03_项目演示视频/阶段六_VDOT_LLM端侧推理_解说字幕版.mp4`（4:25.3，10 个场景，真实日志/源码/表格）；生成脚本 [scripts/make_vdot_llm_video.py](scripts/make_vdot_llm_video.py)。
+
 ## 当前环境（2026-11-01）
 
 工作区已迁移到 `/home/dbqxxs/xsriscv/cieriscv`，主机为 Debian 13 / 48 核 / 31 GiB。工具可用性决定哪些证据能复跑：
@@ -287,6 +317,12 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 │   ├── drv/             # 驱动与 UAPI：tpu_lib + tpu_uapi + 仿真后端；kernel/ PCIe 内核驱动 + 真卡后端
 │   ├── tests/           # ref_tpu.py 黄金模型；run_tpu_tests.py 总回归；difftest/gen_desc_stream.py
 │   └── scripts/         # lint / regress / difftest / emu_selftest / v15_* / v2_*
+├── vdot_llm/            # 应用验证：用 vdot.vv 承载 Qwen2.5-0.5B-Instruct 线性层
+│   ├── README.md        # 量化口径、NEMU 内核、端到端结果与诚实边界
+│   ├── host/            # Qwen2 前向（NumPy）+ INT8 QLinear + generate.py CLI
+│   ├── runtime/         # NEMU 裸机 vdot 内核（start.S / vdot.S / vdot_matvec.c / link.ld）
+│   ├── tools/           # nemu_vdot.py：构造 NEMU 镜像并驱动解释器
+│   └── tests/           # verify_nemu.py：真实权重/激活逐位验证
 ├── patches/
 │   ├── nemu-vdot.patch  # NEMU 三模式扩展补丁（3 文件，170 行）
 │   ├── xiangshan-vdot.patch  # 香山三模式集成补丁（5 文件，+157/−7）
@@ -331,7 +367,8 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | [阶段三最终总结报告](docs/phase3/final_report.md) | 阶段三目标、交付物、功能/性能结果、G5 重复测量、门径与风险的一页式总结 |
 | [阶段四收口与综合报告](docs/phase4/release_report.md) | RTL 死逻辑清理、严格 lint、generic 综合与 GE 估算、加速模型与剩余阻塞 |
 | [阶段三性能分析](docs/phase3/perf_analysis.md) | 基线定义与等价性、延迟/吞吐估算、平台实测协议（**估算部分非实测**） |
-| [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景，真实日志/源码/表格）；五段均含中文解说字幕版 |
+| [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
+| [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
 | [任务进度跟踪表](docs/PROGRESS.md) | 里程碑、官方交付对照、详细任务、阻塞项与变更记录（持续更新） |
 
 ## 关键设计结论（摘要）
@@ -434,6 +471,29 @@ for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 ```
 
 预期：总回归末行 `87/87`；lint 各目标 `-> clean` 且 `exit=0`；V1.5 逐脚本 `[xxx] PASS`；V2 逐脚本 `[xxx] PASS (0 failures)`。完整日志与证据见 `docs/submission/RiscvTpu_验证证据摘要.md`。首次全量编译四个 tile 顶层耗时较长（单线程 Verilator）。
+
+### VDOT-LLM（Qwen2.5-0.5B-Instruct）
+
+```bash
+# 0) 依赖：numpy、tokenizers、safetensors；NEMU 与 RISC-V 工具链用仓库内 .tools
+# 1) 下载权重（约 943 MiB，不入库；Apache-2.0）
+curl -L -o vdot_llm/models/qwen2.5-0.5b-instruct/model.safetensors \
+  https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct/resolve/master/model.safetensors
+
+# 2) 构建 NEMU 裸机 vdot 内核
+bash vdot_llm/runtime/build.sh
+
+# 3) NumPy 后端（INT8 / vdot 算术）端到端生成
+build/pdfenv/bin/python vdot_llm/host/generate.py --prompt "你好，请用一句话介绍你自己。" --max-new-tokens 24
+
+# 4) NEMU 真实权重逐位验证（5 目标 max_abs_diff=0）
+build/pdfenv/bin/python vdot_llm/tests/verify_nemu.py
+
+# 5) 解码步切到 NEMU 执行（较慢，建议 1~2 步）
+build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-tokens 2
+```
+
+预期：第 3 步输出“我是一个人工智能助手，可以帮助您解答问题、提供信息、处理任务等。”；第 4 步 5 个 `[PASS]` 与 `RESULT: PASS`；第 5 步输出 `我`、`是一个`，与 NumPy 后端一致。详见 [vdot_llm/README.md](vdot_llm/README.md)。
 
 ## 版本锁定
 
