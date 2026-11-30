@@ -21,6 +21,7 @@
 - 阶段四：Verilator 严格 lint 0 告警；Yosys generic 综合（2026-11-10 实跑）三模式 **7427 单元 / 356 FF / 25 级 R2R / ≈10.1k–15.8k GE**，INT8 单模式对照 4187 / 172 / 25 级（≈5.35k–8.38k GE）；关键路径深度与终点不变；**55nm PDK（icsprout55 9T SVT，TT 1.2V/25°C）映射综合 15,653.52 µm² / 4,936 单元 / 358 FF（≈10.87k GE）**，门级网表 3047/3047 PASS；`scripts/run_all.sh` 七步回归全绿。
 - 系统级（香山昆明湖 V2 emu + difftest）：`vdot` 指令族已集成进 VFEX0（`FuType.vdot`、译码 pattern、`VdotCfg`、`VDotUnit`），三模式 `VDotUnit` 与译码已通过 Scala 编译；INT8 定向用例 7/7（difftest 0 mismatch）、非法配置 5/5，日志见 `docs/phase2/logs/xs_emu_*.log`；INT4/三值 emu 重跑列为后续项。
 - 关键结论：数据通路指令数 6→1（结构事实）；动态指令数 89,294→78,701（−11.9%，实测，INT8）；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 组合基线，16-lane，属上界）**，口径为 `per_iter=(C_k−C_empty)/NITER`、NITER=2000；单元级 MAC/cycle = **8:16:16**（INT8/INT4/三值），三值路径零乘法器、权重相对 INT8 4× 压缩。
+- VDOT-LLM 应用验证（`vdot-llm` 分支，已合入 `main`）：Qwen2.5-0.5B-Instruct 的线性层以 INT8 W8A8 量化，算术口径与 `vdot8` 一致；NumPy 后端端到端生成连贯中文；真实权重/激活下 NEMU 裸机内核 5 个目标逐位一致（`max_abs_diff=0`）；解码步可切到 NEMU 逐 matvec 执行 `vdot.vv`（约 63 s/token）。不宣称整模型在 NEMU 内一次性跑完（权重 943 MiB > 8 MiB 裸机 RAM）。
 
 ## 验证与复现
 
