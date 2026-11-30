@@ -38,6 +38,8 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | INT8 单模式（对照） | 4187（历史 4186） | 172 | 25 级 | ≈5.35k–8.38k |
 | 增量 | **+3240（+77.4%）** | **+184** | **0（不变）** | ≈+89% |
 
+**PDK 映射面积（2026-11-30 新增）**：用浙江创新 `icsprout55-pdk`（ICS55 v2，9 轨 SVT，TT 1.2V/25°C NLDM）对三模式 `VDot.v` 做标准单元映射综合，得到 **15,653.52 µm² / 4,936 单元 / 358 FF（≈10.87k GE，NAND2=1.44 µm²）**，其中时序单元占 16.47%；映射后门级网表跑完整向量集 **3047/3047 PASS**，与 RTL 输出逐项一致。证据：[07_yosys_synth_pdk55.log](docs/phase4/07_yosys_synth_pdk55.log)、[scripts/synth_pdk55.sh](scripts/synth_pdk55.sh)。该结果**不含**布局布线/线面积与 SRAM，是逻辑综合面积，不是签核结果。
+
 三条结论：
 
 1. **面积代价换吞吐**：+77% 单元换来 MAC/cycle 由 8 提升到 16（INT4/三值），并用零乘法器路径支持 BitNet b1.58；GE 口径约 +89%。
@@ -45,7 +47,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 3. **INT4 才是最划算的**：INT8 为 512 部分积/8 MAC = 64/MAC，INT4 为 256 部分积/16 MAC = 16/MAC，单位 MAC 的乘法器面积只有 INT8 的 **1/4**。
 
 证据：[06_yosys_synth_3mode.log](docs/phase4/06_yosys_synth_3mode.log)、[05_yosys_synth_int8_recheck.log](docs/phase4/05_yosys_synth_int8_recheck.log)；完整拆解见 [release_report.md §3](docs/phase4/release_report.md)。
-口径：generic 单元数（2 输入门）与拓扑深度，**不含 µm² 与 ns**；PDK 签核未做。
+口径：generic 单元数（2 输入门）与拓扑深度；PDK 侧已给出 55nm 逻辑综合面积（µm²），但**无布局布线、无时序签核（ns/GHz）**。
 
 **RiscvTpu 侧最新收敛（2026-11-29，Verilator 仿真级）**：int8/fp8 在 `K=2048` 时利用率 **97.25%**（1,053 cycles），`K=1024` 时 **94.6%**（541 cycles），int4/三值/稀疏 4,189 cycles（48.9% of 512）；面积经 P0-1 改造 int8 单列 **145,241 → 86,360 门（−40%）**，epilogue 关键路径 **359 → 149 级**，寄存器 ≈4.0 → 5.7 kbit。门禁：`tests/run_tpu_tests.py` **87/87**、`scripts/lint.sh` **37 目标零告警**、V1.5 14 个与 V2 7 个专项脚本全部 PASS。V2 当前 4 tile / 1024 MAC，峰值约 9.6 TOPS（78.6–196 TOPS 目标的约 1/8）。HBM 侧新增 **路径 A** 周期精准 DFI PHY 仿真器（行缓冲/时序/刷新/频率倒挂），三套集成仿真 PASS。
 
@@ -56,7 +58,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 阶段一 | 环境部署、`hello` 输出、vadd 波形分析 | **完成**：香山 `16ae9dd`（昆明湖 V2 基线）的 emu 已构建；真实 UART 输出 `hello xiangshan, I am qxriscv, IP address: 192.168.0.168`；4 份原始日志 + vadd 波形（含 GTKWave 窗口截图）与逐 cycle 分析已入库（[env.md](docs/phase1/env.md)、[vadd_wave.md](docs/phase1/vadd_wave.md)） |
 | 阶段二 | 设计文档、RTL、正/负/边界测试 | **完成（三模式）**：3047/3047 PASS，行覆盖率 55/55 = 100%；Chisel 版生成 RTL，同向量等价回归 3047/3047；香山 emu 内 INT8 定向 7/7、非法 5/5 |
 | 阶段三 | NEMU 扩展、协同仿真、基线对比与加速分析 | **完成（三模式）**：3032 用例 / 4551 结果字 / 0 fail，三模式 boundary 全 PASS；单元级 3 cycle / 1.0 inst/cycle，MAC/cycle = 8:16:16；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界）**（INT8，NITER=2000） |
-| 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；PDK 签核待实施 |
+| 阶段四 | RTL 收口、综合评估、加速模型与提交 | **收口完成**：严格 lint 0 告警；generic 综合**三模式 7427 单元 / 356 FF / 最长路径 25 级**（≈10.1k–15.8k GE；INT8 单模式对照 4187 / 172 / 25），关键路径不变；三模式 Scala 编译 PASS；**55nm PDK 映射面积 15,653.52 µm²（4,936 单元 / 358 FF）**，时序签核待实施 |
 | RiscvTpu V1 | tile 级 TPU：8 个 SV 模块、41 条 tile 用例、设备级 difftest | **V1 完成**：`41/41` tile + `495448` 条 fp32 逐位对拍；设备级 difftest `28/28`（`RD_LATENCY=0/2`）；NEMU 设备插件与 T4 性能模型已落地；T3a emu 挂载待执行（见 [RiscvTpu/TODO.md](RiscvTpu/TODO.md)） |
 | RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等 **14 个专项脚本全 PASS**；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；PCIe 内核驱动与用户态真卡后端可编译 |
 | RiscvTpu V2.0 | 集群与数值：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、多作业队列、HBM2e 数字接口、L2 缓存、`WPB=2`、int4 group/fp8/bf16/2:4 稀疏 | **V2.0 完成**：**7 个专项脚本全 PASS**；四 tile 并发与单 tile 错误隔离、NoC 共享段零失配、`OP_BAR`/跨 cluster barrier、HBM2e 长短读写回、L2 缓存预取/写回均验证；总回归 **87/87**、lint **37 目标零告警** |
@@ -85,9 +87,10 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 香山 emu 非法配置（系统级） | **5 / 5** 触发 illegal-instruction（程序内自检，见测试报告 §8.1） | [xs_emu_vdot_illegal.log](docs/phase2/logs/xs_emu_vdot_illegal.log) |
 | 香山 emu 实测加速比 | **9.8×**（对标量，8-lane 公平）/ **11.8×**（对 RVV 基线，16-lane，属上界），NITER=2000 | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、`docs/phase2/logs/xs_emu_perf_*.log` |
 | generic 综合 | **三模式** 7427 单元 / 356 FF；最长 R2R **25 级**；**≈10.1k–15.8k GE**（INT8 单模式对照 4187 / 172 / 25 级，≈5.3k–8.4k GE） | [06_yosys_synth_3mode.log](docs/phase4/06_yosys_synth_3mode.log)、[05_yosys_synth_int8_recheck.log](docs/phase4/05_yosys_synth_int8_recheck.log)（本机 `.tools/yosys` 可复跑） |
+| PDK 映射综合（55nm） | **15,653.52 µm²** / 4,936 单元 / 358 FF / **≈10.87k GE**（icsprout55 9T SVT，TT 1.2V/25°C）；门级回归 **3047/3047 PASS** | [07_yosys_synth_pdk55.log](docs/phase4/07_yosys_synth_pdk55.log)、[synth_pdk55.sh](scripts/synth_pdk55.sh) |
 | 波形 | `docs/phase2/waveform/vdot_unit.vcd` | — |
 
-> **表述约束**：可以宣称"`vdot` 已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证，并取得实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"。仍不得宣称：PDK 级面积/时序（无工艺库）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。
+> **表述约束**：可以宣称"`vdot` 已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证，并取得实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。
 
 ## RiscvTpu V1：从"一条指令"走向"一个 TPU"（已实现）
 
@@ -210,7 +213,7 @@ for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 | epilogue 关键路径 | 359 → **149 级** |
 | V2 峰值 | 4 tile × 1024 MAC ≈ **9.6 TOPS** |
 
-> 口径边界：V2 为仿真级实现，**无 PDK 面积/时序、无真实 PCIe PHY 与 HBM 控制器**；78.6–196 TOPS 为设计目标，当前约为其 1/8，签核与 PHY 集成为后续工程项。
+> 口径边界：V2 为仿真级实现，**RiscvTpu 侧无 PDK 面积/时序（vdot 单元面积已另行综合）、无真实 PCIe PHY 与 HBM 控制器**；78.6–196 TOPS 为设计目标，当前约为其 1/8，签核与 PHY 集成为后续工程项。
 
 ### 开源 PHY 与 HBM 控制器集成（已实现）
 

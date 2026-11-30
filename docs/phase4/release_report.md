@@ -2,10 +2,11 @@
 
 > 项目：2026CIE · qxriscv · xiangshan-vdot
 > 对应进度表 T4.1–T4.4；所有数字均来自 `docs/phase4/` 下日志，可复现。
-> 口径声明：面积/逻辑深度为 **generic 工艺无关综合**（三模式 7427 单元 / 356 FF / 25 级，INT8 单模式对照 4187 / 172 / 25），不是 PDK 签核结果；延迟/吞吐的 4.0×/6.0× 为 **结构模型推演**。**实测加速比另有出处**：香山昆明湖 V2 `emu` 整程序 cycleCnt（9.8× 对标量，8-lane 公平 / 11.8× 对 RVV，16-lane，属上界，NITER=2000），见 §5.3 与 `docs/phase3/perf_analysis.md` §6。
+> 口径声明：面积/逻辑深度为 **generic 工艺无关综合**（三模式 7427 单元 / 356 FF / 25 级，INT8 单模式对照 4187 / 172 / 25），另有 **55nm PDK 逻辑综合面积 15,653.52 µm²**（2026-11-30，见 §3.4）；两者均**不是**时序签核结果。延迟/吞吐的 4.0×/6.0× 为 **结构模型推演**。**实测加速比另有出处**：香山昆明湖 V2 `emu` 整程序 cycleCnt（9.8× 对标量，8-lane 公平 / 11.8× 对 RVV，16-lane，属上界，NITER=2000），见 §5.3 与 `docs/phase3/perf_analysis.md` §6。
 >
 > **三模式更新（2026-11-08）**：RTL 已扩展为 `vdot.vv` / `vdot4x2.vv` / `vtdot.vv`（BitNet b1.58 三值），单元回归 **3047/3047**、覆盖率 **55/55**、NEMU 协同 **3032 用例 / 4551 字 / 0 fail**、Chisel 等价 **3047/3047**。
 > **综合更新（2026-11-10）**：本机已装 yosys 0.52 并对三模式 RTL 实跑，§3 现为 **7427 单元 / 356 FF / 25 级**；INT8 单模式复核为 4187 单元 / 172 FF / 25 级（历史 4186）。
+> **PDK 面积更新（2026-11-30）**：用浙江创新 `icsprout55-pdk`（ICS55 v2，9T SVT，TT 1.2V/25°C）完成标准单元映射，三模式 **15,653.52 µm² / 4,936 单元 / 358 FF（≈10.87k GE）**；门级网表 3047/3047 PASS，见 §3.4。
 
 ---
 
@@ -16,9 +17,10 @@
 | 清除 RTL 中的死逻辑，消除严格 lint 告警 | Verilator `--lint-only -Wall` + 人工复核 | 告警 4 → 0（仅 1 处语义性豁免，见 §2.3） |
 | 证明清理未改变功能 | 全量单元回归 + NEMU/RTL 协同仿真 + 基线复跑 | 3047/3047（三模式）、NEMU 3032 用例/4551 字 0 mismatch |
 | 取得面积与逻辑深度量级 | yosys 0.52 generic 综合（`synth -noabc; techmap`） | **三模式 7427 单元 / 356 FF / 25 级**；INT8 单模式对照 4187 单元 / 172 FF / 25 级 |
+| 取得工艺相关面积（µm²） | yosys + ABC 映射 icsprout55 55nm 标准单元库 | **三模式 15,653.52 µm² / 4,936 单元 / 358 FF（≈10.87k GE）**，门级回归 3047/3047 PASS |
 | 给出可辩护的"有/无该指令"差异 | 指令数实测 + 依赖链/吞吐结构模型 + 香山 emu 整程序实测 | 数据通路 6→1；模型延迟 12→3 cycle；实测加速比 9.8×（8-lane 公平）/11.8×（16-lane 上界） |
 
-**不在范围**：PDK 映射后的面积（µm²）、时序签核（ns/GHz）。原因见 §7。香山平台实测周期与加速比已于 2026-11-03 完成（§5.3）。
+**不在范围**：时序签核（ns/GHz）与布局布线后的实际芯片面积（含线面积/拥塞）。PDK 逻辑综合面积已于 2026-11-30 完成（§3.4）。香山平台实测周期与加速比已于 2026-11-03 完成（§5.3）。
 
 ---
 
@@ -51,9 +53,9 @@
 
 ---
 
-## 3. 综合评估（generic，三模式 + INT8 对照）
+## 3. 综合评估（generic + 55nm PDK 映射，三模式 + INT8 对照）
 
-> **口径**：2026-11-10 已在本机装好 yosys 0.52 并对**三模式 `VDot.v`** 实跑综合：**7427 单元 / 356 FF / 最长 R2R 25 级**。同一流程对 v1.2 单模式 RTL 复核得 4187 单元（历史值 4186，差 1 个 `$_OR_`，属等价），工具链口径可信。
+> **口径**：2026-11-10 已在本机装好 yosys 0.52 并对**三模式 `VDot.v`** 实跑综合：**7427 单元 / 356 FF / 最长 R2R 25 级**。同一流程对 v1.2 单模式 RTL 复核得 4187 单元（历史值 4186，差 1 个 `$_OR_`，属等价），工具链口径可信。2026-11-30 追加 icsprout55 55nm 标准单元映射，面积见 §3.4。
 
 - 工具：Yosys 0.52-2（Debian trixie `yosys` + `yosys-abc` deb 包**解包到 `.tools/yosys`**，未安装到系统、未改系统环境；`.tools/` 已被 gitignore）
 - 运行方式：`PATH=.tools/yosys/usr/bin:$PATH YOSYS_DATDIR=.tools/yosys/usr/share/yosys`
@@ -98,7 +100,28 @@ GE 权重沿用 §3 历史口径（2 输入 NAND 等效，低/高）：
 
 即：**新增的 INT4/三值路径没有进入关键路径**。原因是它们更窄（4×4 乘法、12-bit 树），深度小于 INT8 的 20-bit 树，因此插入后不拉长 R2R。WB 端新增的 128-bit 输出 MUX 只影响写回口本身的组合延迟，不影响寄存器间最坏路径。
 
-> 该深度是 generic 门级拓扑长度，**不是 ns**；真实面积/时序需 PDK 库 + DC/Genus（B4 仍部分关闭）。
+> 该深度是 generic 门级拓扑长度，**不是 ns**；真实时序需 PDK 库 + STA（B4 时序部分仍未关闭）。工艺相关面积见 §3.4。
+
+### 3.4 55nm PDK 映射面积（2026-11-30）
+
+- PDK：浙江创新 `icsprout55-pdk`（ICS55 v2，`ICSprout55_SC9T_BASIC_SVT`，9 轨 SVT）
+- 工艺角：`tt_v1p2_25c` NLDM liberty（Release 资产 `ICsprout55_SC9T_BASIC_SVT_liberty_nldm.tar.bz2`，SHA256 `3b1f37c3…c08a` 已校验；库内无同步复位触发器）
+- 工具/流程：Yosys 0.52 + ABC，`read_liberty -lib` → `techmap` → `dfflegalize`（同步复位展开为 DFF + 复位 MUX）→ `dfflibmap` → `abc -liberty` → `stat -liberty`
+- 复现脚本：`scripts/synth_pdk55.sh`；日志：`docs/phase4/07_yosys_synth_pdk55.log`
+
+| 指标 | 数值 |
+|---|---|
+| **芯片面积** | **15,653.52 µm²** |
+| 标准单元数 | **4,936** |
+| 触发器 | 358 × `DFFQX1`（2,577.60 µm²，**16.47%**） |
+| 组合逻辑面积 | 13,075.92 µm²（83.53%） |
+| 等效门数 | **≈10.87k GE**（NAND2X1 = 1.44 µm²） |
+
+面积占比前列：`XNOR3X0P5` 17.9%、`DFFQX1` 16.5%、`MAOI222X1` 9.6%、`XNOR2X0P5` 6.8%、`CLKNAND2X0P5` 6.8%。
+
+**功能校验**：映射后门级网表 + PDK 单元行为模型（Verilator）跑 `tests/vectors/vdot_vectors.txt`，**3047/3047 PASS、0 fail**，总周期 21,588，与 RTL 仿真输出逐项一致（含 3 条 1024 条背靠背流、INT4 nibble、三值边界与保留模式）。
+
+**口径边界**：这是逻辑综合面积，不含布局布线、线延时/线面积、SRAM 与时钟树；同步复位因库内无对应触发器被展开为 DFF + 复位 MUX，结果偏保守。不构成时序签核。
 
 ---
 
@@ -173,7 +196,7 @@ GE 权重沿用 §3 历史口径（2 输入 NAND 等效，低/高）：
 |---|---|---|---|
 | RTL 代码 | 含死逻辑 | 已清理；并扩展为 INT8/INT4/三值三模式 | lint 门禁 + 差异化路线 |
 | 功能/协同仿真 | 1518 / 1513 / 0 mismatch | 3047 / 3032 用例 / 4551 字 / 0 mismatch | 三模式扩展 |
-| 综合数据 | 无 | 三模式 7427 单元 / 356 FF / 25 级（INT8 单模式 4187 / 172 / 25） | 已装 yosys 0.52 完成三模式综合 |
+| 综合数据 | 无 | 三模式 7427 单元 / 356 FF / 25 级（INT8 单模式 4187 / 172 / 25）；55nm PDK 映射 15,653.52 µm² | 已装 yosys 0.52 完成三模式综合；2026-11-30 补 PDK 映射 |
 | 加速结论 | 指令数比 6:1 | 补 4.0× 延迟模型、6.0× 吞吐模型；系统级实测 9.8×（lane 公平）/11.8×（16-lane 上界） | 补答辩所需口径 |
 | 向量吞吐 | 8 MAC/cycle | 8 / 16 / 16（INT8/INT4/三值） | 差异化创新 |
 
@@ -186,11 +209,11 @@ GE 权重沿用 §3 历史口径（2 输入 NAND 等效，低/高）：
 | B1 | `xs-env` + RISC-V 工具链 | **已关闭（2026-11-01）**：`.tools/` 手工等价部署 + 香山 `16ae9dd` 的 emu 已构建，阶段一 hello/vadd 波形已入库 |
 | B2 | 香山内集成与回归 | **已关闭（2026-11-03）**：I1–I7 完成，RTL 重生成 + emu 重建；定向 7/7 difftest 0 mismatch、非法 5/5 |
 | B3 | 平台真实加速比 | **已关闭（2026-11-03）**：emu 实测 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV，16-lane，属上界），NITER=2000，见 `docs/phase3/perf_analysis.md` §6 |
-| B4 | PDK 面积与时序签核 | **部分关闭**：generic 规模/深度已取得（三模式 7427 单元 / 356 FF / 25 级）；µm² 与 ns 仍需 PDK 库与 DC/Genus |
-| B5 | 三模式综合面积 | **已关闭（2026-11-10）**：`docs/phase4/06_yosys_synth_3mode.log`，7427 单元 / 356 FF / 25 级；INT8 对照见 `05_yosys_synth_int8_recheck.log` |
+| B4 | PDK 面积与时序签核 | **面积已关闭（2026-11-30）**：icsprout55 55nm 映射 **15,653.52 µm² / 4,936 单元 / 358 FF**；**时序仍部分关闭**：ns/GHz 需 STA（无布局布线） |
+| B5 | 三模式综合面积 | **已关闭（2026-11-10）**：`docs/phase4/06_yosys_synth_3mode.log`，7427 单元 / 356 FF / 25 级；INT8 对照见 `05_yosys_synth_int8_recheck.log`；PDK 面积见 `07_yosys_synth_pdk55.log` |
 | B6 | INT4/三值的系统级 emu | **未关闭**：三模式 Scala 已编译 PASS，单元 + NEMU + Chisel 已闭环；emu 全量重建后可补跑 |
 
-> 表述口径（2026-11-03 更新）：B2/B3 关闭后，可以宣称"`vdot` 已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境验证，并取得实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"。仍不得宣称：PDK 级面积/时序（B4 未关闭）、真实频率下的绝对性能、FPGA/流片结果。
+> 表述口径（2026-11-30 更新）：B2/B3 关闭后，可以宣称"`vdot` 已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境验证，并取得实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"；B4 面积部分关闭后，可宣称"55nm PDK 逻辑综合面积 15,653.52 µm²（约 10.87k GE）"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果。
 
 ---
 
@@ -199,6 +222,8 @@ GE 权重沿用 §3 历史口径（2 输入 NAND 等效，低/高）：
 | 文件 | 内容 |
 |---|---|
 | `docs/phase4/06_yosys_synth_3mode.log` | **三模式**综合全过程、单元统计、最长路径 |
+| `docs/phase4/07_yosys_synth_pdk55.log` | **55nm PDK 映射**全过程、单元面积与总面积（15,653.52 µm²） |
+| `scripts/synth_pdk55.sh` | PDK 映射综合可复现脚本（含 liberty 来源与校验和说明） |
 | `docs/phase4/05_yosys_synth_int8_recheck.log` | INT8 单模式复核（4187 单元，校验工具链口径） |
 | `docs/phase4/01_yosys_synth.log` | 历史单模式综合日志（4186 单元，保留存档） |
 | `docs/phase4/02_verilator_lint.log` | 严格 lint 结果（0 告警） |
@@ -247,6 +272,7 @@ yosys -p "read_verilog -sv rtl/verilog/VDot.v; synth -top VDot -noabc; techmap; 
 | 香山 Scala 编译（三模式） | **可复跑，PASS** | `mill -i xiangshan.compile`，573 任务 0 error |
 | generic 综合（§3） | **可复跑** | 本机 `.tools/yosys`（0.52-2 deb 解包），见 §3 命令 |
 | 三模式综合面积（B5） | **已关闭** | `06_yosys_synth_3mode.log`：7427 单元 / 356 FF / 25 级 |
+| 55nm PDK 面积（B4 面积部分） | **可复跑，PASS** | `scripts/synth_pdk55.sh` → `07_yosys_synth_pdk55.log`：15,653.52 µm² / 4,936 单元 / 358 FF；门级 3047/3047 PASS |
 | 香山平台实测（§7 B2–B3） | **INT8 已闭环（2026-11-03）** | 定向 7/7、非法 5/5、四内核 9.8×/11.8×；INT4/三值 emu 待重跑（B6） |
 
 迁移暴露并已修复的缺陷：`build/obj_dir` 内的旧 Makefile 写死旧工作区绝对路径，导致 `make` 报"没有规则可制作目标"；`scripts/build_sim.sh` 已增加陈旧构建目录自动清理（路径不符即重建）。

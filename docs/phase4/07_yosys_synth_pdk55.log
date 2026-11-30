@@ -1,0 +1,1516 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2025  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.52 (git sha1 fee39a3284c90249e1d9684cf6944ffbbcbb8f90)
+
+-- Running command `
+  read_liberty -lib /home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib
+  read_verilog -sv rtl/verilog/VDot.v
+  hierarchy -top VDot
+  proc
+  opt
+  memory
+  opt
+  fsm
+  opt
+  techmap
+  opt
+  dfflegalize -cell $_DFF_?_ 0 -cell $_DFF_?N?_ 0
+  dfflibmap -liberty /home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib
+  abc -liberty /home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib
+  opt -fast
+  clean -purge
+  tee -o /home/dbqxxs/xsriscv/cieriscv/build/synth/vdot_pdk55/stat.txt stat -liberty /home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib
+  write_verilog -noexpr -noattr /home/dbqxxs/xsriscv/cieriscv/build/synth/vdot_pdk55/VDot_pdk55_mapped.v
+' --
+
+1. Executing Liberty frontend: /home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib
+Imported 719 cell types from liberty file.
+
+2. Executing Verilog-2005 frontend: rtl/verilog/VDot.v
+Parsing SystemVerilog input from `rtl/verilog/VDot.v' to AST representation.
+Warning: Encountered `translate_off' comment! Such legacy hot comments are supported by Yosys, but are not part of any formal language specification. Using a portable and standards-compliant construct such as `ifdef is recommended!
+Generating RTLIL representation for module `\VDot'.
+Warning: Replacing memory \d1 with list of registers. See rtl/verilog/VDot.v:229
+Warning: Replacing memory \d0 with list of registers. See rtl/verilog/VDot.v:228
+Warning: Replacing memory \u0 with list of registers. See rtl/verilog/VDot.v:202
+Warning: Replacing memory \dual9 with list of registers. See rtl/verilog/VDot.v:163
+Warning: Replacing memory \tern9 with list of registers. See rtl/verilog/VDot.v:150
+Warning: Replacing memory \act9 with list of registers. See rtl/verilog/VDot.v:149
+Warning: Replacing memory \tcode with list of registers. See rtl/verilog/VDot.v:148
+Warning: Replacing memory \act8 with list of registers. See rtl/verilog/VDot.v:147
+Warning: Replacing memory \prod4 with list of registers. See rtl/verilog/VDot.v:131
+Warning: Replacing memory \b4 with list of registers. See rtl/verilog/VDot.v:130
+Warning: Replacing memory \a4 with list of registers. See rtl/verilog/VDot.v:129
+Warning: Replacing memory \prod8 with list of registers. See rtl/verilog/VDot.v:114
+Warning: Replacing memory \b8 with list of registers. See rtl/verilog/VDot.v:113
+Warning: Replacing memory \a8 with list of registers. See rtl/verilog/VDot.v:112
+Warning: Replacing memory \s1_dual9 with list of registers. See rtl/verilog/VDot.v:185
+Warning: Replacing memory \s1_prod8 with list of registers. See rtl/verilog/VDot.v:184
+Successfully finished Verilog frontend.
+
+3. Executing HIERARCHY pass (managing design hierarchy).
+
+3.1. Analyzing design hierarchy..
+Top module:  \VDot
+
+3.2. Analyzing design hierarchy..
+Top module:  \VDot
+Removed 0 unused modules.
+
+4. Executing PROC pass (convert processes to netlists).
+
+4.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Found and cleaned up 5 empty switches in `\VDot.$proc$rtl/verilog/VDot.v:0$222'.
+Removing empty process `VDot.$proc$rtl/verilog/VDot.v:0$222'.
+Cleaned up 5 empty switches.
+
+4.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 1 switch rules as full_case in process $proc$rtl/verilog/VDot.v:304$52 in module VDot.
+Marked 1 switch rules as full_case in process $proc$rtl/verilog/VDot.v:0$51 in module VDot.
+Marked 1 switch rules as full_case in process $proc$rtl/verilog/VDot.v:264$50 in module VDot.
+Marked 1 switch rules as full_case in process $proc$rtl/verilog/VDot.v:179$15 in module VDot.
+Removed a total of 0 dead cases.
+
+4.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 38 redundant assignments.
+Promoted 181 assignments to connections.
+
+4.4. Executing PROC_INIT pass (extract init attributes).
+
+4.5. Executing PROC_ARST pass (detect async resets in processes).
+
+4.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~4 debug messages>
+
+4.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+Creating decoders for process `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+     1/5: $0\out_dirty[0:0]
+     2/5: $0\out_illegal[0:0]
+     3/5: $0\out_valid[0:0]
+     4/5: $0\out_mode[1:0]
+     5/5: $0\out_vd[127:0]
+Creating decoders for process `\VDot.$proc$rtl/verilog/VDot.v:0$51'.
+     1/1: $1\vd_c[127:0]
+Creating decoders for process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+     1/6: $0\s2_r1[11:0]
+     2/6: $0\s2_r0[11:0]
+     3/6: $0\s2_sum8[19:0]
+     4/6: $0\s2_write[0:0]
+     5/6: $0\s2_illegal[0:0]
+     6/6: $0\s2_mode[1:0]
+Creating decoders for process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+     1/31: $1$fordecl_block$3.j[31:0]$21
+     2/31: $0\s1_dual9[15][8:0]
+     3/31: $0\s1_dual9[14][8:0]
+     4/31: $0\s1_dual9[13][8:0]
+     5/31: $0\s1_dual9[12][8:0]
+     6/31: $0\s1_dual9[11][8:0]
+     7/31: $0\s1_dual9[10][8:0]
+     8/31: $0\s1_dual9[9][8:0]
+     9/31: $0\s1_dual9[8][8:0]
+    10/31: $0\s1_dual9[7][8:0]
+    11/31: $0\s1_dual9[6][8:0]
+    12/31: $0\s1_dual9[5][8:0]
+    13/31: $0\s1_dual9[4][8:0]
+    14/31: $0\s1_dual9[3][8:0]
+    15/31: $0\s1_dual9[2][8:0]
+    16/31: $0\s1_dual9[1][8:0]
+    17/31: $0\s1_dual9[0][8:0]
+    18/31: $1$fordecl_block$1.j[31:0]$20
+    19/31: $0\s1_prod8[7][15:0]
+    20/31: $0\s1_prod8[6][15:0]
+    21/31: $0\s1_prod8[5][15:0]
+    22/31: $0\s1_prod8[4][15:0]
+    23/31: $0\s1_prod8[3][15:0]
+    24/31: $0\s1_prod8[2][15:0]
+    25/31: $0\s1_prod8[1][15:0]
+    26/31: $0\s1_prod8[0][15:0]
+    27/31: $0\s1_write[0:0]
+    28/31: $0\s1_illegal[0:0]
+    29/31: $0\s1_mode[1:0]
+    30/31: $1$fordecl_block$7.j[31:0]$23
+    31/31: $1$fordecl_block$5.j[31:0]$22
+
+4.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+No latch inferred for signal `\VDot.\a8[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a8[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b8[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod8[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\a4[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\b4[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\prod4[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act8[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tcode[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\act9[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\tern9[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[8]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[9]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[10]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[11]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[12]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[13]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[14]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\dual9[15]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\u0[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d0[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[0]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[1]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[2]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[3]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[4]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[5]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[6]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\d1[7]' from process `\VDot.$proc$rtl/verilog/VDot.v:0$53'.
+No latch inferred for signal `\VDot.\vd_c' from process `\VDot.$proc$rtl/verilog/VDot.v:0$51'.
+
+4.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `\VDot.\out_vd' using process `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+  created $dff cell `$procdff$353' with positive edge clock.
+Creating register for signal `\VDot.\out_valid' using process `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+  created $dff cell `$procdff$354' with positive edge clock.
+Creating register for signal `\VDot.\out_illegal' using process `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+  created $dff cell `$procdff$355' with positive edge clock.
+Creating register for signal `\VDot.\out_dirty' using process `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+  created $dff cell `$procdff$356' with positive edge clock.
+Creating register for signal `\VDot.\out_mode' using process `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+  created $dff cell `$procdff$357' with positive edge clock.
+Creating register for signal `\VDot.\s2_mode' using process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+  created $dff cell `$procdff$358' with positive edge clock.
+Creating register for signal `\VDot.\s2_illegal' using process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+  created $dff cell `$procdff$359' with positive edge clock.
+Creating register for signal `\VDot.\s2_write' using process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+  created $dff cell `$procdff$360' with positive edge clock.
+Creating register for signal `\VDot.\s2_sum8' using process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+  created $dff cell `$procdff$361' with positive edge clock.
+Creating register for signal `\VDot.\s2_r0' using process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+  created $dff cell `$procdff$362' with positive edge clock.
+Creating register for signal `\VDot.\s2_r1' using process `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+  created $dff cell `$procdff$363' with positive edge clock.
+Creating register for signal `\VDot.\s1_mode' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$364' with positive edge clock.
+Creating register for signal `\VDot.\s1_illegal' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$365' with positive edge clock.
+Creating register for signal `\VDot.\s1_write' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$366' with positive edge clock.
+Creating register for signal `\VDot.$fordecl_block$1.j' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$367' with positive edge clock.
+Creating register for signal `\VDot.$fordecl_block$3.j' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$368' with positive edge clock.
+Creating register for signal `\VDot.$fordecl_block$5.j' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$369' with positive edge clock.
+Creating register for signal `\VDot.$fordecl_block$7.j' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$370' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[0]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$371' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[1]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$372' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[2]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$373' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[3]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$374' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[4]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$375' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[5]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$376' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[6]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$377' with positive edge clock.
+Creating register for signal `\VDot.\s1_prod8[7]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$378' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[0]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$379' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[1]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$380' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[2]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$381' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[3]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$382' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[4]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$383' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[5]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$384' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[6]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$385' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[7]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$386' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[8]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$387' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[9]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$388' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[10]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$389' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[11]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$390' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[12]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$391' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[13]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$392' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[14]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$393' with positive edge clock.
+Creating register for signal `\VDot.\s1_dual9[15]' using process `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+  created $dff cell `$procdff$394' with positive edge clock.
+
+4.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+4.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Removing empty process `VDot.$proc$rtl/verilog/VDot.v:0$53'.
+Found and cleaned up 1 empty switch in `\VDot.$proc$rtl/verilog/VDot.v:304$52'.
+Removing empty process `VDot.$proc$rtl/verilog/VDot.v:304$52'.
+Found and cleaned up 1 empty switch in `\VDot.$proc$rtl/verilog/VDot.v:0$51'.
+Removing empty process `VDot.$proc$rtl/verilog/VDot.v:0$51'.
+Found and cleaned up 1 empty switch in `\VDot.$proc$rtl/verilog/VDot.v:264$50'.
+Removing empty process `VDot.$proc$rtl/verilog/VDot.v:264$50'.
+Found and cleaned up 1 empty switch in `\VDot.$proc$rtl/verilog/VDot.v:179$15'.
+Removing empty process `VDot.$proc$rtl/verilog/VDot.v:179$15'.
+Cleaned up 4 empty switches.
+
+4.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+<suppressed ~3 debug messages>
+
+5. Executing OPT pass (performing simple optimizations).
+
+5.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+5.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+<suppressed ~90 debug messages>
+Removed a total of 30 cells.
+
+5.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~42 debug messages>
+
+5.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+5.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+<suppressed ~6 debug messages>
+Removed a total of 2 cells.
+
+5.6. Executing OPT_DFF pass (perform DFF optimizations).
+Adding SRST signal on $procdff$365 ($dff) from module VDot (D = $logic_and$rtl/verilog/VDot.v:188$25_Y, Q = \s1_illegal, rval = 1'0).
+Adding SRST signal on $procdff$366 ($dff) from module VDot (D = $logic_and$rtl/verilog/VDot.v:189$28_Y, Q = \s1_write, rval = 1'0).
+Adding EN signal on $procdff$367 ($dff) from module VDot (D = 8, Q = $fordecl_block$1.j).
+Adding EN signal on $procdff$368 ($dff) from module VDot (D = 16, Q = $fordecl_block$3.j).
+Adding EN signal on $procdff$369 ($dff) from module VDot (D = 8, Q = $fordecl_block$5.j).
+Adding EN signal on $procdff$370 ($dff) from module VDot (D = 16, Q = $fordecl_block$7.j).
+Adding SRST signal on $procdff$371 ($dff) from module VDot (D = \prod8[0], Q = \s1_prod8[0], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$372 ($dff) from module VDot (D = \prod8[1], Q = \s1_prod8[1], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$373 ($dff) from module VDot (D = \prod8[2], Q = \s1_prod8[2], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$374 ($dff) from module VDot (D = \prod8[3], Q = \s1_prod8[3], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$375 ($dff) from module VDot (D = \prod8[4], Q = \s1_prod8[4], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$376 ($dff) from module VDot (D = \prod8[5], Q = \s1_prod8[5], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$377 ($dff) from module VDot (D = \prod8[6], Q = \s1_prod8[6], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$378 ($dff) from module VDot (D = \prod8[7], Q = \s1_prod8[7], rval = 16'0000000000000000).
+Adding SRST signal on $procdff$379 ($dff) from module VDot (D = \dual9[0], Q = \s1_dual9[0], rval = 9'000000000).
+Adding SRST signal on $procdff$380 ($dff) from module VDot (D = \dual9[1], Q = \s1_dual9[1], rval = 9'000000000).
+Adding SRST signal on $procdff$381 ($dff) from module VDot (D = \dual9[2], Q = \s1_dual9[2], rval = 9'000000000).
+Adding SRST signal on $procdff$382 ($dff) from module VDot (D = \dual9[3], Q = \s1_dual9[3], rval = 9'000000000).
+Adding SRST signal on $procdff$383 ($dff) from module VDot (D = \dual9[4], Q = \s1_dual9[4], rval = 9'000000000).
+Adding SRST signal on $procdff$384 ($dff) from module VDot (D = \dual9[5], Q = \s1_dual9[5], rval = 9'000000000).
+Adding SRST signal on $procdff$385 ($dff) from module VDot (D = \dual9[6], Q = \s1_dual9[6], rval = 9'000000000).
+Adding SRST signal on $procdff$386 ($dff) from module VDot (D = \dual9[7], Q = \s1_dual9[7], rval = 9'000000000).
+Adding SRST signal on $procdff$387 ($dff) from module VDot (D = \dual9[8], Q = \s1_dual9[8], rval = 9'000000000).
+Adding SRST signal on $procdff$388 ($dff) from module VDot (D = \dual9[9], Q = \s1_dual9[9], rval = 9'000000000).
+Adding SRST signal on $procdff$389 ($dff) from module VDot (D = \dual9[10], Q = \s1_dual9[10], rval = 9'000000000).
+Adding SRST signal on $procdff$390 ($dff) from module VDot (D = \dual9[11], Q = \s1_dual9[11], rval = 9'000000000).
+Adding SRST signal on $procdff$391 ($dff) from module VDot (D = \dual9[12], Q = \s1_dual9[12], rval = 9'000000000).
+Adding SRST signal on $procdff$392 ($dff) from module VDot (D = \dual9[13], Q = \s1_dual9[13], rval = 9'000000000).
+Adding SRST signal on $procdff$393 ($dff) from module VDot (D = \dual9[14], Q = \s1_dual9[14], rval = 9'000000000).
+Adding SRST signal on $procdff$394 ($dff) from module VDot (D = \dual9[15], Q = \s1_dual9[15], rval = 9'000000000).
+Adding SRST signal on $procdff$364 ($dff) from module VDot (D = \in_mode, Q = \s1_mode, rval = 2'00).
+Adding SRST signal on $procdff$353 ($dff) from module VDot (D = \vd_c, Q = \out_vd, rval = 128'00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000).
+Adding SRST signal on $procdff$363 ($dff) from module VDot (D = $add$rtl/verilog/VDot.v:254$49_Y, Q = \s2_r1, rval = 12'000000000000).
+Adding SRST signal on $procdff$355 ($dff) from module VDot (D = \s2_illegal, Q = \out_illegal, rval = 1'0).
+Adding SRST signal on $procdff$357 ($dff) from module VDot (D = \s2_mode, Q = \out_mode, rval = 2'00).
+Adding SRST signal on $procdff$358 ($dff) from module VDot (D = \s1_mode, Q = \s2_mode, rval = 2'00).
+Adding SRST signal on $procdff$359 ($dff) from module VDot (D = \s1_illegal, Q = \s2_illegal, rval = 1'0).
+Adding SRST signal on $procdff$360 ($dff) from module VDot (D = \s1_write, Q = \s2_write, rval = 1'0).
+Adding SRST signal on $procdff$361 ($dff) from module VDot (D = $add$rtl/verilog/VDot.v:216$35_Y, Q = \s2_sum8, rval = 20'00000000000000000000).
+Adding SRST signal on $procdff$362 ($dff) from module VDot (D = $add$rtl/verilog/VDot.v:246$42_Y, Q = \s2_r0, rval = 12'000000000000).
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 1 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 2 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 3 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 1-bit at position 4 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 5 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 6 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 7 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 8 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 9 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 10 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 11 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 12 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 13 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 14 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 15 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 16 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 17 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 18 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 19 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 20 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 21 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 22 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 23 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 24 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 25 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 26 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 27 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 28 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 29 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 30 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 31 on $auto$ff.cc:266:slice$400 ($dffe) from module VDot.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 1 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 2 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 1-bit at position 3 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 4 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 5 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 6 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 7 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 8 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 9 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 10 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 11 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 12 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 13 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 14 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 15 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 16 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 17 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 18 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 19 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 20 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 21 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 22 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 23 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 24 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 25 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 26 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 27 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 28 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 29 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 30 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 31 on $auto$ff.cc:266:slice$399 ($dffe) from module VDot.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 1 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 2 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 3 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 1-bit at position 4 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 5 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 6 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 7 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 8 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 9 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 10 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 11 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 12 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 13 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 14 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 15 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 16 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 17 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 18 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 19 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 20 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 21 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 22 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 23 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 24 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 25 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 26 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 27 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 28 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 29 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 30 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 31 on $auto$ff.cc:266:slice$398 ($dffe) from module VDot.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 1 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 2 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 1-bit at position 3 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 4 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 5 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 6 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 7 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 8 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 9 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 10 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 11 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 12 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 13 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 14 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 15 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 16 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 17 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 18 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 19 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 20 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 21 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 22 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 23 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 24 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 25 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 26 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 27 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 28 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 29 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 30 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+Setting constant 0-bit at position 31 on $auto$ff.cc:266:slice$397 ($dffe) from module VDot.
+
+5.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+Removed 41 unused cells and 421 unused wires.
+<suppressed ~43 debug messages>
+
+5.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+5.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+5.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~18 debug messages>
+
+5.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+5.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+5.13. Executing OPT_DFF pass (perform DFF optimizations).
+Adding SRST signal on $procdff$356 ($dff) from module VDot (D = \s2_write, Q = \out_dirty, rval = 1'0).
+
+5.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+Removed 1 unused cells and 1 unused wires.
+<suppressed ~2 debug messages>
+
+5.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+5.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+5.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~17 debug messages>
+
+5.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+5.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+5.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+5.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+5.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+5.23. Finished OPT passes. (There is nothing left to do.)
+
+6. Executing MEMORY pass.
+
+6.1. Executing OPT_MEM pass (optimize memories).
+Performed a total of 0 transformations.
+
+6.2. Executing OPT_MEM_PRIORITY pass (removing unnecessary memory write priority relations).
+Performed a total of 0 transformations.
+
+6.3. Executing OPT_MEM_FEEDBACK pass (finding memory read-to-write feedback paths).
+
+6.4. Executing MEMORY_BMUX2ROM pass (converting muxes to ROMs).
+
+6.5. Executing MEMORY_DFF pass (merging $dff cells to $memrd).
+
+6.6. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+6.7. Executing MEMORY_SHARE pass (consolidating $memrd/$memwr cells).
+
+6.8. Executing OPT_MEM_WIDEN pass (optimize memories where all ports are wide).
+Performed a total of 0 transformations.
+
+6.9. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+6.10. Executing MEMORY_COLLECT pass (generating $mem cells).
+
+6.11. Executing MEMORY_MAP pass (converting memories to logic and flip-flops).
+
+7. Executing OPT pass (performing simple optimizations).
+
+7.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+7.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+7.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~17 debug messages>
+
+7.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+7.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+7.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+7.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+7.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+7.9. Finished OPT passes. (There is nothing left to do.)
+
+8. Executing FSM pass (extract and optimize FSM).
+
+8.1. Executing FSM_DETECT pass (finding FSMs in design).
+
+8.2. Executing FSM_EXTRACT pass (extracting FSM from design).
+
+8.3. Executing FSM_OPT pass (simple optimizations of FSMs).
+
+8.4. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+8.5. Executing FSM_OPT pass (simple optimizations of FSMs).
+
+8.6. Executing FSM_RECODE pass (re-assigning FSM state encoding).
+
+8.7. Executing FSM_INFO pass (dumping all available information on FSM cells).
+
+8.8. Executing FSM_MAP pass (mapping FSMs to basic logic).
+
+9. Executing OPT pass (performing simple optimizations).
+
+9.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+9.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+9.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~17 debug messages>
+
+9.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+9.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+9.6. Executing OPT_DFF pass (perform DFF optimizations).
+
+9.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+9.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+9.9. Finished OPT passes. (There is nothing left to do.)
+
+10. Executing TECHMAP pass (map to technology primitives).
+
+10.1. Executing Verilog-2005 frontend: /home/dbqxxs/xsriscv/cieriscv/.tools/yosys/usr/bin/../share/yosys/techmap.v
+Parsing Verilog input from `/home/dbqxxs/xsriscv/cieriscv/.tools/yosys/usr/bin/../share/yosys/techmap.v' to AST representation.
+Generating RTLIL representation for module `\_90_simplemap_bool_ops'.
+Generating RTLIL representation for module `\_90_simplemap_reduce_ops'.
+Generating RTLIL representation for module `\_90_simplemap_logic_ops'.
+Generating RTLIL representation for module `\_90_simplemap_compare_ops'.
+Generating RTLIL representation for module `\_90_simplemap_various'.
+Generating RTLIL representation for module `\_90_simplemap_registers'.
+Generating RTLIL representation for module `\_90_shift_ops_shr_shl_sshl_sshr'.
+Generating RTLIL representation for module `\_90_shift_shiftx'.
+Generating RTLIL representation for module `\_90_fa'.
+Generating RTLIL representation for module `\_90_lcu_brent_kung'.
+Generating RTLIL representation for module `\_90_alu'.
+Generating RTLIL representation for module `\_90_macc'.
+Generating RTLIL representation for module `\_90_alumacc'.
+Generating RTLIL representation for module `\$__div_mod_u'.
+Generating RTLIL representation for module `\$__div_mod_trunc'.
+Generating RTLIL representation for module `\_90_div'.
+Generating RTLIL representation for module `\_90_mod'.
+Generating RTLIL representation for module `\$__div_mod_floor'.
+Generating RTLIL representation for module `\_90_divfloor'.
+Generating RTLIL representation for module `\_90_modfloor'.
+Generating RTLIL representation for module `\_90_pow'.
+Generating RTLIL representation for module `\_90_pmux'.
+Generating RTLIL representation for module `\_90_demux'.
+Generating RTLIL representation for module `\_90_lut'.
+Successfully finished Verilog frontend.
+
+10.2. Continuing TECHMAP pass.
+Using extmapper simplemap for cells of type $logic_not.
+Using extmapper simplemap for cells of type $logic_and.
+Using extmapper simplemap for cells of type $ne.
+Running "alumacc" on wrapper $extern:wrap:$add:A_SIGNED=1:A_WIDTH=20:B_SIGNED=1:B_WIDTH=20:Y_WIDTH=20:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $extern:wrap:$add:A_SIGNED=1:A_WIDTH=20:B_SIGNED=1:B_WIDTH=20:Y_WIDTH=20:394426c56d1a028ba8fdd5469b163e04011def47 for cells of type $extern:wrap:$add:A_SIGNED=1:A_WIDTH=20:B_SIGNED=1:B_WIDTH=20:Y_WIDTH=20:394426c56d1a028ba8fdd5469b163e04011def47.
+Running "alumacc" on wrapper $extern:wrap:$add:A_SIGNED=1:A_WIDTH=12:B_SIGNED=1:B_WIDTH=12:Y_WIDTH=12:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $extern:wrap:$add:A_SIGNED=1:A_WIDTH=12:B_SIGNED=1:B_WIDTH=12:Y_WIDTH=12:394426c56d1a028ba8fdd5469b163e04011def47 for cells of type $extern:wrap:$add:A_SIGNED=1:A_WIDTH=12:B_SIGNED=1:B_WIDTH=12:Y_WIDTH=12:394426c56d1a028ba8fdd5469b163e04011def47.
+Running "alumacc" on wrapper $extern:wrap:$mul:A_SIGNED=1:A_WIDTH=8:B_SIGNED=1:B_WIDTH=8:Y_WIDTH=16:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $extern:wrap:$mul:A_SIGNED=1:A_WIDTH=8:B_SIGNED=1:B_WIDTH=8:Y_WIDTH=16:394426c56d1a028ba8fdd5469b163e04011def47 for cells of type $extern:wrap:$mul:A_SIGNED=1:A_WIDTH=8:B_SIGNED=1:B_WIDTH=8:Y_WIDTH=16:394426c56d1a028ba8fdd5469b163e04011def47.
+Running "alumacc" on wrapper $extern:wrap:$mul:A_SIGNED=1:A_WIDTH=4:B_SIGNED=1:B_WIDTH=4:Y_WIDTH=8:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $extern:wrap:$mul:A_SIGNED=1:A_WIDTH=4:B_SIGNED=1:B_WIDTH=4:Y_WIDTH=8:394426c56d1a028ba8fdd5469b163e04011def47 for cells of type $extern:wrap:$mul:A_SIGNED=1:A_WIDTH=4:B_SIGNED=1:B_WIDTH=4:Y_WIDTH=8:394426c56d1a028ba8fdd5469b163e04011def47.
+Using extmapper simplemap for cells of type $eq.
+Running "alumacc" on wrapper $extern:wrap:$neg:A_SIGNED=1:A_WIDTH=9:Y_WIDTH=9:394426c56d1a028ba8fdd5469b163e04011def47.
+Using template $extern:wrap:$neg:A_SIGNED=1:A_WIDTH=9:Y_WIDTH=9:394426c56d1a028ba8fdd5469b163e04011def47 for cells of type $extern:wrap:$neg:A_SIGNED=1:A_WIDTH=9:Y_WIDTH=9:394426c56d1a028ba8fdd5469b163e04011def47.
+Using extmapper simplemap for cells of type $mux.
+Using extmapper simplemap for cells of type $reduce_or.
+Using template $paramod$78fbde73bca7bde944ff0e8753ccda25922d4d2a\_90_pmux for cells of type $pmux.
+Using extmapper simplemap for cells of type $sdff.
+Using extmapper maccmap for cells of type $macc_v2.
+  add \in_vs1 [63:60] * \in_vs2 [63:60] (4x4 bits, signed)
+  add \in_vs1 [59:56] * \in_vs2 [59:56] (4x4 bits, signed)
+  add \in_vs1 [55:52] * \in_vs2 [55:52] (4x4 bits, signed)
+  add \in_vs1 [51:48] * \in_vs2 [51:48] (4x4 bits, signed)
+  add \in_vs1 [47:44] * \in_vs2 [47:44] (4x4 bits, signed)
+  add \in_vs1 [43:40] * \in_vs2 [43:40] (4x4 bits, signed)
+  add \in_vs1 [39:36] * \in_vs2 [39:36] (4x4 bits, signed)
+  add \in_vs1 [35:32] * \in_vs2 [35:32] (4x4 bits, signed)
+  add \in_vs1 [31:28] * \in_vs2 [31:28] (4x4 bits, signed)
+  add \in_vs1 [27:24] * \in_vs2 [27:24] (4x4 bits, signed)
+  add \in_vs1 [23:20] * \in_vs2 [23:20] (4x4 bits, signed)
+  add \in_vs1 [19:16] * \in_vs2 [19:16] (4x4 bits, signed)
+  add \in_vs1 [15:12] * \in_vs2 [15:12] (4x4 bits, signed)
+  add \in_vs1 [11:8] * \in_vs2 [11:8] (4x4 bits, signed)
+  add \in_vs1 [7:4] * \in_vs2 [7:4] (4x4 bits, signed)
+  add \in_vs1 [3:0] * \in_vs2 [3:0] (4x4 bits, signed)
+  add \in_vs1 [63:56] * \in_vs2 [63:56] (8x8 bits, signed)
+  add \in_vs1 [55:48] * \in_vs2 [55:48] (8x8 bits, signed)
+  add \in_vs1 [47:40] * \in_vs2 [47:40] (8x8 bits, signed)
+  add \in_vs1 [39:32] * \in_vs2 [39:32] (8x8 bits, signed)
+  add \in_vs1 [31:24] * \in_vs2 [31:24] (8x8 bits, signed)
+  add \in_vs1 [23:16] * \in_vs2 [23:16] (8x8 bits, signed)
+  add \in_vs1 [15:8] * \in_vs2 [15:8] (8x8 bits, signed)
+  add \in_vs1 [7:0] * \in_vs2 [7:0] (8x8 bits, signed)
+Using template $paramod$ee1a6f885509cf323a6820ff1379ff6e5dc2e005\_90_alu for cells of type $alu.
+Using template $paramod$c5b9a035a8d3d1a42a45840811b1f11f19722d80\_90_alu for cells of type $alu.
+Using template $paramod$8045f2881226ae434b154710c783ad25023f386c\_90_alu for cells of type $alu.
+Using extmapper simplemap for cells of type $and.
+Using extmapper simplemap for cells of type $not.
+Using template $paramod\_90_fa\WIDTH=32'00000000000000000000000000001000 for cells of type $fa.
+Using template $paramod$a1bc51c02ce12ac21eb18988e83292af48ed7d72\_90_alu for cells of type $alu.
+Using template $paramod\_90_fa\WIDTH=32'00000000000000000000000000010000 for cells of type $fa.
+Using template $paramod$6df0329addda9228fcc2546de2aaf14ad26c98e1\_90_alu for cells of type $alu.
+Using extmapper simplemap for cells of type $xor.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=32'00000000000000000000000000001100 for cells of type $lcu.
+Using extmapper simplemap for cells of type $pos.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=32'00000000000000000000000000010100 for cells of type $lcu.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=32'00000000000000000000000000001001 for cells of type $lcu.
+Using extmapper simplemap for cells of type $or.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=32'00000000000000000000000000001000 for cells of type $lcu.
+Using template $paramod\_90_lcu_brent_kung\WIDTH=32'00000000000000000000000000010000 for cells of type $lcu.
+No more expansions possible.
+<suppressed ~5208 debug messages>
+
+11. Executing OPT pass (performing simple optimizations).
+
+11.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+<suppressed ~5850 debug messages>
+
+11.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+<suppressed ~6423 debug messages>
+Removed a total of 2141 cells.
+
+11.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+11.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+11.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+11.6. Executing OPT_DFF pass (perform DFF optimizations).
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$1799 ($_SDFF_PP0_) from module VDot.
+
+11.7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+Removed 947 unused cells and 4159 unused wires.
+<suppressed ~948 debug messages>
+
+11.8. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+<suppressed ~12 debug messages>
+
+11.9. Rerunning OPT passes. (Maybe there is more to do..)
+
+11.10. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+11.11. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+11.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+<suppressed ~36 debug messages>
+Removed a total of 12 cells.
+
+11.13. Executing OPT_DFF pass (perform DFF optimizations).
+Adding SRST signal on $auto$ff.cc:266:slice$1736 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [63], Q = \out_vd [63], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1715 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [42], Q = \out_vd [42], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1714 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [41], Q = \out_vd [41], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1713 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [40], Q = \out_vd [40], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1712 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [39], Q = \out_vd [39], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1711 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [38], Q = \out_vd [38], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1710 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [37], Q = \out_vd [37], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1709 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [36], Q = \out_vd [36], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1708 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [35], Q = \out_vd [35], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1707 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [34], Q = \out_vd [34], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1706 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [33], Q = \out_vd [33], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1705 ($_SDFF_PP0_) from module VDot (D = $procmux$239.B_AND_S [32], Q = \out_vd [32], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1704 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [31], Q = \out_vd [31], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1691 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [18], Q = \out_vd [18], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1690 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [17], Q = \out_vd [17], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1689 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [16], Q = \out_vd [16], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1688 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [15], Q = \out_vd [15], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1687 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [14], Q = \out_vd [14], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1686 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [13], Q = \out_vd [13], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1685 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [12], Q = \out_vd [12], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1684 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [11], Q = \out_vd [11], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1683 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [10], Q = \out_vd [10], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1682 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [9], Q = \out_vd [9], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1681 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [8], Q = \out_vd [8], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1680 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [7], Q = \out_vd [7], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1679 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [6], Q = \out_vd [6], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1678 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [5], Q = \out_vd [5], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1677 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [4], Q = \out_vd [4], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1676 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [3], Q = \out_vd [3], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1675 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [2], Q = \out_vd [2], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1674 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [1], Q = \out_vd [1], rval = 1'0).
+Adding SRST signal on $auto$ff.cc:266:slice$1673 ($_SDFF_PP0_) from module VDot (D = $procmux$239.Y_B [0], Q = \out_vd [0], rval = 1'0).
+
+11.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+Removed 32 unused cells and 56 unused wires.
+<suppressed ~33 debug messages>
+
+11.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+11.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+11.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+11.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+11.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+<suppressed ~186 debug messages>
+Removed a total of 62 cells.
+
+11.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+11.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+Removed 0 unused cells and 62 unused wires.
+<suppressed ~1 debug messages>
+
+11.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+11.23. Rerunning OPT passes. (Maybe there is more to do..)
+
+11.24. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \VDot..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+11.25. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \VDot.
+Performed a total of 0 changes.
+
+11.26. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+11.27. Executing OPT_DFF pass (perform DFF optimizations).
+
+11.28. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+
+11.29. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+11.30. Finished OPT passes. (There is nothing left to do.)
+
+12. Executing DFFLEGALIZE pass (convert FFs to types supported by the target).
+
+13. Executing DFFLIBMAP pass (mapping DFF cells to sequential cells from liberty file).
+  cell DFFNQX1_9TSVT (noninv, pins=3, area=7.20) is a direct match for cell type $_DFF_N_.
+  cell DFFQX1_9TSVT (noninv, pins=3, area=7.20) is a direct match for cell type $_DFF_P_.
+  cell DFFNRNQX1_9TSVT (noninv, pins=4, area=9.00) is a direct match for cell type $_DFF_NN0_.
+  cell DFFNSNQX1_9TSVT (noninv, pins=4, area=8.64) is a direct match for cell type $_DFF_NN1_.
+  cell DFFRNQX1_9TSVT (noninv, pins=4, area=9.00) is a direct match for cell type $_DFF_PN0_.
+  cell DFFSNQX1_9TSVT (noninv, pins=4, area=8.64) is a direct match for cell type $_DFF_PN1_.
+  cell EDFFQX1_9TSVT (noninv, pins=4, area=9.72) is a direct match for cell type $_DFFE_PP_.
+  cell DFFNRSNQX1_9TSVT (noninv, pins=5, area=10.08) is a direct match for cell type $_DFFSR_NNN_.
+  cell DFFRSNQX1_9TSVT (noninv, pins=5, area=10.08) is a direct match for cell type $_DFFSR_PNN_.
+  final dff cell mappings:
+    \DFFNQX1_9TSVT _DFF_N_ (.CKN( C), .D( D), .Q( Q));
+    \DFFQX1_9TSVT _DFF_P_ (.CK( C), .D( D), .Q( Q));
+    \DFFNRNQX1_9TSVT _DFF_NN0_ (.CKN( C), .D( D), .Q( Q), .RN( R));
+    \DFFNSNQX1_9TSVT _DFF_NN1_ (.CKN( C), .D( D), .Q( Q), .SN( R));
+    unmapped dff cell: $_DFF_NP0_
+    unmapped dff cell: $_DFF_NP1_
+    \DFFRNQX1_9TSVT _DFF_PN0_ (.CK( C), .D( D), .Q( Q), .RN( R));
+    \DFFSNQX1_9TSVT _DFF_PN1_ (.CK( C), .D( D), .Q( Q), .SN( R));
+    unmapped dff cell: $_DFF_PP0_
+    unmapped dff cell: $_DFF_PP1_
+    unmapped dff cell: $_DFFE_NN_
+    unmapped dff cell: $_DFFE_NP_
+    unmapped dff cell: $_DFFE_PN_
+    \EDFFQX1_9TSVT _DFFE_PP_ (.CK( C), .D( D), .E( E), .Q( Q));
+    \DFFNRSNQX1_9TSVT _DFFSR_NNN_ (.CKN( C), .D( D), .Q( Q), .RN( R), .SN( S));
+    unmapped dff cell: $_DFFSR_NNP_
+    unmapped dff cell: $_DFFSR_NPN_
+    unmapped dff cell: $_DFFSR_NPP_
+    \DFFRSNQX1_9TSVT _DFFSR_PNN_ (.CK( C), .D( D), .Q( Q), .RN( R), .SN( S));
+    unmapped dff cell: $_DFFSR_PNP_
+    unmapped dff cell: $_DFFSR_PPN_
+    unmapped dff cell: $_DFFSR_PPP_
+
+13.1. Executing DFFLEGALIZE pass (convert FFs to types supported by the target).
+<suppressed ~68 debug messages>
+Mapping DFF cells in module `\VDot':
+  mapped 358 $_DFF_P_ cells to \DFFQX1_9TSVT cells.
+
+14. Executing ABC pass (technology mapping using ABC).
+
+14.1. Extracting gate netlist of module `\VDot' to `<abc-temp-dir>/input.blif'..
+Extracted 7685 gates and 8214 wires to a netlist network with 528 inputs and 358 outputs.
+
+14.1.1. Executing ABC.
+Running ABC command: "<yosys-exe-dir>/yosys-abc" -s -f <abc-temp-dir>/abc.script 2>&1
+ABC: ABC command line: "source <abc-temp-dir>/abc.script".
+ABC: 
+ABC: + read_blif <abc-temp-dir>/input.blif 
+ABC: + read_lib -w /home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib 
+ABC: Parsing finished successfully.  Parsing time =     3.80 sec
+ABC: Scl_LibertyReadGenlib() skipped cell "ANTENNAX1_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "BHDX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTNX0P5_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTNX1_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTNX2_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTNX4_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTNX8_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTX0P5_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTX1_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTX2_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTX4_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "CKGTX8_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFKSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFNSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFXQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFXQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFXQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "DFFXQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "EDFFQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "EDFFQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "EDFFQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "EDFFQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped cell "FILLCAP16_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILLCAP32_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILLCAP4_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILLCAP8_9TSVT" without logic function.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAND2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAND2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAND2X4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAOI21X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAOI21X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAOI22X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAOI22X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAOI31X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GAOI31X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GBUFX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GBUFX2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GBUFX4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GBUFX8_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GDFFQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GDFFRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GDFFSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILL16_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILL32_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILL4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILL8_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILLCAP16_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILLCAP32_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILLCAP4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GFILLCAP8_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GINVX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GINVX2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GINVX4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GINVX8_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GLATQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GLATRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GLATSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped cell "GMX2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GMX2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GMXI2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GMXI2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNAND2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNAND2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNAND2X4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNAND3X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNAND3X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNAND3X4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNOR2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNOR2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNOR2X4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNOR3X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNOR3X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GNOR3X4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOAI21X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOAI21X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOAI22X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOAI22X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOAI31X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOAI31X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOR2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOR2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GOR2X4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GSDFFQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GSDFFRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "GSDFFSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped cell "GTIEHIX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GTIELOX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GXNOR2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GXNOR2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GXOR2X1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "GXOR2X2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATNSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "LATSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFKSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFNSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFRSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFSNQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFSNQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFSNQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFSNQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFXQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFXQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFXQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SDFFXQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SEDFFQX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SEDFFQX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SEDFFQX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped sequential cell "SEDFFQX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX0P5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX1_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX2_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX3_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX4_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX5_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX6_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped three-state cell "TBUFX8_9TSVT".
+ABC: Scl_LibertyReadGenlib() skipped cell "TIEHIX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "TIELOX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILL16_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILL1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILL2_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILL32_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILL4_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "FILL8_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "TAPX1_9TSVT" due to dont_use attribute.
+ABC: Scl_LibertyReadGenlib() skipped cell "TAPVNPWX1_9TSVT" due to dont_use attribute.
+ABC: Library "ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm" from "/home/dbqxxs/xsriscv/cieriscv/build/pdk/liberty/ICsprout55_9TSVT_tt_v1p2_25c_basic_nldm.lib" has 484 cells (168 skipped: 145 seq; 8 tri-state; 15 no func; 67 dont_use).  Time =     4.54 sec
+ABC: Memory =  207.74 MB. Time =     4.54 sec
+ABC: Warning: Detected 28 multi-output gates (for example, "ADDFCINX0P5_9TSVT").
+ABC: + strash 
+ABC: + &get -n 
+ABC: + &fraig -x 
+ABC: + &put 
+ABC: + scorr 
+ABC: Warning: The network is combinational (run "fraig" or "fraig_sweep").
+ABC: + dc2 
+ABC: + dretime 
+ABC: + strash 
+ABC: + &get -n 
+ABC: + &dch -f 
+ABC: + &nf 
+ABC: + &put 
+ABC: + write_blif <abc-temp-dir>/output.blif 
+
+14.1.2. Re-integrating ABC results.
+ABC RESULTS:    AND2X0P5_9TSVT cells:      167
+ABC RESULTS:    AND3X0P5_9TSVT cells:       20
+ABC RESULTS:    AND4X0P5_9TSVT cells:        5
+ABC RESULTS:   AO211X0P5_9TSVT cells:        7
+ABC RESULTS:    AO21X0P5_9TSVT cells:       61
+ABC RESULTS:    AO22X0P5_9TSVT cells:        2
+ABC RESULTS:    AO31X0P5_9TSVT cells:        7
+ABC RESULTS:      AO32X1_9TSVT cells:        1
+ABC RESULTS:   AOI211X0P5_9TSVT cells:       14
+ABC RESULTS:   AOI21BBX0P5_9TSVT cells:       60
+ABC RESULTS:   AOI21X0P5_9TSVT cells:      214
+ABC RESULTS:   AOI221X0P5_9TSVT cells:        1
+ABC RESULTS:   AOI22BBX0P5_9TSVT cells:        1
+ABC RESULTS:   AOI22X0P5_9TSVT cells:       73
+ABC RESULTS:   AOI31X0P5_9TSVT cells:       23
+ABC RESULTS:   AOI32X0P5_9TSVT cells:       29
+ABC RESULTS:   CLKINVX0P5_9TSVT cells:      204
+ABC RESULTS:   CLKMX2X0P5_9TSVT cells:        7
+ABC RESULTS:   CLKNAND2X0P5_9TSVT cells:      734
+ABC RESULTS:   MAOI222X1_9TSVT cells:      465
+ABC RESULTS:   MAOI22X0P5_9TSVT cells:       34
+ABC RESULTS:   MOAI22X0P5_9TSVT cells:       24
+ABC RESULTS:   NAND2BX0P5_9TSVT cells:      148
+ABC RESULTS:   NAND3BX0P5_9TSVT cells:       11
+ABC RESULTS:   NAND3X0P5_9TSVT cells:       37
+ABC RESULTS:   NAND4BX0P5_9TSVT cells:        4
+ABC RESULTS:   NAND4X0P5_9TSVT cells:       35
+ABC RESULTS:   NOR2BX0P5_9TSVT cells:      147
+ABC RESULTS:    NOR2X0P5_9TSVT cells:      520
+ABC RESULTS:    NOR3BBX1_9TSVT cells:        1
+ABC RESULTS:   NOR3BX0P5_9TSVT cells:       18
+ABC RESULTS:    NOR3X0P5_9TSVT cells:       64
+ABC RESULTS:   NOR4BBX0P5_9TSVT cells:        4
+ABC RESULTS:   NOR4BX0P5_9TSVT cells:        5
+ABC RESULTS:    NOR4X0P5_9TSVT cells:        3
+ABC RESULTS:   OA211X0P5_9TSVT cells:        2
+ABC RESULTS:    OA21X0P5_9TSVT cells:       69
+ABC RESULTS:   OA221X0P5_9TSVT cells:        4
+ABC RESULTS:    OA31X0P5_9TSVT cells:       11
+ABC RESULTS:      OA32X1_9TSVT cells:        5
+ABC RESULTS:   OAI211X0P5_9TSVT cells:       23
+ABC RESULTS:   OAI21BBX0P5_9TSVT cells:       33
+ABC RESULTS:   OAI21X0P5_9TSVT cells:      198
+ABC RESULTS:   OAI221X0P5_9TSVT cells:        1
+ABC RESULTS:   OAI22BBX0P5_9TSVT cells:       11
+ABC RESULTS:   OAI22X0P5_9TSVT cells:       21
+ABC RESULTS:   OAI31X0P5_9TSVT cells:       14
+ABC RESULTS:   OAI32X0P5_9TSVT cells:        3
+ABC RESULTS:     OR2X0P5_9TSVT cells:       81
+ABC RESULTS:     OR3X0P5_9TSVT cells:       16
+ABC RESULTS:     OR4X0P5_9TSVT cells:        6
+ABC RESULTS:   XNOR2X0P5_9TSVT cells:      268
+ABC RESULTS:   XNOR3X0P5_9TSVT cells:      371
+ABC RESULTS:   XNOR4X0P5_9TSVT cells:        4
+ABC RESULTS:    XOR2X0P5_9TSVT cells:      169
+ABC RESULTS:    XOR3X0P5_9TSVT cells:      113
+ABC RESULTS:    XOR4X0P5_9TSVT cells:        5
+ABC RESULTS:        internal signals:     7328
+ABC RESULTS:           input signals:      528
+ABC RESULTS:          output signals:      358
+Removing temp directory.
+
+15. Executing OPT pass (performing simple optimizations).
+
+15.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VDot.
+
+15.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VDot'.
+Removed a total of 0 cells.
+
+15.3. Executing OPT_DFF pass (perform DFF optimizations).
+
+15.4. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VDot..
+Removed 0 unused cells and 2937 unused wires.
+<suppressed ~79 debug messages>
+
+15.5. Finished fast OPT passes.
+Removed 0 unused cells and 124 unused wires.
+
+16. Printing statistics.
+
+=== VDot ===
+
+   Number of wires:               4625
+   Number of wire bits:           5402
+   Number of public wires:          47
+   Number of public wire bits:     824
+   Number of ports:                 14
+   Number of port bits:            400
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:               4936
+     AND2X0P5_9TSVT                167
+     AND3X0P5_9TSVT                 20
+     AND4X0P5_9TSVT                  5
+     AO211X0P5_9TSVT                 7
+     AO21X0P5_9TSVT                 61
+     AO22X0P5_9TSVT                  2
+     AO31X0P5_9TSVT                  7
+     AO32X1_9TSVT                    1
+     AOI211X0P5_9TSVT               14
+     AOI21BBX0P5_9TSVT              60
+     AOI21X0P5_9TSVT               214
+     AOI221X0P5_9TSVT                1
+     AOI22BBX0P5_9TSVT               1
+     AOI22X0P5_9TSVT                73
+     AOI31X0P5_9TSVT                23
+     AOI32X0P5_9TSVT                29
+     CLKINVX0P5_9TSVT              204
+     CLKMX2X0P5_9TSVT                7
+     CLKNAND2X0P5_9TSVT            734
+     DFFQX1_9TSVT                  358
+     MAOI222X1_9TSVT               465
+     MAOI22X0P5_9TSVT               34
+     MOAI22X0P5_9TSVT               24
+     NAND2BX0P5_9TSVT              148
+     NAND3BX0P5_9TSVT               11
+     NAND3X0P5_9TSVT                37
+     NAND4BX0P5_9TSVT                4
+     NAND4X0P5_9TSVT                35
+     NOR2BX0P5_9TSVT               147
+     NOR2X0P5_9TSVT                520
+     NOR3BBX1_9TSVT                  1
+     NOR3BX0P5_9TSVT                18
+     NOR3X0P5_9TSVT                 64
+     NOR4BBX0P5_9TSVT                4
+     NOR4BX0P5_9TSVT                 5
+     NOR4X0P5_9TSVT                  3
+     OA211X0P5_9TSVT                 2
+     OA21X0P5_9TSVT                 69
+     OA221X0P5_9TSVT                 4
+     OA31X0P5_9TSVT                 11
+     OA32X1_9TSVT                    5
+     OAI211X0P5_9TSVT               23
+     OAI21BBX0P5_9TSVT              33
+     OAI21X0P5_9TSVT               198
+     OAI221X0P5_9TSVT                1
+     OAI22BBX0P5_9TSVT              11
+     OAI22X0P5_9TSVT                21
+     OAI31X0P5_9TSVT                14
+     OAI32X0P5_9TSVT                 3
+     OR2X0P5_9TSVT                  81
+     OR3X0P5_9TSVT                  16
+     OR4X0P5_9TSVT                   6
+     XNOR2X0P5_9TSVT               268
+     XNOR3X0P5_9TSVT               371
+     XNOR4X0P5_9TSVT                 4
+     XOR2X0P5_9TSVT                169
+     XOR3X0P5_9TSVT                113
+     XOR4X0P5_9TSVT                  5
+
+   Chip area for module '\VDot': 15653.520000
+     of which used for sequential elements: 2577.600000 (16.47%)
+
+17. Executing Verilog backend.
+Dumping module `\VDot'.
+
+Warnings: 17 unique messages, 17 total
+End of script. Logfile hash: 18786ab415, CPU: user 20.79s system 1.58s, MEM: 338.91 MB peak
+Yosys 0.52 (git sha1 fee39a3284c90249e1d9684cf6944ffbbcbb8f90)
+Time spent: 28% 1x abc (8 sec), 13% 1x stat (3 sec), ...

@@ -236,7 +236,7 @@ tests/tb/tb_vdot.cpp：流式测试中的期望由 C++ 内联模型独立计算
 | U-02 | 汇编级测试（`.S` + emu 运行） | **已关闭** | `tests/phase2/xs_emu/vdot_directed.S` 7 用例（含 `vl=0`）全部与 NEMU 一致（`DIRECTED fails=00000000`）；`vdot_illegal.S` 5 类非法配置 5/5 触发 illegal trap（`ILLEGAL traps=00000005 other=00000000`）。见 `logs/xs_emu_vdot_illegal.log` |
 | U-03 | NEMU 扩展 + difftest 协同仿真 | **已完成（三模式）** | 3032 用例 / 4551 结果字 / 0 mismatch；三模式 boundary 全 PASS，见 `docs/phase3/01_nemu_cosim.log`；本轮 emu 里的 difftest 参考模型即该 NEMU 扩展 |
 | U-04 | 基线 vs vdot 真实加速比 | **已关闭（实测）** | emu 实测 cycleCnt（NITER=2000）：empty 11,108 / vdot 12,123 / rvv 23,109 / scalar 21,022；`vdot` 0.51 cyc/iter vs 标量 4.96 cyc/iter ≈ **9.8×**（lane 公平；对 RVV 基线 6.00 cyc/iter 为 11.8×，16-lane 上界，见 `perf_analysis.md` §6.4）。见 `docs/phase3/perf_analysis.md` §6 与 `logs/xs_emu_perf_*.log` |
-| U-05 | 综合面积/时序 | 部分关闭 | generic 综合 4186 单元 / 172 FF / 25 级 R2R（**INT8 单模式历史值**），见 `docs/phase4/release_report.md` §3；三模式面积与 PDK 级 µm²/ns 待环境 |
+| U-05 | 综合面积/时序 | 面积已关闭 / 时序未关闭 | generic 综合 4186 单元 / 172 FF / 25 级 R2R（**INT8 单模式历史值**）、三模式 7427 / 356 / 25；**55nm PDK 映射 15,653.52 µm² / 4,936 单元 / 358 FF**；ns/GHz 仍待签核，见 `docs/phase4/release_report.md` §3/§3.4 与 `docs/phase4/07_yosys_synth_pdk55.log` |
 
 ### 8.1 验证口径与边界
 
@@ -270,7 +270,7 @@ tests/tb/tb_vdot.cpp：流式测试中的期望由 C++ 内联模型独立计算
 3. 位宽设计经边界用例证伪风险已消除：INT8 `+131072`（19 bit）、INT4 组和 `[-448,+512]`（12 bit）、三值 `a=-128` 取反 `+128`（9 bit）与组和 `+1024`（12 bit）全部命中。
 4. 证据链完整：行覆盖率 55/55 = 100%；Chisel 生成 RTL 与 Verilog 版在同一测试台/同一 3047 条三模式向量下 3047/3047 等价；NEMU 三模式协同 3032 用例 / 4551 字 / 0 fail。
 5. 系统级证据（INT8，2026-11-03）：模块已接入香山昆明湖 V2 并在 emu 上与 NEMU difftest 对齐运行——合法用例 7/7、非法配置 5/5，形成"单元级 + 系统级"双证据链（U-01/U-02 关闭）；同时得到实测加速比 9.8×（U-04）。三模式 Scala 编译 PASS，INT4/三值的 emu 重跑列为 B6。
-6. 剩余（阶段四/五）：三模式综合面积、PDK 级面积时序（U-05）与真实平台/FPGA 结果。
+6. 剩余（阶段四/五）：PDK 时序签核（U-05 的 ns 部分）与真实平台/FPGA 结果；面积已由 55nm PDK 映射补齐。
 
 ---
 

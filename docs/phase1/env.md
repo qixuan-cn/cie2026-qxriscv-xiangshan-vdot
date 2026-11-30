@@ -51,7 +51,7 @@
 | NEMU | 可用 | `.tools/nemu`，commit `a683e0b` + `patches/nemu-vdot.patch` | NEMU 自测、协同仿真、基线计数 |
 | yosys | 可用 | 0.52-2（`yosys` + `yosys-abc` deb 解包到 `.tools/yosys`） | generic 综合、逻辑深度（`docs/phase4/06_yosys_synth_3mode.log`） |
 | Chisel 工具链 | 可用 | Chisel 6.6.0 + firtool 1.62.1（本地 coursier 缓存） | `rtl/chisel` 编译、elaboration 与 SystemVerilog 生成 |
-| PDK 库 / DC / Genus | **缺失** | — | 面积（µm²）与时序（ns）签核 |
+| PDK 库 / DC / Genus | **缺失**（阶段一快照） | — | 面积（µm²）与时序（ns）签核；2026-11-30 已下载 `icsprout55-pdk` Release liberty，用 Yosys+ABC 补齐面积（见 `docs/phase4/release_report.md` §3.4），仍无 DC/Genus |
 | GTKWave | **缺失** | — | 本次以 VCD + 自写脚本出图，未用 GUI |
 
 ## 4. 阶段一执行结果
@@ -255,7 +255,7 @@ make emu -j8 EMU_TRACE=fst JVM_XMX=12G
 | 程序结束 | 必须用 `nemu_trap`（`.word 0x0005006b`，`a0=0`）；`ebreak` 会 double trap |
 | 波形窗口 | 不限定 `-b/-e` 会生成 1.5 GB 级 VCD；本次限定 8200–8360 |
 | VCD 解析 | `$scope/$var/$upscope/$enddefinitions` 行首带空格，必须 `strip()` |
-| 仍缺工具 | PDK / sbt 未就位 → PDK 面积与 ns 签核仍不可做；generic 综合已由 `.tools/yosys`（0.52-2）覆盖；Chisel 版已改用 mill + 缓存 firtool 编译（不依赖 sbt） |
+| 仍缺工具 | sbt 未就位（已用 mill 替代）；DC/Genus 与 STA 未就位 → ns 签核仍不可做；PDK liberty 已于 2026-11-30 接入（`build/pdk`，不入库），面积由 `.tools/yosys` + ABC 完成 |
 | xs-env | 非官方镜像的逐字节复现，仅为同版本组件的手工对齐 |
 
 ## 8. 关联文档
