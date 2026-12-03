@@ -38,6 +38,7 @@ def main() -> int:
     ap.add_argument("--prompt", default="你好，请用一句话介绍你自己。")
     ap.add_argument("--backend", choices=["numpy", "nemu"], default="numpy")
     ap.add_argument("--act-quant", choices=["int8", "float"], default="int8")
+    ap.add_argument("--weight-quant", choices=["int8", "int4", "ternary"], default="int8")
     ap.add_argument("--max-new-tokens", type=int, default=32)
     ap.add_argument("--no-chat-template", action="store_true")
     args = ap.parse_args()
@@ -57,8 +58,10 @@ def main() -> int:
 
     t0 = time.time()
     # 预填充统一用 NumPy（INT8 算术与 vdot 逐位一致）；解码阶段可切到 NEMU 真正执行 vdot。
-    model = Qwen2Model(args.model, backend="numpy", act_quant=args.act_quant)
-    print(f"[load ] {time.time() - t0:.2f}s backend={args.backend} act_quant={args.act_quant}")
+    model = Qwen2Model(args.model, backend="numpy", act_quant=args.act_quant,
+                       weight_quant=args.weight_quant)
+    print(f"[load ] {time.time() - t0:.2f}s backend={args.backend} "
+          f"act_quant={args.act_quant} weight_quant={args.weight_quant}")
 
     t0 = time.time()
     logits, cache = model.forward(ids, None, 0)

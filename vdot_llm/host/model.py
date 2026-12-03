@@ -20,7 +20,17 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))
 _TOOLS = os.path.join(_ROOT, "vdot_llm", "tools")
 
-from quant import SafeTensors, quantize_activation, quantize_weights_rowwise  # noqa: E402
+from quant import (  # noqa: E402
+    SafeTensors,
+    quantize_activation,
+    quantize_activation_w4a8,
+    quantize_weights_int4_rowwise,
+    quantize_weights_rowwise,
+    quantize_weights_ternary_rowwise,
+)
+
+# 权重格式 -> (NEMU 内核 mode, 每行字节数相对 in_dim 的比例)
+_WEIGHT_MODE = {"int8": (0, 1), "int4": (1, 2), "ternary": (2, 4)}
 
 
 def _load_run_vdot():
@@ -32,10 +42,23 @@ def _load_run_vdot():
 
 
 class QLinear:
-    """INT8 线性层。权重按行量化，激活按 token 向量量化。"""
+    """量化线性层。权重按行量化，激活按 token 向量量化。
 
-    def __init__(self, name, weight, bias=None, backend="numpy", act_quant="int8"):
+    weight_quant:
+      int8    vdot.vv     权重 int8，K=8/组
+      int4    vdot4x2.vv  权重 int4（每行一个 scale），K=16/组
+      ternary vtdot.vv    权重三值 {-1,0,1}（absmean scale），K=16/组
+    vdot4x2.vv 的两个源操作数都按 4-bit 解释；int4 模式下把 int8 激活按
+    “高低 nibble 分解”成两个 4-bit 流（a = 16*ah + al），得到 W4A8 口径；
+    int8 / ternary 模式的激活保持 int8。
+    三种口径的整数累加均为 level(激活) x level(权重) -> int32，
+    反量化 y = acc * (x_scale * w_scale)，与裸机内核逐位一致。
+    """
+
+    def __init__(self, name, weight, bias=None, backend="numpy", act_quant="int8",
+                 weight_quant="int8"):
         self.name = name
+        self.weight_quant = weight_quant
         if act_quant == "none":  # 调试用：保留原始 float32 权重
             self.w_f32 = np.asarray(weight, dtype=np.float32)
             self.w_i8 = None
@@ -43,13 +66,24 @@ class QLinear:
             self.out_dim, self.in_dim = self.w_f32.shape
         else:
             self.w_f32 = None
-            self.w_i8, self.w_scale = quantize_weights_rowwise(weight)
+            if weight_quant == "int4":
+                self.w_i8, self.w_scale = quantize_weights_int4_rowwise(weight)
+            elif weight_quant == "ternary":
+                self.w_i8, self.w_scale = quantize_weights_ternary_rowwise(weight)
+            else:
+                self.w_i8, self.w_scale = quantize_weights_rowwise(weight)
             self.out_dim = int(self.w_i8.shape[0])
             self.in_dim = int(self.w_i8.shape[1])
         self.bias = None if bias is None else np.asarray(bias, dtype=np.float32)
         self.backend = backend
         self.act_quant = act_quant
         self.recorder = None  # callable(name, x_float)
+
+    def _quant_act(self, x2: np.ndarray):
+        """按权重格式选择激活量化口径：int4 模式为 W4A8（nibble 分解），其余为 A8。"""
+        if self.weight_quant == "int4":
+            return quantize_activation_w4a8(x2)
+        return quantize_activation(x2)
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         orig = x.shape
@@ -68,7 +102,7 @@ class QLinear:
             self._run_nemu(x2, out)
         else:
             if self.act_quant == "int8":
-                x_i8, x_scale = quantize_activation(x2)
+                x_i8, x_scale = self._quant_act(x2)
             else:
                 x_i8, x_scale = None, None
             chunk = 8192
@@ -87,16 +121,18 @@ class QLinear:
 
     def _run_nemu(self, x2: np.ndarray, out: np.ndarray):
         run_vdot = _load_run_vdot()
-        x_i8, x_scale = quantize_activation(x2)
-        # NEMU 裸机 RAM 约 8 MiB，job 区从 0x80010000 起，按 k 计算分块行数。
-        chunk = max(8, 6_000_000 // max(self.in_dim, 1))
+        x_i8, x_scale = self._quant_act(x2)
+        mode, div = _WEIGHT_MODE.get(self.weight_quant, (0, 1))
+        row_bytes = max(1, self.in_dim // div)
+        # NEMU 裸机 RAM 约 8 MiB，job 区从 0x80010000 起，按每行字节数计算分块行数。
+        chunk = max(8, 6_000_000 // row_bytes)
         chunk = min(chunk, self.out_dim)
         for s in range(0, self.out_dim, chunk):
             e = min(s + chunk, self.out_dim)
             w = self.w_i8[s:e]
             ws = self.w_scale[s:e]
             for t in range(x2.shape[0]):
-                acc = run_vdot(w, x_i8[t])  # int32 [e-s]
+                acc = run_vdot(w, x_i8[t], mode)  # int32 [e-s]
                 out[t, s:e] = acc.astype(np.float32) * (x_scale[t] * ws)
 
 
@@ -117,7 +153,8 @@ def _silu(x: np.ndarray) -> np.ndarray:
 
 
 class Qwen2Model:
-    def __init__(self, model_dir: str, backend: str = "numpy", act_quant: str = "int8", max_pos: int = 4096):
+    def __init__(self, model_dir: str, backend: str = "numpy", act_quant: str = "int8",
+                 max_pos: int = 4096, weight_quant: str = "int8"):
         with open(os.path.join(model_dir, "config.json")) as f:
             cfg = json.load(f)
         self.cfg = cfg
@@ -130,11 +167,13 @@ class Qwen2Model:
         self.rope_theta = float(cfg.get("rope_theta", 1e6))
         self.backend = backend
         self.act_quant = act_quant
+        self.weight_quant = weight_quant
         self.recorder = None
 
         st = SafeTensors(os.path.join(model_dir, "model.safetensors"))
+        wq = dict(weight_quant=weight_quant)
         self.embed = QLinear("embed_tokens", st.get("model.embed_tokens.weight"),
-                             backend=backend, act_quant=act_quant)
+                             backend=backend, act_quant=act_quant, **wq)
         self.layers = []
         for i in range(self.n_layers):
             p = f"model.layers.{i}"
@@ -143,19 +182,22 @@ class Qwen2Model:
                     "input_norm": st.get(f"{p}.input_layernorm.weight"),
                     "post_norm": st.get(f"{p}.post_attention_layernorm.weight"),
                     "q": QLinear(f"{p}.self_attn.q_proj", st.get(f"{p}.self_attn.q_proj.weight"),
-                                 st.get(f"{p}.self_attn.q_proj.bias"), backend=backend, act_quant=act_quant),
+                                 st.get(f"{p}.self_attn.q_proj.bias"), backend=backend,
+                                 act_quant=act_quant, **wq),
                     "k": QLinear(f"{p}.self_attn.k_proj", st.get(f"{p}.self_attn.k_proj.weight"),
-                                 st.get(f"{p}.self_attn.k_proj.bias"), backend=backend, act_quant=act_quant),
+                                 st.get(f"{p}.self_attn.k_proj.bias"), backend=backend,
+                                 act_quant=act_quant, **wq),
                     "v": QLinear(f"{p}.self_attn.v_proj", st.get(f"{p}.self_attn.v_proj.weight"),
-                                 st.get(f"{p}.self_attn.v_proj.bias"), backend=backend, act_quant=act_quant),
+                                 st.get(f"{p}.self_attn.v_proj.bias"), backend=backend,
+                                 act_quant=act_quant, **wq),
                     "o": QLinear(f"{p}.self_attn.o_proj", st.get(f"{p}.self_attn.o_proj.weight"),
-                                 backend=backend, act_quant=act_quant),
+                                 backend=backend, act_quant=act_quant, **wq),
                     "gate": QLinear(f"{p}.mlp.gate_proj", st.get(f"{p}.mlp.gate_proj.weight"),
-                                    backend=backend, act_quant=act_quant),
+                                    backend=backend, act_quant=act_quant, **wq),
                     "up": QLinear(f"{p}.mlp.up_proj", st.get(f"{p}.mlp.up_proj.weight"),
-                                  backend=backend, act_quant=act_quant),
+                                  backend=backend, act_quant=act_quant, **wq),
                     "down": QLinear(f"{p}.mlp.down_proj", st.get(f"{p}.mlp.down_proj.weight"),
-                                    backend=backend, act_quant=act_quant),
+                                    backend=backend, act_quant=act_quant, **wq),
                 }
             )
         self.final_norm = st.get("model.norm.weight")
