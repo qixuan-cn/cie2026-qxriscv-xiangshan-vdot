@@ -1,0 +1,84 @@
+name: regression
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: 单元级回归（Python 模型 + C 交叉比对 + Verilator + 覆盖率）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 verilator
+          verilator --version
+          python3 --version
+
+      - name: 一键单元回归
+        run: bash scripts/run_unit_tests.sh
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-logs
+          path: docs/phase2/logs/
+          if-no-files-found: warn
+
+  lint:
+    name: 严格 lint（Verilator -Wall）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Verilator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator
+
+      - name: 运行 lint
+        run: |
+          mkdir -p build
+          verilator --lint-only -Wall \
+            --top-module VDot \
+            rtl/verilog/VDot.v 2>&1 | tee build/lint.log
+          # VDot.v 在 T4.1 已清零告警；若出现 %Warning 则失败
+          if grep -q '%Warning' build/lint.log; then
+            echo 'lint 出现告警'; exit 1;
+          fi
+
+  toolchain:
+    name: 工具链可用性（intrinsic + 汇编宏 + 算子库）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 RISC-V 工具链
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-riscv64-unknown-elf || \
+            sudo apt-get install -y gcc-riscv64-linux-gnu || true
+          which riscv64-unknown-elf-gcc || which riscv64-linux-gnu-gcc || echo "no-cross"
+
+      - name: 验证汇编宏编码
+        run: |
+          CC=$(which riscv64-unknown-elf-gcc || which riscv64-linux-gnu-gcc || true)
+          if [ -z "$CC" ]; then echo "无 RISC-V 交叉工具链，跳过"; exit 0; fi
+          if ! echo 'int x;' | "$CC" -march=rv64gcv -mabi=lp64d -x c -c - -o /dev/null 2>/dev/null; then
+            echo "该工具链不支持 rv64gcv，跳过编码校验"; exit 0
+          fi
+          OD=$(echo "$CC" | sed 's/gcc/objdump/')
+          printf '.include "include/vdot_macros.inc"\n.text\nVDOT_VV 3,1,2\nVDOT4X2_VV 12,4,5\nVTDOT_VV 13,10,11\n' > /tmp/m.S
+          "$CC" -march=rv64gcv -mabi=lp64d -c /tmp/m.S -o /tmp/m.o
+          "$OD" -d /tmp/m.o | tee /tmp/m.dis
+          grep -q 'fe2081d7' /tmp/m.dis || { echo 'VDOT_VV 编码错误'; exit 1; }
+          grep -q 'fa520657' /tmp/m.dis || { echo 'VDOT4X2_VV 编码错误'; exit 1; }
+          grep -q 'f6b506d7' /tmp/m.dis || { echo 'VTDOT_VV 编码错误'; exit 1; }
+          echo '汇编宏编码全部正确'

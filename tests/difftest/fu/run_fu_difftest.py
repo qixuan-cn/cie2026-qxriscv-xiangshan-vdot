@@ -24,6 +24,7 @@
 """
 import argparse
 import os
+import random
 import re
 import subprocess
 import sys
@@ -140,6 +141,9 @@ def main():
     ap.add_argument("--emu-timeout", type=int, default=1800)
     ap.add_argument("--nemu-timeout", type=int, default=300)
     ap.add_argument("--no-emu", action="store_true", help="跳过 emu，只做 ref+NEMU 自检")
+    ap.add_argument("--select", choices=["first", "boundary", "random"], default="first",
+                    help="用例挑选策略：first=按文件顺序；boundary=边界优先（TC-4B/4F）；random=按种子随机")
+    ap.add_argument("--seed", type=int, default=20261214, help="--select random 的随机种子")
     ap.add_argument("--inline-acc", action="store_true",
                     help="每条 vdot 后立即读回并累加，强制同一时刻只有 1 条 vdot 在飞")
     ap.add_argument("--dup-src", action="store_true",
@@ -179,6 +183,16 @@ def main():
 
     os.makedirs(args.work, exist_ok=True)
     all_cases = select_runnable(load_cases(args.vectors))
+    if args.select == "boundary":
+        # 边界优先：TC-4B*（极值/双结果/nibble 序）> TC-4F*（正/负/混合/零）> 其余
+        def rank(c):
+            cid = c["id"]
+            if cid.startswith("TC-4B"):
+                return 0
+            if cid.startswith("TC-4F"):
+                return 1
+            return 2
+        all_cases = sorted(all_cases, key=rank)
 
     report = []
     def emit(line=""):
@@ -206,7 +220,11 @@ def main():
         if args.cases % chain:
             emit(f"[skip] {MODE_NAMES[mode]} chain={chain}: {args.cases} 不是 {chain} 的整数倍")
             continue
-        cases = pool[: args.cases]
+        if args.select == "random":
+            rng = random.Random(args.seed)
+            cases = rng.sample(pool, args.cases) if len(pool) >= args.cases else pool[:]
+        else:
+            cases = pool[: args.cases]
         pairs = [(hex128_bytes(c["vs1"]), hex128_bytes(c["vs2"])) for c in cases]
         img, sym, data_off = fu_prog.build_fu_image(
             pairs, mode=mode, chain=chain, gap=args.gap, pad=args.pad,
