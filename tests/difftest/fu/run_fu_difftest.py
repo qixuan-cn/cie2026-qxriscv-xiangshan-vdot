@@ -140,8 +140,16 @@ def main():
     ap.add_argument("--emu-timeout", type=int, default=1800)
     ap.add_argument("--nemu-timeout", type=int, default=300)
     ap.add_argument("--no-emu", action="store_true", help="跳过 emu，只做 ref+NEMU 自检")
+    ap.add_argument("--dup-src", action="store_true",
+                    help="所有槽位加载同一用例但用不同寄存器对，用于区分加载问题与读取问题")
+    ap.add_argument("--same-src", action="store_true",
+                    help="chain>1 时所有 vdot 复用第一对源寄存器，用于区分源寄存器加载问题")
+    ap.add_argument("--gap", action="store_true",
+                    help="在背靠背 vdot 之间插入 vsetvli，用于定位 chain>1 失败的根因")
+    ap.add_argument("--pad", type=int, default=0,
+                    help="读回 vd 前插入的 nop 数，用于拉长 RAW 距离")
     ap.add_argument("--emu-no-diff", action="store_true",
-                    help="emu 侧改用 --no-diff（程序自打印累加器自校验）；长循环下 NEMU 参考模型的向量寄存器提交状态存在已知滞后，逐拍 difftest 会假报 v*_low mismatch")
+                    help="emu 侧改用 --no-diff（程序自打印累加器自校验），不看 difftest，用于与 --diff 交叉确认缺陷")
     args = ap.parse_args()
 
     configs = []
@@ -198,13 +206,19 @@ def main():
             continue
         cases = pool[: args.cases]
         pairs = [(hex128_bytes(c["vs1"]), hex128_bytes(c["vs2"])) for c in cases]
-        img, sym, data_off = fu_prog.build_fu_image(pairs, mode=mode, chain=chain)
+        img, sym, data_off = fu_prog.build_fu_image(
+            pairs, mode=mode, chain=chain, gap=args.gap, pad=args.pad,
+            same_src=args.same_src, dup_src=args.dup_src)
         tag = f"{MODE_NAMES[mode]}_c{chain}"
         image = os.path.join(args.work, f"fu_{tag}.bin")
         with open(image, "wb") as f:
             f.write(img)
 
-        exp_lo, exp_hi = ref_accumulator(cases, mode)
+        if args.same_src or args.dup_src:
+            # 同轮各条 vdot 的输入相同：结果相同，异或后为 0
+            exp_lo, exp_hi = 0, 0
+        else:
+            exp_lo, exp_hi = ref_accumulator(cases, mode)
         n_words = 2 if mode != MODE_INT8 else 1
         emit(f"--- {MODE_NAMES[mode]}  chain={chain}  cases={len(cases)}  "
              f"vdot={len(cases)}  image={len(img)}B  data_off={data_off} ---")
@@ -228,7 +242,9 @@ def main():
             # NEMU 映射 UART16550 @0x310b0000，香山 SimTop 映射 UART Lite THR
             # @0x40600004；同一镜像无法兼顾，故 emu 单独生成一版镜像。
             img_emu, _, _ = fu_prog.build_fu_image(
-                pairs, mode=mode, chain=chain, uart_mmio=mini_asm.UART_MMIO_EMU)
+                pairs, mode=mode, chain=chain, uart_mmio=mini_asm.UART_MMIO_EMU,
+                gap=args.gap, pad=args.pad, same_src=args.same_src,
+                dup_src=args.dup_src)
             emu_image = os.path.join(args.work, f"fu_{tag}_emu.bin")
             with open(emu_image, "wb") as f:
                 f.write(img_emu)

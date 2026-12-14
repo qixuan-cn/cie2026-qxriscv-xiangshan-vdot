@@ -43,6 +43,8 @@ MAX_CHAIN = 4
 ACC_LO = M.S4          # 20
 ACC_HI = M.S2          # 18
 TMP = M.T0
+# 每个加载用独立地址寄存器（a2-a7, t3, t4），避免复用同一寄存器造成 WAR 冒险
+ADDR = [12, 13, 14, 15, 16, 17, 28, 29]
 
 
 class FuAsm(M.Asm):
@@ -54,7 +56,8 @@ class FuAsm(M.Asm):
 
 
 def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
-                     uart_mmio=M.UART_MMIO):
+                     uart_mmio=M.UART_MMIO, gap=False, pad=0, same_src=False,
+                     dup_src=False):
     """连续 vdot 指令流。
 
     mode : 0=vdot.vv(INT8) 1=vdot4x2.vv(INT4) 2=vtdot.vv(三值)
@@ -82,24 +85,39 @@ def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
 
     a.label("loop")
     a.vsetvli(M.T1, M.X0, 0x00)      # e8, m1, tu, mu（见 mini_asm 中 AGNOSTIC 说明）
+    # 注意：vle8.v 的立即数字段是 nf/mew/mop/vm/lumop，不是地址偏移；
+    # 地址必须事先算进寄存器。这里为每个加载分配**独立地址寄存器**，
+    # 避免复用同一寄存器造成的 WAR 冒险把测试程序缺陷误判成 vdot 问题。
     for i in range(chain):
-        a.addi(M.T4, M.S1, 32 * i)
-        a.vle8_v(SRC1[i], M.T4, 0)
-        a.addi(M.T4, M.S1, 32 * i + 16)
-        a.vle8_v(SRC2[i], M.T4, 0)
+        if same_src and i > 0:
+            continue                 # 复用第一对源寄存器，不重复加载
+        idx = 0 if dup_src else i    # dup_src：所有槽位加载同一用例，但用不同寄存器
+        a.addi(ADDR[2 * i], M.S1, 32 * idx)
+        a.addi(ADDR[2 * i + 1], M.S1, 32 * idx + 16)
+    for i in range(chain):
+        if same_src and i > 0:
+            continue
+        a.vle8_v(SRC1[i], ADDR[2 * i], 0)
+        a.vle8_v(SRC2[i], ADDR[2 * i + 1], 0)
 
     for i in range(chain):           # 背靠背发射，目的寄存器互不相同
+        s1 = SRC1[0] if same_src else SRC1[i]
+        s2 = SRC2[0] if same_src else SRC2[i]
         if mode == 1:
-            a.vdot4x2_vv(DST[i], SRC1[i], SRC2[i])
+            a.vdot4x2_vv(DST[i], s1, s2)
         elif mode == 2:
-            a.vtdot_vv(DST[i], SRC1[i], SRC2[i])
+            a.vtdot_vv(DST[i], s1, s2)
         else:
-            a.vdot_vv(DST[i], SRC1[i], SRC2[i])
+            a.vdot_vv(DST[i], s1, s2)
+        if gap and i != chain - 1:
+            a.vsetvli(M.T1, M.X0, 0x00)   # 打断背靠背：插一条 vsetvli
 
     if mode == 0:
         a.vsetvli(M.T1, M.X0, 0x10)  # e32, m1 -> 元素 0 = vd[31:0]
     else:
         a.vsetvli(M.T1, M.X0, 0x18)  # e64, m1 -> 元素 0 = {r1, r0}
+    for _ in range(pad):             # 在读回前插入空操作，拉长 RAW 距离
+        a.addi(M.X0, M.X0, 0)
     for i in range(chain):
         a.vmv_x_s(TMP, DST[i])
         a.xor(ACC_LO, ACC_LO, TMP)
@@ -121,13 +139,16 @@ def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
     return a
 
 
-def build_fu_image(cases, mode=0, chain=1, uart_mmio=M.UART_MMIO):
+def build_fu_image(cases, mode=0, chain=1, uart_mmio=M.UART_MMIO, gap=False, pad=0,
+                   same_src=False, dup_src=False):
     """cases: [(vs1_bytes16, vs2_bytes16)] -> (image, sym, code_bytes)
 
     uart_mmio 按目标平台选择：NEMU 用 M.UART_MMIO，香山 emu 用 M.UART_MMIO_EMU。
     """
     return M.build_image(cases, program=lambda off, n:
-                         build_fu_program(off, n, mode, chain, uart_mmio=uart_mmio))
+                         build_fu_program(off, n, mode, chain, uart_mmio=uart_mmio,
+                                          gap=gap, pad=pad, same_src=same_src,
+                                          dup_src=dup_src))
 
 
 def _demo():

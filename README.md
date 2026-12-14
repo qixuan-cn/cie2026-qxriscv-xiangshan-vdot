@@ -119,13 +119,14 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 香山 emu 定向用例（系统级 INT8） | **7 / 7**，difftest 0 mismatch（2026-12-14 重建 emu 后复验） | [xs_emu_vdot_directed.log](docs/phase2/logs/xs_emu_vdot_directed.log) |
 | 香山 emu 非法配置（系统级） | **5 / 5** 触发 illegal-instruction（程序内自检，见测试报告 §8.1） | [xs_emu_vdot_illegal.log](docs/phase2/logs/xs_emu_vdot_illegal.log) |
 | 香山 emu INT4/三值双结果（系统级 B6） | **DUAL fails=00000000**：INT4 D0–D5 + 三值 T0–T5，r0/r1 + 高位零 + 哨兵全检 | [xs_emu_vdot_dual_directed.log](docs/phase2/logs/xs_emu_vdot_dual_directed.log) |
-| 程序级 FU difftest（D3/T1b） | 连续 vdot 流 3 配置 × 16 用例，ref/NEMU/emu 三层独立对拍 PASS；UART 基址按平台参数化。**发现并记录**香山整机集成边界：chain=4 背靠背写回竞争、64 用例长循环错位 | [06_fu_difftest.log](docs/phase3/06_fu_difftest.log)、[tests/difftest/fu/](tests/difftest/fu/README.md) |
+| 程序级 FU difftest（D3/T1b） | `chain=1` 3 配置 × 16 用例三层对拍 PASS。**发现真实缺陷**：多条 `vdot.vv` 在飞时写回丢失/重复（2 条 → `10 10`、3 条 → `78 60 60`），已最小复现并排除加载/延迟/测试程序三类原因 | [06_fu_difftest.log](docs/phase3/06_fu_difftest.log)、[tests/difftest/fu/](tests/difftest/fu/README.md)、[ar/12](ar/12_P0_chain根因定位记录.md) |
+| **C intrinsic 与汇编宏**（2026-12-14 新增） | `#include <riscv_vdot.h>` 即可用 `vdot.vv`，**无需修改 binutils/LLVM**；实测 `vle8.v v1,(a0)` 零额外搬运；`vdot=00000078`、`vtdot=00000008` 在 NEMU 上 PASS | [include/riscv_vdot.h](include/riscv_vdot.h)、[include/vdot_macros.inc](include/vdot_macros.inc)、[examples/vdot_demo.c](examples/vdot_demo.c)、[docs/toolchain.md](docs/toolchain.md) |
 | 香山 emu 实测加速比 | **9.8×**（对标量，8-lane 公平）/ **11.8×**（对 RVV 基线，16-lane，属上界），NITER=2000 | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、`docs/phase2/logs/xs_emu_perf_*.log` |
 | generic 综合 | **三模式** 7427 单元 / 356 FF；最长 R2R **25 级**；**≈10.1k–15.8k GE**（INT8 单模式对照 4187 / 172 / 25 级，≈5.3k–8.4k GE） | [06_yosys_synth_3mode.log](docs/phase4/06_yosys_synth_3mode.log)、[05_yosys_synth_int8_recheck.log](docs/phase4/05_yosys_synth_int8_recheck.log)（本机 `.tools/yosys` 可复跑） |
 | PDK 映射综合（55nm） | **15,653.52 µm²** / 4,936 单元 / 358 FF / **≈10.87k GE**（icsprout55 9T SVT，TT 1.2V/25°C）；门级回归 **3047/3047 PASS** | [07_yosys_synth_pdk55.log](docs/phase4/07_yosys_synth_pdk55.log)、[synth_pdk55.sh](scripts/synth_pdk55.sh) |
 | 波形 | `docs/phase2/waveform/vdot_unit.vcd` | — |
 
-> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 默认 3 配置 × 16 用例全 PASS；`int8:4` 背靠背写回竞争与 64 用例长循环错位两个香山集成边界如实记录、不作为 PASS 证据。
+> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；**`chain≥2` 存在已定位的写回缺陷（多条 vdot 在飞时结果丢失/重复），修复前不得宣称多条 vdot 在飞时结果正确，也不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。**
 
 ## RiscvTpu V1：从"一条指令"走向"一个 TPU"（已实现）
 
