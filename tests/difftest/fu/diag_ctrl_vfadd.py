@@ -17,7 +17,7 @@ def build(data_off, ncases, uart_mmio=M.UART_MMIO):
     a.addi(M.S3, M.S0, 0)
     a.addi(M.S1, M.S0, 16)
     a.set_addr(M.T2, uart_mmio)
-    a.addi(M.T0, M.X0, 0x200)
+    a.set_addr(M.T0, 0x2200)     # VS + FS 都要开，否则浮点/向量指令非法
     a.csrs(M.CSR_MSTATUS, M.T0)
     a.vsetvli(M.T1, M.X0, 0x10)   # e32 m1
     a.addi(12, M.S1, 0)
