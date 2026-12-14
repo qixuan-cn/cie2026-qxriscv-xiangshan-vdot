@@ -8,6 +8,18 @@
 - 交付范围：环境验证 → 指令语义与 RTL 实现 → NEMU 协同仿真与性能分析
 - 后续演进：**RiscvTpu V1 → V1.5 → V2.0**（tile 级 TPU，含系统外壳与四 tile 集群，见下文）
 
+## 阅读路径：主线与扩展
+
+本仓库内容分三层，**主线证据闭环，扩展独立成章、不替换主线结论**：
+
+| 层次 | 内容 | 对应章节 | 定位 |
+|---|---|---|---|
+| **主线（赛事必交 M1–M5）** | 环境部署 → `vdot` 三指令语义/RTL → NEMU 协同 → 香山 emu 集成与加速比 → 综合评估 | §差异化创新、§综合结果、§项目状态、§复现 | 赛事评分直接依据，全部证据已入库 |
+| **扩展一：架构延伸** | RiscvTpu V1 / V1.5 / V2.0：把寄存器级点积延伸到 tile 级矩阵引擎，含系统外壳与四 tile 集群 | §RiscvTpu V1 / V1.5 / V2.0 | 回答"一条指令如何放大成一个 TPU"，不新增 opcode |
+| **扩展二：应用验证** | VDOT-LLM：用 `vdot.vv` 承载 Qwen2.5-0.5B-Instruct 线性层 | §VDOT-LLM | 回答"这条指令在真实模型里有没有用" |
+
+> 答辩讲述顺序建议：先主线（指令 → RTL → 香山 emu → 加速比 → 面积），再按时间余量展开两个扩展；数值口径统一按 §数值口径速查卡。
+
 ## 差异化创新（一句话）
 
 本设计走**双结果双累加流**（一条指令产出两个独立 8-lane 部分和）与 **BitNet b1.58 三值融合**（16 MAC/指令、零乘法器、权重相对 INT8 4× 压缩），且不修改既有 VFu 与调度器。
@@ -53,6 +65,24 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 
 **VDOT-LLM 应用验证（2026-11-30）**：`vdot-llm` 分支（已合入 `main`）用 Qwen2.5-0.5B-Instruct 验证 `vdot.vv` 的端侧推理能力。线性层全部为 INT8 W8A8（权重按输出通道、激活按 token 向量量化，`int8×int8→int32`），算术口径与 `vdot8` 内核一致；NumPy 后端端到端生成 17 token 连贯中文；真实权重/激活下 NEMU 裸机内核 5 个目标逐位一致（`max_abs_diff=0`）；解码步可切到 NEMU 逐 matvec 执行 `vdot.vv`（约 63 s/token，token 与 NumPy 一致）。诚实边界：完整权重 943 MiB 装不进 NEMU 8 MiB 裸机 RAM，采用“NumPy 预填充 + 解码按步路由 NEMU”，不是整模型在 NEMU 内一次性跑完。
 
+## 数值口径速查卡（三模式对照）
+
+所有数字来自同一套向量集（3047 条）与同一流程，口径如下；**不得把单元级数字外推为整程序实测**：
+
+| 口径 | `vdot.vv`（INT8） | `vdot4x2.vv`（INT4） | `vtdot.vv`（三值） | RVV 基线（对照） |
+|---|---|---|---|---|
+| 操作语义 | 8×int8 × 8×int8 | 每字节 2×int4，共 16 MAC | vs1 8×int8 激活 × vs2 16×2-bit 码 | `vmul.vv` + `vredsum.vs`（多指令） |
+| 单 MAC 位宽 | 8×8→16-bit 有符号 | 4×4→12-bit 有符号（存 12-bit） | 9-bit 有符号（码 01→+a / 10→−a / 00,11→0） | 8×8→16-bit 有符号 |
+| 累加器 | 单 20-bit 有符号树 | 双 12-bit 树（r0/r1 独立） | 双 12-bit 树（r0/r1 独立） | 通用向量寄存器 |
+| 结果落点 | `vd[31:0]`，高 96 bit 恒零 | `vd[31:0]=r0`、`vd[63:32]=r1`，高位零 | 同 INT4 | 元素 0 |
+| MAC / 指令 | 8 | 16 | 16 | 8（需多条指令） |
+| 单元级延迟 / 吞吐 | 3 cycle / 1.0 inst·cycle⁻¹ | 同左 | 同左 | 6.00 cyc/iter（RVV，16-lane） |
+| 香山 emu 实测加速比 | **9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV，16-lane，属上界）** | 单元级 16 MAC/cycle；整程序实测见 B6 收口日志 | 同左 | 4.96 cyc/iter（标量，8-lane） |
+| 面积代价（generic） | 4187 单元 / 172 FF | 三模式合计 7427 / 356（+77.4% 单元） | 同左 | — |
+| 55nm PDK 映射面积 | — | 三模式 **15,653.52 µm² / 4,936 单元 / 358 FF** | 同左 | — |
+
+口径要点：① 累加器统一按**有符号**解释，INT8 20-bit 保证 `(-128)×8·(-128)×8 = 131072` 不截断；② INT4/三值共用同一组双 12-bit 归约树，三值通路用 9-bit lane 实现"零乘法器"；③ 加速比对标时，RVV 取 16-lane 是**上界**而非等算力对照，与标量 8-lane 公平口径必须分别报；④ PDK 面积是**逻辑综合**结果，不含布局布线/线面积/SRAM，无时序签核。
+
 ## 项目状态
 
 | 阶段 | 内容 | 状态 |
@@ -86,14 +116,16 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 单元级时序实测 | 3 cycle / 1.0 inst·cycle⁻¹（1024 条背靠背；全量 3047 条总 21588 cycles） | [03_unit_test.log](docs/phase2/logs/03_unit_test.log) |
 | 严格 lint | **0 告警 0 错误**（`-Wall`） | [02_verilator_lint.log](docs/phase4/02_verilator_lint.log) |
 | 香山 Scala 编译（三模式） | **PASS**：`mill -i xiangshan.compile`，573 任务 0 error | `build/xs-work/XiangShan` |
-| 香山 emu 定向用例（系统级） | **7 / 7**，difftest 0 mismatch | [xs_emu_vdot_directed.log](docs/phase2/logs/xs_emu_vdot_directed.log) |
+| 香山 emu 定向用例（系统级 INT8） | **7 / 7**，difftest 0 mismatch（2026-12-14 重建 emu 后复验） | [xs_emu_vdot_directed.log](docs/phase2/logs/xs_emu_vdot_directed.log) |
 | 香山 emu 非法配置（系统级） | **5 / 5** 触发 illegal-instruction（程序内自检，见测试报告 §8.1） | [xs_emu_vdot_illegal.log](docs/phase2/logs/xs_emu_vdot_illegal.log) |
+| 香山 emu INT4/三值双结果（系统级 B6） | **DUAL fails=00000000**：INT4 D0–D5 + 三值 T0–T5，r0/r1 + 高位零 + 哨兵全检 | [xs_emu_vdot_dual_directed.log](docs/phase2/logs/xs_emu_vdot_dual_directed.log) |
+| 程序级 FU difftest（D3/T1b） | 连续 vdot 流 3 配置 × 16 用例，ref/NEMU/emu 三层独立对拍 PASS；UART 基址按平台参数化。**发现并记录**香山整机集成边界：chain=4 背靠背写回竞争、64 用例长循环错位 | [06_fu_difftest.log](docs/phase3/06_fu_difftest.log)、[tests/difftest/fu/](tests/difftest/fu/README.md) |
 | 香山 emu 实测加速比 | **9.8×**（对标量，8-lane 公平）/ **11.8×**（对 RVV 基线，16-lane，属上界），NITER=2000 | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、`docs/phase2/logs/xs_emu_perf_*.log` |
 | generic 综合 | **三模式** 7427 单元 / 356 FF；最长 R2R **25 级**；**≈10.1k–15.8k GE**（INT8 单模式对照 4187 / 172 / 25 级，≈5.3k–8.4k GE） | [06_yosys_synth_3mode.log](docs/phase4/06_yosys_synth_3mode.log)、[05_yosys_synth_int8_recheck.log](docs/phase4/05_yosys_synth_int8_recheck.log)（本机 `.tools/yosys` 可复跑） |
 | PDK 映射综合（55nm） | **15,653.52 µm²** / 4,936 单元 / 358 FF / **≈10.87k GE**（icsprout55 9T SVT，TT 1.2V/25°C）；门级回归 **3047/3047 PASS** | [07_yosys_synth_pdk55.log](docs/phase4/07_yosys_synth_pdk55.log)、[synth_pdk55.sh](scripts/synth_pdk55.sh) |
 | 波形 | `docs/phase2/waveform/vdot_unit.vcd` | — |
 
-> **表述约束**：可以宣称"`vdot` 已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证，并取得实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。
+> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 默认 3 配置 × 16 用例全 PASS；`int8:4` 背靠背写回竞争与 64 用例长循环错位两个香山集成边界如实记录、不作为 PASS 证据。
 
 ## RiscvTpu V1：从"一条指令"走向"一个 TPU"（已实现）
 
@@ -268,7 +300,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 
 演示视频：`submission_bundle/03_项目演示视频/阶段六_VDOT_LLM端侧推理_解说字幕版.mp4`（4:25.3，10 个场景，真实日志/源码/表格）；生成脚本 [scripts/make_vdot_llm_video.py](scripts/make_vdot_llm_video.py)。
 
-## 当前环境（2026-11-01）
+## 当前环境（2026-12-14 更新）
 
 工作区已迁移到 `/home/dbqxxs/xsriscv/cieriscv`，主机为 Debian 13 / 48 核 / 31 GiB。工具可用性决定哪些证据能复跑：
 
@@ -279,7 +311,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | NEMU（`.tools/nemu`，`a683e0b` + 补丁） | 可用 | 3032 条三模式自测、4551 字 RTL↔NEMU diff、基线计数 |
 | yosys | **可用**（0.52-2 deb 解包到 `.tools/yosys`） | 三模式 generic 综合、逻辑深度 |
 | RISC-V GCC（`.tools/riscv`） | **可用** | `riscv-none-elf-gcc` 15.2.0；阶段一裸机镜像 |
-| 香山源码 + emu（`build/xs-work/XiangShan`） | **可用** | 香山 `16ae9dd`；`build/emu` 已构建，阶段一 hello / vadd 波形已复跑 |
+| 香山源码 + emu（`build/xs-work/XiangShan`） | **可用** | 香山 `16ae9dd`；`build/emu` 于 2026-12-14 以修复后的 20-bit INT8 累加器重建（`EXIT=0`，108,267,176 B）；hello / vadd、INT8 定向 7/7、非法 5/5、INT4/三值双结果 DUAL 0 fail 均已复跑 |
 | JDK / mill（`.tools/`） | **可用** | Temurin 21.0.13 / mill 0.12.3；香山 RTL 生成 |
 | Chisel 工具链 | **可用** | Chisel 6.6.0 + firtool 1.62.1（本地 coursier 缓存），`rtl/chisel` 已编译并生成 SystemVerilog |
 
@@ -398,6 +430,26 @@ bash scripts/run_all.sh    # 任一步失败即返回非 0；末行打印 ALL : 
 
 依赖：`python3`、`gcc`、Verilator（脚本依次探测 `verilator-inst/`、`.tools/verilator/`、系统 PATH），NEMU 已构建于 `.tools/nemu/build/`。
 
+**程序级 FU difftest（2026-12-14 新增）** 与系统级 emu 复跑：
+
+```bash
+# 程序级 FU difftest：默认 3 配置 × 16 用例，ref/NEMU/emu 三层对拍
+python3 tests/difftest/fu/run_fu_difftest.py
+
+# 系统级 emu（INT8 定向 / 非法 / INT4+三值双结果 / 四内核 perf）
+bash tests/phase2/xs_emu/build.sh
+bash tests/phase2/xs_emu/run_emu.sh
+
+# 香山 RTL + emu 从源码重建（约 2 h；需完整工具链 PATH）
+cd build/xs-work/XiangShan
+export JAVA_HOME=/home/dbqxxs/xsriscv/cieriscv/.tools/jdk
+export NOOP_HOME=$PWD
+export PATH="$JAVA_HOME/bin:/home/dbqxxs/xsriscv/cieriscv/.tools/bin:/home/dbqxxs/xsriscv/cieriscv/.tools/verilator/bin:$PATH"
+make -j12 emu JVM_XMX=12G
+```
+
+> 完整修复过程（根因、四道环境障碍、UART 参数化、两个集成边界）见 [ar/10_2026-12-14修复与全项闭环记录.md](ar/10_2026-12-14修复与全项闭环记录.md)。
+
 > 工作区迁移后，`build/obj_dir` 里残留的 Makefile 会写死旧目录的绝对路径，导致构建报"没有规则可制作目标"。[scripts/build_sim.sh](scripts/build_sim.sh) 会自动识别并清理这类陈旧产物，无需手工删除 `build/`。
 
 预期输出：
@@ -501,7 +553,7 @@ build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-token
 |---|---|
 | 工作区 | `/home/dbqxxs/xsriscv/cieriscv`（2026-11-01 迁移到当前主机） |
 | xs-env | 未装官方镜像；`.tools/` 手工等价部署（Temurin JDK 21.0.13、mill 0.12.3、xPack GCC 15.2.0、Verilator 5.034） |
-| XiangShan | `16ae9ddcda54fc9a2fddffad73174cf793ac7814`（2025-04-03，昆明湖 V2 基线快照：V2/V3 共同祖先提交，`DefaultConfig` 构建，未启用 V3 配置）+ `patches/xiangshan-vdot.patch`；子模块见 [env.md](docs/phase1/env.md) §5.1 |
+| XiangShan | `16ae9ddcda54fc9a2fddffad73174cf793ac7814`（2025-04-03，昆明湖 V2 基线快照：V2/V3 共同祖先提交，`DefaultConfig` 构建，未启用 V3 配置）+ `patches/xiangshan-vdot.patch`（2026-12-14 重生成，5 文件 +168/−7，含 INT8 20-bit 累加修复）；子模块见 [env.md](docs/phase1/env.md) §5.1 |
 | RISC-V GCC | xPack `riscv-none-elf-gcc` 15.2.0 / objcopy 2.45（`.tools/riscv`） |
 | difftest 参考模型 | `ready-to-run/riscv64-nemu-interpreter-so`（626,696 B） |
 | NEMU | `a683e0b`（XiangShan 版源码）+ `patches/nemu-vdot.patch` |

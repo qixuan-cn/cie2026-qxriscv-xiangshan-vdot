@@ -1,0 +1,47 @@
+==============================================================================
+程序级 FU difftest —— 连续 vdot 指令流
+用例库   : tests/vectors/vdot_vectors.txt
+NEMU     : /home/dbqxxs/xsriscv/cieriscv/.tools/nemu/build/riscv64-nemu-interpreter
+emu      : /home/dbqxxs/xsriscv/cieriscv/build/xs-work/XiangShan/build/emu
+NEMU .so : /home/dbqxxs/xsriscv/cieriscv/.tools/nemu/build/riscv64-nemu-interpreter-so
+每配置用例: 16（必须是 chain 的整数倍）
+==============================================================================
+
+--- int8  chain=1  cases=16  vdot=16  image=848B  data_off=320 ---
+    ref : acc_lo=fffd6a97
+    nemu: rc=0 good=True words=fffd6a97 0.01s -> PASS
+    emu : rc=0 good=True bad=False mismatch=0 words=fffd6a97 304.7s -> PASS
+
+--- int8  chain=4  cases=16  vdot=16  image=944B  data_off=416 ---
+    ref : acc_lo=fffd6a97
+    nemu: rc=0 good=True words=fffd6a97 0.02s -> PASS
+    emu : rc=1 good=False bad=False mismatch=0 words=- 284.8s -> FAIL
+      |  0: tdata1: 0xf000000000000000 tdata2: 0x0000000000000000 tdata3: 0x0000000000000000
+      |  1: tdata1: 0xf000000000000000 tdata2: 0x0000000000000000 tdata3: 0x0000000000000000
+      |  2: tdata1: 0xf000000000000000 tdata2: 0x0000000000000000 tdata3: 0x0000000000000000
+      |  3: tdata1: 0xf000000000000000 tdata2: 0x0000000000000000 tdata3: 0x0000000000000000
+      |  4: tdata1: 0x0000000000000000 tdata2: 0x0000000000000000 tdata3: 0x0000000000000000
+      | privilegeMode: 3
+      | v14_low different at pc = 0x00800000a0, right= 0x00000000ffff47f3, wrong = 0x00000000ffffbeb9
+      | v15_low different at pc = 0x00800000a0, right= 0x0000000000000000, wrong = 0x00000000ffff47f3
+      | Core 0: ABORT at pc = 0x80000098
+      | Core-0 instrCnt = 67, cycleCnt = 8,609, IPC = 0.007783
+      | Seed=0 Guest cycle spent: 8,612 (this will be different from cycleCnt if emu loads a snapshot)
+      | Host time spent: 284,698ms
+
+--- int4x2  chain=1  cases=16  vdot=16  image=1056B  data_off=528 ---
+    ref : acc_lo=fffffc0f  acc_hi=fffffea8
+    nemu: rc=0 good=True words=fffffc0f/fffffea8 0.01s -> PASS
+    emu : rc=0 good=True bad=False mismatch=0 words=fffffc0f/fffffea8 322.1s -> PASS
+
+--- vtdot  chain=1  cases=16  vdot=16  image=1040B  data_off=512 ---
+    ref : acc_lo=fffffbc7  acc_hi=fffff802
+    nemu: rc=0 good=True words=fffffbc7/fffff802 0.01s -> PASS
+    emu : rc=0 good=True bad=False mismatch=0 words=fffffbc7/fffff802 291.0s -> PASS
+
+==============================================================================
+配置数        : 4
+累计用例      : 64（连续发射的 vdot 指令 64 条）
+FAIL 数       : 1
+RESULT        : FAIL
+==============================================================================

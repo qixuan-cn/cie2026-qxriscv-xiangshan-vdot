@@ -11,8 +11,12 @@
 
 程序行为（对每条用例）：
     vsetvli e8,m1 -> vle8.v v1/v2 -> vdot.vv -> vsetvli e32,m1 -> vmv.x.s
-    -> 把 vd[31:0] 打印成 8 个十六进制字符 + 换行（UART16550 MMIO 0x310b0000）
+    -> 把 vd[31:0] 打印成 8 个十六进制字符 + 换行（UART 基址由 uart_mmio 参数指定）
 正常结束时 a0=0 并执行 nemu_trap。
+
+UART 基址：NEMU 侧 UART16550 MMIO = 0x310b0000；香山 SimTop UART Lite THR
+= 0x40600004。同一镜像无法同时满足两者，故 build_program(..., uart_mmio=...)
+把基址作为汇编期参数，由调用方按目标平台选择。
 
 编码依据：RISC-V 非特权手册 / RVV 1.0；NEMU (`src/isa/riscv64/instr/rvv/decode.h`)
 的译码表作为第二重交叉校验。
@@ -20,7 +24,8 @@
 import struct
 
 BASE_DEFAULT = 0x80000000
-UART_MMIO = 0x310B0000
+UART_MMIO = 0x310B0000       # NEMU UART16550 MMIO
+UART_MMIO_EMU = 0x40600004   # 香山 SimTop UART Lite THR（emu 侧）
 CASE_SIZE = 32          # 16B vs1 + 16B vs2
 HEXTAB = b"0123456789abcdef"
 CSR_MSTATUS = 0x300
@@ -96,6 +101,17 @@ class Asm:
             v = sym[imm] - pc if isinstance(imm, str) else imm
             return i_type(0x13, rd, 0, rs1, v)
         self._insn(f)
+
+    def set_addr(self, rd, value):
+        """把 32 位立即数装进寄存器：lui + 带符号扩展的 addi。
+
+        UART 基址 0x40600004 的低 12 位非零，单纯 lui 会丢掉 +4 偏移。
+        """
+        lo = value & 0xFFF
+        hi = (value >> 12) + (1 if lo >= 0x800 else 0)
+        self.lui(rd, hi)
+        if lo:
+            self.addi(rd, rd, lo - 0x1000 if lo >= 0x800 else lo)
 
     def andi(self, rd, rs1, imm):
         self._insn(lambda sym, pc, rd=rd, rs1=rs1, imm=imm: i_type(0x13, rd, 7, rs1, imm))
@@ -254,7 +270,7 @@ def _align(n, a):
     return (n + a - 1) // a * a
 
 
-def build_program(data_off, ncases, mode=0, verdict_reg=A0):
+def build_program(data_off, ncases, mode=0, verdict_reg=A0, uart_mmio=UART_MMIO):
     """构造自测程序。data_off = 数据区相对 BASE 的字节偏移。
 
     mode: 0=vdot.vv(INT8)，1=vdot4x2.vv(INT4)，2=vtdot.vv(BitNet 三值)。
@@ -267,7 +283,7 @@ def build_program(data_off, ncases, mode=0, verdict_reg=A0):
     a.addi(S0, S0, data_off)       # s0 = &hextab
     a.addi(S3, S0, 0)              # s3 = &hextab
     a.addi(S1, S0, 16)             # s1 = &cases
-    a.lui(T2, UART_MMIO >> 12)     # t2 = UART MMIO 基址
+    a.set_addr(T2, uart_mmio)      # t2 = UART 基址（含低 12 位偏移，按平台选择）
     # 裸机复位后 mstatus.VS=Off，向量指令一律非法；先把 VS 置为 Initial
     a.addi(T0, X0, 0x200)          # mstatus.VS[10:9] = 0b01
     a.csrs(CSR_MSTATUS, T0)

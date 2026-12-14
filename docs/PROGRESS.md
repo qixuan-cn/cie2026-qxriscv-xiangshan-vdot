@@ -14,7 +14,7 @@
 | 团队 | qxriscv（2–3 人） |
 | 工作区 | `/home/dbqxxs/xsriscv/cieriscv`（2026-11-01 迁移至当前主机） |
 | 计划基线 | [ipd/03 开发计划](file:///home/dbqxxs/xsriscv/cieriscv/ipd/03_开发计划_WBS与里程碑.md)（D1–D20 / M1–M5） |
-| 最后更新 | 2026-11-08 |
+| 最后更新 | 2026-12-14 |
 
 ---
 
@@ -26,7 +26,7 @@
 | M2 | vdot 指令族 RTL + 单元验证 | TR3 | D10 | **完成** | 100%（三模式 3047/3047 PASS；行覆盖率 55/55 = 100%；Chisel 版编译并生成 RTL，同向量等价回归 3047/3047） |
 | M3 | 香山内集成 + 汇编级正/负/边界测试 | TR4 | D12 | **完成** | 100%（`vdot` 接入 VFEX0；定向 7/7 difftest 0 mismatch，非法 5/5；见 `docs/phase2/logs/xs_emu_*.log`） |
 | M4 | NEMU 扩展 + 协同仿真 | TR4 | D15 | **完成** | 100%（三模式 3032 用例 / 4551 结果字 / 0 mismatch；三模式 boundary 全 PASS） |
-| M5 | 基线与加速比 + 提交 | TR6/ADCP | D20 | 进行中 | 98%（基线与协同仿真全绿；**香山 emu 实测加速比 9.8×（对标量，8-lane 公平）/11.8×（对 RVV，16-lane，属上界）已完成**；三模式 generic 综合 7427 单元 / 356 FF / 25 级；**55nm PDK 映射面积 15,653.52 µm²**；仅剩提交动作待批准） |
+| M5 | 基线与加速比 + 提交 | TR6/ADCP | D20 | **完成**（技术侧） | 100%（基线与协同仿真全绿；**香山 emu 实测加速比 9.8×/11.8×**；三模式 generic 综合 7427/356/25；**55nm PDK 映射 15,653.52 µm²**；INT4/三值系统级 emu 双结果用例 B6 已闭环。**PR 提交按用户要求暂不执行**） |
 
 ## 2. 官方交付要求对照
 
@@ -66,7 +66,8 @@
 | T3.8 | 香山内集成（VFU） | 香山源码改动 | 完成 | 香山 `16ae9dd` + emu | I1–I7 完成（`FuType.vdot`/`VecDecoder`/`VdotCfg`/`VDotUnit`/VFEX0）；RTL 重生成 + emu 重建；定向 7/7、非法 5/5 |
 | T3.10 | 香山 emu 汇编级用例（正/负/边界） | `tests/phase2/xs_emu/*.S` | 完成 | T3.8 | `vdot_directed.S`（7 用例：正/负/极值/符号交替/vl=8/vl=0）difftest 0 mismatch；`vdot_illegal.S`（5 类非法配置）5/5 |
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
-| T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +157/−7；emu 重跑列为 B6 |
+| T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
+| T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（默认 3 配置）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：默认 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化。`int8:4` 背靠背写回竞争（4 配置诊断日志 `06_fu_difftest_diff16.log` 中唯一 FAIL）与 64 用例长循环错位两个香山集成边界已诚实记录、不列为 PASS |
 | T3.9 | 阶段一（环境/hello/vadd 波形） | 日志 + 波形 + 文档 | 完成 | xs-env | `docs/phase1/logs/01–04`、`wave/vadd_pipeline_wave.png`、`vadd_wave.md`；emu 构建 EXIT=0 |
 | T4.1 | RTL 死逻辑清理与严格 lint 门禁 | `VDot.v` 修订 | 完成 | T2.2 | `02_verilator_lint.log`：4 告警 → **0** |
 | T4.2 | generic 综合与逻辑深度评估 | 综合日志 | 完成（三模式） | T4.1 | `06_yosys_synth_3mode.log`：7427 单元 / 356 FF / 最长路径 25 级；INT8 对照 `05_yosys_synth_int8_recheck.log`：4187 / 172 / 25 |
@@ -87,9 +88,9 @@
 | B3 | 真实加速比 | — | — | **已关闭（2026-11-03）**：emu 实测 9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV，16-lane，属上界），见 `perf_analysis.md` §6 |
 | B4 | PDK 面积/时序签核 | 工艺库 + STA | 环境允许 | **面积已关闭（2026-11-30）**：icsprout55 55nm 映射 **15,653.52 µm² / 4,936 单元 / 358 FF**；**时序仍待做**（ns/GHz 需布局布线 + STA） |
 | B5 | 三模式综合面积 | yosys 环境 + 三模式 `VDot.v` | 有 yosys | **已关闭（2026-11-10）**：`.tools/yosys`（0.52-2）实跑，7427 单元 / 356 FF / 25 级，见 `docs/phase4/06_yosys_synth_3mode.log` |
-| B6 | INT4/三值系统级 emu | emu 全量重建（约 75 min） | 有余量机器时间 | 复用 `tests/phase2/xs_emu/*.S` 增加三条指令用例并跑 difftest |
+| B6 | INT4/三值系统级 emu | — | — | **已关闭（2026-12-14）**：重建 RTL + emu 后，`vdot_dual_directed.S`（INT4 D0–D5 + 三值 T0–T5，双结果 r0/r1 + 高位零 + 哨兵）在香山 emu + NEMU difftest 上 **DUAL fails=00000000**、`HIT GOOD TRAP`；日志 `docs/phase2/logs/xs_emu_vdot_dual_directed.log` |
 
-> **表述口径（2026-11-30 更新）**：三模式（INT8/INT4/三值）的**单元级 + NEMU + Chisel** 证据已闭环；系统级 emu 仍只有 INT8 实测。可以宣称"`vdot` 指令族在模块级与 NEMU 协同层完成三模式验证，INT8 在香山 emu + difftest 环境取得实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。不得把 INT4/三值的单元级数字外推为整程序实测，也不得宣称 PDK 级**时序**签核、真实频率绝对性能与 FPGA/流片结果。
+> **表述口径（2026-12-14 更新）**：三模式（INT8/INT4/三值）的**单元级 + NEMU + Chisel + 香山 emu 系统级**证据已闭环。可宣称"`vdot` 三模式在模块级、NEMU 协同层与香山 emu + difftest 完成验证；INT8 定向 7/7、非法 5/5、INT4/三值双结果 D0–D5/T0–T5 全 PASS；INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。不得把单元级 MAC/cycle 外推为整程序加速比，不得宣称 PDK 级**时序**签核、真实频率绝对性能与 FPGA/流片结果。程序级 FU difftest 默认 3 配置 × 16 用例全 PASS；chain=4 背靠背写回竞争与 64 用例长循环错位两个香山整机集成边界已如实记录、不作为 PASS 证据。
 
 ## 5. 当前环境复跑记录（2026-11-08 / 2026-11-02 / 2026-11-03）
 
@@ -160,6 +161,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-14 | 修复 INT8 累加截断缺陷（香山 `VDotUnit.scala` 原用 `reduce(_ + _)` 推断 16 bit，使 `(-128)×8·(-128)×8=131072` 截为 0），改 20-bit `toWidth` 折叠并同步 `patches/xiangshan-vdot.patch`（5 文件 +168/−7）；重生成 RTL（`VDotUnit.sv` 中 `_sum8_T_50` 为 20 bit）+ 重建 emu（`EXIT=0`）；UART 基址参数化（`mini_asm.set_addr`），修复 NEMU `0x310b0000` 与香山 `0x40600004` 镜像不兼容；系统级 emu 全绿：定向 7/7、非法 5/5、**INT4/三值双结果 DUAL fails=00000000（B6 关闭）**、4 个 perf `OK`；程序级 FU difftest（`tests/difftest/fu/`，D3/T1b）默认 3 配置 × 16 用例三层对拍 PASS；`int8:4` 背靠背写回竞争与 64 用例长循环错位两个香山集成边界如实记录；README 加主线/扩展阅读路径 + 数值口径卡，新增 `docs/submission/答辩问答准备.md`（15 题）；M5 技术侧 100%（PR 按用户要求暂不提交） |
 | 2026-11-30 | 关闭 B4 面积部分：接入浙江创新 `icsprout55-pdk`（ICS55 v2，9T SVT，TT 1.2V/25°C NLDM），用 Yosys 0.52 + ABC 对三模式 `VDot.v` 做标准单元映射，得 **15,653.52 µm² / 4,936 单元 / 358 FF（≈10.87k GE）**，时序单元占 16.47%；映射后门级网表跑完整向量集 **3047/3047 PASS**，与 RTL 输出逐项一致（21,588 cycles）；新增 `scripts/synth_pdk55.sh`、`docs/phase4/07_yosys_synth_pdk55.log`；`release_report.md` 新增 §3.4 并更新 B4/B5、README、PROGRESS、phase2/3 文档与答辩 PPT 面积口径 |
 | 2026-11-08 | 三模式差异化落地（T2.7/T3.12/T4.8）：新增 `vdot4x2.vv`（INT4 打包、双结果双累加流）与 `vtdot.vv`（BitNet b1.58 三值、无乘法器、双结果）；RTL/Chisel/Python/C/NEMU/香山译码与 `VDotUnit` 全系列同步；单元回归 3047/3047、覆盖率 55/55、NEMU 3032 用例/4551 字 0 fail、Chisel 3047/3047、香山 Scala 编译 573 任务 0 error；`design.md` 升至 v1.3（新增 §3 BitNet 融合章与 §3.7–§3.9 融合评审：量化前端边界、1.58-bit 打包密度取舍、理念映射矩阵）、`test_report.md` v1.3、`perf_analysis.md` 新增 §6.5、`release_report.md`/README 同步三模式口径；`patches/nemu-vdot.patch` 170 行、`patches/xiangshan-vdot.patch` 5 文件 +157/−7；提交包技术文档/证明材料/源码快照 PDF 与 zip 全部按三模式重生成 |
 | 2026-11-06 | 阶段二新增 2-7「香山集成补丁与脚本」步骤（`apply_xiangshan_patch.sh check` + 补丁 numstat），步骤增至 26 个、截图 54 张；四阶段全部生成中文解说字幕版（`*_narrated.mp4` + `.srt`，AAC 音轨、硬字幕落底部黑边），统一由 `scripts/make_stage_narration.py` 生成；提交包视频位换为四段解说版并移除原版，索引见 `doc/operation_record/README.md` |

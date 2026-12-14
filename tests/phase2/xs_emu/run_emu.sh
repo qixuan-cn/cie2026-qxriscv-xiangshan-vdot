@@ -17,7 +17,7 @@ mkdir -p "$LOG"
 [ -x "$EMU" ]  || { echo "缺少 emu: $EMU"; exit 1; }
 [ -f "$DIFF" ] || { echo "缺少 NEMU .so: $DIFF"; exit 1; }
 
-for name in vdot_directed vdot_illegal perf_empty perf_vdot perf_rvv perf_scalar; do
+for name in vdot_directed vdot_illegal vdot_dual_directed perf_empty perf_vdot perf_rvv perf_scalar; do
   echo "===== $name ====="
   # 说明：本 emu 的 difftest 在“陷阱指令”上存在参考模型侧的状态滞后——DUT 提交
   # mepc/mcause/mstatus 后，NEMU 参考模型在同一比较点仍为旧值，导致 CSR 误报
@@ -32,6 +32,6 @@ for name in vdot_directed vdot_illegal perf_empty perf_vdot perf_rvv perf_scalar
     > "$LOG/xs_emu_$name.log" 2>&1
   rc=$?
   echo "EXIT=$rc"
-  grep -aE "HIT GOOD TRAP|HIT BAD TRAP|instrCnt|PERF result|DIRECTED|ILLEGAL|mismatch" \
+  grep -aE "HIT GOOD TRAP|HIT BAD TRAP|instrCnt|PERF result|DIRECTED|DUAL|ILLEGAL|mismatch" \
     "$LOG/xs_emu_$name.log" | sed 's/\x1b\[[0-9;]*m//g' | tail -8
 done

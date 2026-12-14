@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 
 FLAGS="-march=rv64gcv -mabi=lp64d -nostdlib -nostartfiles -fno-pic -mcmodel=medany -T $ROOT/tests/phase1/link.ld"
 
-for name in vdot_directed vdot_illegal; do
+for name in vdot_directed vdot_illegal vdot_dual_directed; do
   "$CC" $FLAGS -o "$OUT/$name.elf" "$ROOT/tests/phase2/xs_emu/$name.S"
   "$OBJCOPY" -O binary "$OUT/$name.elf" "$OUT/$name.bin"
 done

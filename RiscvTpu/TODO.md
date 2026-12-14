@@ -16,7 +16,7 @@
 | 1 | T3a：emu 内挂载 TPU 设备并跑裸机驱动 | `patches/xiangshan-tpu-device.md` | 待决策后执行 |
 | 2 | NEMU：启用 `CONFIG_TPU_DEV=y` 完整构建并验证插件链接（当前只做 `-fsyntax-only`） | `.tools/nemu` + `patches/nemu-tpu-device.patch` | 未做 |
 | 3 | T3b：接 RTL 整机 difftest | 依赖 07 文 D8/D9 的 AXI-Lite/AXI master 壳 | 阻塞 |
-| 4 | D3（T1b）：程序级 FU difftest（连续 vdot 程序） | `tests/difftest/fu/`（未创建） | 未开始 |
+| 4 | D3（T1b）：程序级 FU difftest（连续 vdot 程序） | `tests/difftest/fu/`（含 fu_prog.py / run_fu_difftest.py / README） | **已完成**（2026-12-14）：3 配置 × 16 用例 ref/NEMU/emu 三层对拍 PASS；UART 基址按平台参数化；发现并记录 chain=4 背靠背写回竞争与 64 用例长循环两个香山集成边界 |
 | 5 | T4 可选：bank 冲突 / 双通道 DRAM 建模，用 `STALL_MEM` 出带宽与利用率结论 | `sim/tpu_mem_model.sv` | 未开始 |
 
 ## 回归基线（改动前必须全绿）

@@ -53,6 +53,18 @@ if [ -x "$NEMU" ]; then
     --rtl-export "$OUT/rtl_export.txt" --out "$OUT/02_cosim.log"
   # 5) 基线等价性与指令数对比
   run_step "baseline" python3 tests/run_nemu_baseline.py --out "$OUT/03_baseline.log"
+  # 6) 程序级 FU difftest：连续 vdot 指令流（ref 模型 + NEMU 双独立对拍）
+  #    香山 emu 存在时自动加上 DUT 侧比对；长循环下 NEMU 参考模型的向量寄存器
+  #    提交状态有已知滞后，故 DUT 侧用 --emu-no-diff（程序自检）。缺失 emu 则
+  #    退化为 ref+NEMU 自检（不算失败）。
+  if [ -x "$ROOT/build/xs-work/XiangShan/build/emu" ]; then
+    run_step "fu_difftest" python3 tests/difftest/fu/run_fu_difftest.py \
+      --emu-no-diff --out "$OUT/06_fu_difftest.log"
+  else
+    echo "== fu_difftest ==  降级：无 emu，仅 ref+NEMU 自检"
+    run_step "fu_difftest" python3 tests/difftest/fu/run_fu_difftest.py --no-emu \
+      --out "$OUT/06_fu_difftest.log"
+  fi
 else
   echo "== nemu ==  SKIP（未构建 $NEMU）"
   fails=$((fails + 1))

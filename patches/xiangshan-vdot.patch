@@ -138,10 +138,10 @@ index 5172900..4a8d34b 100644
  
 diff --git a/src/main/scala/xiangshan/backend/fu/wrapper/VDotUnit.scala b/src/main/scala/xiangshan/backend/fu/wrapper/VDotUnit.scala
 new file mode 100644
-index 0000000..23f0e0c
+index 0000000..2b6d554
 --- /dev/null
 +++ b/src/main/scala/xiangshan/backend/fu/wrapper/VDotUnit.scala
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,122 @@
 +package xiangshan.backend.fu.wrapper
 +
 +import org.chipsalliance.cde.config.Parameters
@@ -190,20 +190,31 @@ index 0000000..23f0e0c
 +  private val MODE_TERNARY = 2.U(2.W)
 +  private val mode = fuOpType(1, 0)
 +
++  // Sign-extend or truncate to exactly w bits. The INT4 product is 16 bits wide but its
++  // range is only [-64, 64], so truncating to DUAL_W is lossless; keep both directions here
++  // so the helper never sees a negative Fill count.
++  private def toWidth(x: SInt, w: Int): SInt =
++    if (x.getWidth == w) x
++    else if (x.getWidth < w) Cat(Fill(w - x.getWidth, x(x.getWidth - 1)), x).asSInt
++    else x(w - 1, 0).asSInt
++
 +  // ---------------------------------------------------------------- INT8 datapath
 +  private val prod8 = VecInit(Seq.tabulate(K) { i =>
 +    vs1(8 * i + 7, 8 * i).asSInt * vs2(8 * i + 7, 8 * i).asSInt
 +  })
-+  // 8 x 16-bit products -> 19-bit two's complement sum
-+  private val sum8 = prod8.reduce(_ + _)
++  // 8 x 16-bit products -> ACC_W-bit two's complement sum. The width must be explicit: a
++  // bare `reduce(_ + _)` lets Chisel infer 16 bits and silently wrap, which breaks the
++  // (-128)x8 . (-128)x8 boundary case (8 * 128 * 128 = 131072 needs 18 bits) and would
++  // disagree with rtl/verilog/VDot.v, whose tree is ACC_W = 20 bits wide at every stage.
++  private val sum8 = toWidth(
++    prod8.map(p => toWidth(p, ACC_W)).reduce((a, b) => toWidth(a + b, ACC_W)),
++    ACC_W)
 +
 +  // ---------------------------------------------------------------- INT4 datapath
 +  private val aByte = VecInit(Seq.tabulate(K) { i => vs1(8 * i + 7, 8 * i) })
 +  private val bByte = VecInit(Seq.tabulate(K) { i => vs2(8 * i + 7, 8 * i) })
 +
 +  private def sext4(x: UInt): SInt = Cat(Fill(4, x(3)), x).asSInt // 4-bit -> 8-bit signed
-+  private def toWidth(x: SInt, w: Int): SInt =
-+    Cat(Fill(w - x.getWidth, x(x.getWidth - 1)), x).asSInt
 +
 +  private val int4Lane = VecInit(Seq.tabulate(2 * K) { n =>
 +    val i  = n / 2
