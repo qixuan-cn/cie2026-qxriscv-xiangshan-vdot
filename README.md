@@ -130,7 +130,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | PDK 映射综合（55nm） | **15,653.52 µm²** / 4,936 单元 / 358 FF / **≈10.87k GE**（icsprout55 9T SVT，TT 1.2V/25°C）；门级回归 **3047/3047 PASS** | [07_yosys_synth_pdk55.log](docs/phase4/07_yosys_synth_pdk55.log)、[synth_pdk55.sh](scripts/synth_pdk55.sh) |
 | 波形 | `docs/phase2/waveform/vdot_unit.vcd` | — |
 
-> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；**`chain≥2` 存在已定位的写回缺陷（多条 vdot 在飞时结果丢失/重复），修复前不得宣称多条 vdot 在飞时结果正确，也不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。** 已排除 7 类假设（含 latency=2 决定性实验），剩余需波形级调试；规避方案是通过 `lib/` API 串行使用（6 组自检 PASS）。**
+> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；**`chain≥2` 存在已定位的写回缺陷（多条 vdot 在飞时结果丢失/重复），修复前不得宣称多条 vdot 在飞时结果正确，也不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。** 已定位根因：**多条 vdot 无依赖地背靠背时第二条结果覆盖第一条**；在两条之间插入 `vmv.x.s` 读回形成 RAW 依赖即可规避（emu 实测 `78 | 78 10` 全对，零成本——累加本来就要读回）。`lib/` API 已天然串行（6 组自检 PASS）。**
 
 ## RiscvTpu V1：从"一条指令"走向"一个 TPU"（已实现）
 
