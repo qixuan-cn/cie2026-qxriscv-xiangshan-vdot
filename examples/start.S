@@ -2,7 +2,7 @@
     .globl _start
 _start:
     la      sp, _stack_top
-    li      t0, 0x200           # mstatus.VS = Initial，否则向量指令非法
+    li      t0, 0x2200          # mstatus.VS=Initial(0x200) + FS=Initial(0x2000)，否则向量/浮点指令非法
     csrs    mstatus, t0
     call    kmain
 1:

@@ -57,7 +57,7 @@ class FuAsm(M.Asm):
 
 def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
                      uart_mmio=M.UART_MMIO, gap=False, pad=0, same_src=False,
-                     dup_src=False):
+                     dup_src=False, inline_acc=False):
     """连续 vdot 指令流。
 
     mode : 0=vdot.vv(INT8) 1=vdot4x2.vv(INT4) 2=vtdot.vv(三值)
@@ -111,19 +111,34 @@ def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
             a.vdot_vv(DST[i], s1, s2)
         if gap and i != chain - 1:
             a.vsetvli(M.T1, M.X0, 0x00)   # 打断背靠背：插一条 vsetvli
+        if inline_acc:
+            # 立即读回并累加：强制本条第 vdot 完成后再发下一条，
+            # 保证任意时刻只有 1 条 vdot 在飞
+            if mode == 0:
+                a.vsetvli(M.T1, M.X0, 0x10)
+            else:
+                a.vsetvli(M.T1, M.X0, 0x18)
+            a.vmv_x_s(TMP, DST[i])
+            a.xor(ACC_LO, ACC_LO, TMP)
+            if mode != 0:
+                a.srli(TMP, TMP, 32)
+                a.xor(ACC_HI, ACC_HI, TMP)
+            if i != chain - 1:
+                a.vsetvli(M.T1, M.X0, 0x00)   # 恢复 e8 供后续 vdot
 
-    if mode == 0:
-        a.vsetvli(M.T1, M.X0, 0x10)  # e32, m1 -> 元素 0 = vd[31:0]
-    else:
-        a.vsetvli(M.T1, M.X0, 0x18)  # e64, m1 -> 元素 0 = {r1, r0}
-    for _ in range(pad):             # 在读回前插入空操作，拉长 RAW 距离
-        a.addi(M.X0, M.X0, 0)
-    for i in range(chain):
-        a.vmv_x_s(TMP, DST[i])
-        a.xor(ACC_LO, ACC_LO, TMP)
-        if mode != 0:
-            a.srli(TMP, TMP, 32)
-            a.xor(ACC_HI, ACC_HI, TMP)
+    if not inline_acc:
+        if mode == 0:
+            a.vsetvli(M.T1, M.X0, 0x10)  # e32, m1 -> 元素 0 = vd[31:0]
+        else:
+            a.vsetvli(M.T1, M.X0, 0x18)  # e64, m1 -> 元素 0 = {r1, r0}
+        for _ in range(pad):             # 在读回前插入空操作，拉长 RAW 距离
+            a.addi(M.X0, M.X0, 0)
+        for i in range(chain):
+            a.vmv_x_s(TMP, DST[i])
+            a.xor(ACC_LO, ACC_LO, TMP)
+            if mode != 0:
+                a.srli(TMP, TMP, 32)
+                a.xor(ACC_HI, ACC_HI, TMP)
 
     a.addi(M.S1, M.S1, 32 * chain)
     a.addi(M.T5, M.T5, -chain)
@@ -140,7 +155,7 @@ def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
 
 
 def build_fu_image(cases, mode=0, chain=1, uart_mmio=M.UART_MMIO, gap=False, pad=0,
-                   same_src=False, dup_src=False):
+                   same_src=False, dup_src=False, inline_acc=False):
     """cases: [(vs1_bytes16, vs2_bytes16)] -> (image, sym, code_bytes)
 
     uart_mmio 按目标平台选择：NEMU 用 M.UART_MMIO，香山 emu 用 M.UART_MMIO_EMU。
@@ -148,7 +163,7 @@ def build_fu_image(cases, mode=0, chain=1, uart_mmio=M.UART_MMIO, gap=False, pad
     return M.build_image(cases, program=lambda off, n:
                          build_fu_program(off, n, mode, chain, uart_mmio=uart_mmio,
                                           gap=gap, pad=pad, same_src=same_src,
-                                          dup_src=dup_src))
+                                          dup_src=dup_src, inline_acc=inline_acc))
 
 
 def _demo():

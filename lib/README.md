@@ -1,0 +1,83 @@
+# vdot 算子库（lib/）
+
+> 目标：让应用**不用碰指令编码**就能用上 `vdot` —— 直接调 `vdot_gemv_i8()` 这样的函数。
+> 全部纯 C，裸机可用（无 libc、无 malloc）。
+
+---
+
+## 1. 提供的算子
+
+| 函数 | 说明 | 内部用到的指令 |
+|---|---|---|
+| `vdot_dot8(a, b)` | 8 个 int8 点积 | `vdot.vv` ×1 |
+| `vdot_dot(a, b, n)` | 任意长度点积（尾部标量补齐） | `vdot.vv` ×⌊n/8⌋ |
+| `vdot_gemv_i8(mat, vec, out, M, K)` | 矩阵-向量乘 | `vdot.vv` |
+| `vdot_pack_b(B, Bt, N, K)` | 把 B 转置打包成 vdot 友好的布局 | — |
+| `vdot_gemm_i8(A, Bt, out, M, N, K)` | 矩阵-矩阵乘（Bt 为转置） | `vdot.vv` |
+| `vdot_quant_i8(x, q, n, scale)` | 对称量化 | — |
+| `vdot_dequant_i8(q, x, n, scale)` | 反量化 | — |
+| `vdot_gemv_ternary(wpacked, act, out, M, K)` | 三值权重 GEMV（BitNet） | `vtdot.vv` |
+
+---
+
+## 2. 用法
+
+```c
+#include "vdot_lib.h"
+
+/* GEMV: out[4] = mat[4][32] * vec[32] */
+vdot_gemv_i8(mat, vec, out, 4, 32);
+
+/* GEMM: out[4][4] = A[4][32] * B[32][4] */
+vdot_pack_b(B, Bt, 4, 32);      /* Bt 需要 4*32 字节空间 */
+vdot_gemm_i8(A, Bt, out, 4, 4, 32);
+```
+
+---
+
+## 3. 自检
+
+```bash
+bash lib/build.sh
+.tools/nemu/build/riscv64-nemu-interpreter -b lib/build/test_vdot_lib.bin
+```
+
+预期输出（2026-12-14 实测）：
+
+```
+[1] vdot_dot8
+  OK   dot8
+[2] vdot_dot (K=32)
+  OK   dot32  (x4)
+[3] GEMV
+  OK   gemv   (x4)
+[4] GEMM (Bt 打包)
+  OK   gemm   (x16)
+[5] 量化往返
+  OK   quant roundtrip
+[6] 三值 GEMV
+  OK   ternary gemv (x4)
+RESULT: PASS
+```
+
+---
+
+## 4. 基准测试
+
+`bench/bench_vdot.c` 用 `rdcycle` 对比标量基线与 vdot 路径（GEMV，K=512、16 行、64 次）：
+
+```bash
+# 在 emu 上跑（UART 基址需改成 0x40600004）
+```
+
+---
+
+## 5. 已知限制
+
+| 限制 | 说明 |
+|---|---|
+| **同一时刻只能有 1 条 vdot 在飞** | 多条在飞会触发写回丢失/重复（见 `ar/12`），库内部逐条调用天然满足；**不要**手写多条背靠背 vdot |
+| `K` 非 8 倍数 | 尾部用标量补齐，正确但略慢 |
+| 累加器宽度 | 单条结果 ≤ ±131072，库内用 `int64_t` 累加，长 K 安全 |
+| 三值权重布局 | 每 16 元素 4 字节码，码序与 `vtdot.vv` 的 vs2 位段一致 |
+| 无 malloc | 所有工作区由调用方提供 |

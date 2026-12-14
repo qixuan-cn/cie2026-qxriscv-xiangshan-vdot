@@ -140,6 +140,8 @@ def main():
     ap.add_argument("--emu-timeout", type=int, default=1800)
     ap.add_argument("--nemu-timeout", type=int, default=300)
     ap.add_argument("--no-emu", action="store_true", help="跳过 emu，只做 ref+NEMU 自检")
+    ap.add_argument("--inline-acc", action="store_true",
+                    help="每条 vdot 后立即读回并累加，强制同一时刻只有 1 条 vdot 在飞")
     ap.add_argument("--dup-src", action="store_true",
                     help="所有槽位加载同一用例但用不同寄存器对，用于区分加载问题与读取问题")
     ap.add_argument("--same-src", action="store_true",
@@ -208,7 +210,8 @@ def main():
         pairs = [(hex128_bytes(c["vs1"]), hex128_bytes(c["vs2"])) for c in cases]
         img, sym, data_off = fu_prog.build_fu_image(
             pairs, mode=mode, chain=chain, gap=args.gap, pad=args.pad,
-            same_src=args.same_src, dup_src=args.dup_src)
+            same_src=args.same_src, dup_src=args.dup_src,
+            inline_acc=args.inline_acc)
         tag = f"{MODE_NAMES[mode]}_c{chain}"
         image = os.path.join(args.work, f"fu_{tag}.bin")
         with open(image, "wb") as f:
@@ -244,7 +247,7 @@ def main():
             img_emu, _, _ = fu_prog.build_fu_image(
                 pairs, mode=mode, chain=chain, uart_mmio=mini_asm.UART_MMIO_EMU,
                 gap=args.gap, pad=args.pad, same_src=args.same_src,
-                dup_src=args.dup_src)
+                dup_src=args.dup_src, inline_acc=args.inline_acc)
             emu_image = os.path.join(args.work, f"fu_{tag}_emu.bin")
             with open(emu_image, "wb") as f:
                 f.write(img_emu)
