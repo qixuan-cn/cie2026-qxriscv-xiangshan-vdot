@@ -448,7 +448,7 @@ export PATH="$JAVA_HOME/bin:/home/dbqxxs/xsriscv/cieriscv/.tools/bin:/home/dbqxx
 make -j12 emu JVM_XMX=12G
 ```
 
-> 完整修复过程（根因、四道环境障碍、UART 参数化、两个集成边界）见 [ar/10_2026-12-14修复与全项闭环记录.md](ar/10_2026-12-14修复与全项闭环记录.md)。
+> 本次修复的根因、重建过程、UART 参数化与两个集成边界，摘要见 [docs/PROGRESS.md](docs/PROGRESS.md) 变更记录 2026-12-14 条。
 
 > 工作区迁移后，`build/obj_dir` 里残留的 Makefile 会写死旧目录的绝对路径，导致构建报"没有规则可制作目标"。[scripts/build_sim.sh](scripts/build_sim.sh) 会自动识别并清理这类陈旧产物，无需手工删除 `build/`。
 
