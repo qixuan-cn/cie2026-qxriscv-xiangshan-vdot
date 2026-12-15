@@ -1,0 +1,54 @@
+OpenSTA 3.2.0 99c460bc93 Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+Startpoint: _9336_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _9191_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock clk (rise edge)
+   0.00    0.00   clock network delay (ideal)
+   0.00    0.00 ^ _9336_/CK (DFFQX1_9TSVT)
+   0.11    0.11 v _9336_/Q (DFFQX1_9TSVT)
+   0.05    0.15 v _4888_/Y (AND2X0P5_9TSVT)
+   0.13    0.29 v _4890_/Y (OR4X0P5_9TSVT)
+   0.09    0.38 ^ _4915_/Y (MAOI222X1_9TSVT)
+   0.07    0.45 v _4937_/Y (MAOI222X1_9TSVT)
+   0.10    0.55 ^ _4960_/Y (MAOI222X1_9TSVT)
+   0.07    0.62 v _4979_/Y (MAOI222X1_9TSVT)
+   0.10    0.72 ^ _5007_/Y (MAOI222X1_9TSVT)
+   0.07    0.80 v _5031_/Y (MAOI222X1_9TSVT)
+   0.10    0.89 ^ _5061_/Y (MAOI222X1_9TSVT)
+   0.07    0.97 v _5088_/Y (MAOI222X1_9TSVT)
+   0.10    1.07 ^ _5113_/Y (MAOI222X1_9TSVT)
+   0.07    1.14 v _5138_/Y (MAOI222X1_9TSVT)
+   0.10    1.24 ^ _5163_/Y (MAOI222X1_9TSVT)
+   0.07    1.31 v _5190_/Y (MAOI222X1_9TSVT)
+   0.10    1.41 ^ _5210_/Y (MAOI222X1_9TSVT)
+   0.15    1.56 v _5217_/Y (XNOR3X0P5_9TSVT)
+   0.09    1.65 ^ _5221_/Y (MAOI222X1_9TSVT)
+   0.07    1.72 v _5248_/Y (MAOI222X1_9TSVT)
+   0.08    1.80 ^ _5264_/Y (MAOI222X1_9TSVT)
+   0.14    1.94 v _5269_/Y (XNOR3X0P5_9TSVT)
+   0.04    1.98 ^ _5270_/Y (NOR2X0P5_9TSVT)
+   0.00    1.98 ^ _9191_/D (DFFQX1_9TSVT)
+           1.98   data arrival time
+
+  10.00   10.00   clock clk (rise edge)
+   0.00   10.00   clock network delay (ideal)
+   0.00   10.00   clock reconvergence pessimism
+          10.00 ^ _9191_/CK (DFFQX1_9TSVT)
+  -0.04    9.96   library setup time
+           9.96   data required time
+---------------------------------------------------------
+           9.96   data required time
+          -1.98   data arrival time
+---------------------------------------------------------
+           7.98   slack (MET)
+
+
