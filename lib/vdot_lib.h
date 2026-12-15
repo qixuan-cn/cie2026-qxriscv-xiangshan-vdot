@@ -59,4 +59,28 @@ void vdot_dequant_i8(const int8_t *q, float *x, int n, float scale);
 void vdot_gemv_ternary(const uint8_t *wpacked, const int8_t *act,
                        int32_t *out, int M, int K);
 
+/* ---------------- INT4（vdot4x2.vv） ---------------- */
+
+/* 把 n 个 int8 值（必须在 [-8,7]）打包成 int4 nibble：偶数元素在低 nibble。 */
+void vdot_pack_i4(const int8_t *src, uint8_t *dst, int n);
+
+/* 打包 int4 点积：n 个元素（n 向上补齐到 16），a/b 各 n/2 字节。
+ * 每条 vdot4x2.vv 处理 16 个 nibble（8 字节），r0+r1 求和。 */
+int32_t vdot_dot_i4(const uint8_t *a, const uint8_t *b, int n);
+
+/* INT4 GEMV: out[m] = sum_k i4(w[m*K+k]) * i4(x[k])
+ * w: M 行，每行 K 个 nibble（K/2 字节）；x: K 个 nibble。 */
+void vdot_gemv_i4(const uint8_t *wpacked, const uint8_t *xpacked,
+                  int32_t *out, int M, int K);
+
+/* INT4 GEMM: out[m*N+n] = sum_k i4(A[m*K+k]) * i4(Bt[n*K+k])
+ * A: M 行、每行 K nibble；Bt: N 行、每行 K nibble（B 的转置）。 */
+void vdot_gemm_i4(const uint8_t *A, const uint8_t *Bt, int32_t *out,
+                  int M, int N, int K);
+
+/* 三值 GEMM: out[m*N+n] = sum_k ternary(W[n,k]) * act[m,k]
+ * wpacked: N 行打包权重（每行 K 个 2-bit 码，K/4 字节）；act: M x K int8。 */
+void vdot_gemm_ternary(const uint8_t *wpacked, const int8_t *act,
+                       int32_t *out, int M, int N, int K);
+
 #endif /* VDOT_LIB_H */

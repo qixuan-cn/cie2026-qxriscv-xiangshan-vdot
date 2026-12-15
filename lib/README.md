@@ -17,6 +17,11 @@
 | `vdot_quant_i8(x, q, n, scale)` | 对称量化 | — |
 | `vdot_dequant_i8(q, x, n, scale)` | 反量化 | — |
 | `vdot_gemv_ternary(wpacked, act, out, M, K)` | 三值权重 GEMV（BitNet） | `vtdot.vv` |
+| `vdot_pack_i4(src, dst, n)` | int8 → INT4 nibble 打包（偶数元素在低 nibble） | — |
+| `vdot_dot_i4(a, b, n)` | INT4 点积（n 向上补齐到 16） | `vdot4x2.vv` |
+| `vdot_gemv_i4(wpacked, xpacked, out, M, K)` | INT4 GEMV | `vdot4x2.vv` |
+| `vdot_gemm_i4(A, Bt, out, M, N, K)` | INT4 GEMM（Bt 转置） | `vdot4x2.vv` |
+| `vdot_gemm_ternary(wpacked, act, out, M, N, K)` | 三值权重 GEMM（act 为 M×K） | `vtdot.vv` |
 
 ---
 
@@ -42,7 +47,7 @@ bash lib/build.sh
 .tools/nemu/build/riscv64-nemu-interpreter -b lib/build/test_vdot_lib.bin
 ```
 
-预期输出（2026-12-14 实测）：
+预期输出（2026-12-15 实测，50 项 OK）：
 
 ```
 [1] vdot_dot8
@@ -57,6 +62,10 @@ bash lib/build.sh
   OK   quant roundtrip
 [6] 三值 GEMV
   OK   ternary gemv (x4)
+[7] INT4 GEMV
+  OK   int4 gemv (x4)
+[8] 三值 GEMM
+  OK   ternary gemm (x16)
 RESULT: PASS
 ```
 

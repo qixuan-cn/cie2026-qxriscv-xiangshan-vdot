@@ -47,6 +47,13 @@ static float   DX[MAXK];
 static uint8_t WP[4 * (MAXK / 4)];
 static int8_t  ACT[MAXK];
 
+static uint8_t I4W[4 * (MAXK / 2)];   /* INT4 权重（每行 K/2 字节） */
+static uint8_t I4X[MAXK / 2];
+static int8_t  I4Q[4 * MAXK];        /* INT4 未打包参考 */
+static int8_t  I4V[MAXK];
+static uint8_t TGW[4 * (MAXK / 4)];
+static int8_t  ACTG[4 * MAXK];      /* 三值 GEMM 的 M x K 激活 */
+
 static uint32_t rng = 12345u;
 static int32_t rnd(void) { rng = rng * 1103515245u + 12345u; return (int32_t)((rng >> 16) & 0x7F) - 64; }
 
@@ -123,6 +130,51 @@ int kmain(void) {
     }
     check("ternary gemv", OUT[m], want);
   }
+
+
+  puts_("[7] INT4 GEMV\n");
+  for (int i = 0; i < M * K; i++) I4Q[i] = (int8_t)(rnd() / 8);   /* -8..7 */
+  for (int i = 0; i < K; i++)     I4V[i] = (int8_t)(rnd() / 8);
+  for (int m = 0; m < M; m++)
+    vdot_pack_i4(I4Q + m * K, I4W + m * (K / 2), K);
+  vdot_pack_i4(I4V, I4X, K);
+  vdot_gemv_i4(I4W, I4X, OUT, M, K);
+  for (int m = 0; m < M; m++) {
+    int32_t want = 0;
+    for (int k = 0; k < K; k++) want += (int32_t)I4Q[m * K + k] * (int32_t)I4V[k];
+    check("int4 gemv", OUT[m], want);
+  }
+
+  puts_("[8] 三值 GEMM\n");
+  for (int n = 0; n < N; n++) {
+    for (int g = 0; g < K / 16; g++) {
+      uint32_t codes = 0;
+      for (int e = 0; e < 16; e++) {
+        int code = (int)((rng >> 8) & 3);
+        codes |= (uint32_t)code << (2 * e);
+      }
+      uint8_t *dst = TGW + (size_t)n * (K / 16) * 4 + g * 4;
+      dst[0] = (uint8_t)(codes);       dst[1] = (uint8_t)(codes >> 8);
+      dst[2] = (uint8_t)(codes >> 16); dst[3] = (uint8_t)(codes >> 24);
+    }
+  }
+  for (int i = 0; i < M * K; i++) ACTG[i] = (int8_t)rnd();
+  vdot_gemm_ternary(TGW, ACTG, OUT, M, N, K);
+  for (int m = 0; m < M; m++)
+    for (int n = 0; n < N; n++) {
+      int32_t want = 0;
+      for (int k = 0; k < K; k++) {
+        int g = k / 16, e = k % 16;
+        const uint8_t *p = TGW + (size_t)n * (K / 16) * 4 + g * 4;
+        uint32_t codes = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        int code = (codes >> (2 * e)) & 3;
+        int a = ACTG[m * K + k];
+        if (code == 1) want += a;
+        else if (code == 2) want -= a;
+      }
+      check("ternary gemm", OUT[m * N + n], want);
+    }
 
   puts_(fails ? "RESULT: FAIL\n" : "RESULT: PASS\n");
   return fails;
