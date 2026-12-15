@@ -68,6 +68,7 @@
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
 | T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
 | T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（chain=1）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：`chain=1` 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化 |
+| T3.23 | bench 三模式对比（2026-12-15） | `bench/bench_vdot.c`、`bench/build.sh` | **完成** | T3.22 | NEMU 指令数口径 GEMV：INT8 1.72×、INT4 2.22×、三值 14.94×；`docs/phase2/logs/21_bench_three_mode_nemu.log`；注明 rdcycle 非周期 |
 | T3.22 | 三模式库补全 + 修复后回归（2026-12-15） | `lib/`（INT4 pack/dot/gemv/gemm + 三值 GEMM）、`scripts/run_emu_postfix.sh` | **完成** | T3.16/T3.21 | 库自检 50 项 OK（NEMU + emu）；P0 修复后 emu 9 项回归全 PASS，cycleCnt 逐项一致无性能回归 |
 | T3.21 | **P0 写回缺陷修复**（2026-12-15） | `VDotUnit.scala`（vs1/vs2/mode 随 `pipeReg` 流水） | **完成** | T3.14 | 波形实证根因：FU 用当前输入 src 计算、pdest 来自 3 拍后 ctrlPipe；修复后 `diag_vdot2` 输出 `00000078 00000010`，`chain=4` 三模式 16 用例全 PASS（`docs/phase3/08_fu_difftest_chain4_fixed.log`），补丁已重生成 |
 | T3.14 | 多条 vdot 在飞写回缺陷定位（P0） | `ar/12`、`tests/difftest/fu/diag_*.py` | **已修复（见 T3.21）** | T3.13 | 最小复现：2 条背靠背 vdot 期望 `78 10`、实测 `10 10`；3 条期望 `78 10 60`、实测 `78 60 60`。排除加载（4 条 vle8 内容正确）、延迟（`ctrlPipe_3` 与 `CertainLatency(3)` 一致）、测试程序（独立地址寄存器）、通用路径（`vmul` 背靠背正确）四类原因；定位为 VFEX0 单 `VfWB` 端口下的写回丢失/重复。修复需改 RTL 并重建 emu（约 2 h） |
