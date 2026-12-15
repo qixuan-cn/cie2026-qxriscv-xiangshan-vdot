@@ -1,0 +1,28 @@
+diff --git a/llvm/lib/Target/RISCV/RISCVInstrInfoV.td b/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
+index fe6d962af..d33ec8e80 100644
+--- a/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
++++ b/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
+@@ -1916,3 +1916,23 @@ include "RISCVInstrInfoZvfbf.td"
+ // Include the non-intrinsic ISel patterns
+ include "RISCVInstrInfoVVLPatterns.td"
+ include "RISCVInstrInfoVSDPatterns.td"
++
++//===----------------------------------------------------------------------===//
++// CIE2026 custom vector dot product instructions
++// (SEW=8, LMUL=1, vm=1; operand order matches our spec: vd, vs1, vs2)
++//===----------------------------------------------------------------------===//
++let Predicates = [HasVInstructions] in {
++let hasSideEffects = 0, mayLoad = 0, mayStore = 0 in {
++let vm = 1, VMConstraint = false in {
++def VDOT_VV : RVInstVV<0b111111, OPIVV, (outs VR:$vd), (ins VR:$vs2, VR:$vs1),
++                       "vdot.vv", "$vd, $vs1, $vs2">,
++              SchedBinaryMC<"WriteVIALUV", "ReadVIALUV", "ReadVIALUV", forceMasked=0>;
++def VDOT4X2_VV : RVInstVV<0b111110, OPIVV, (outs VR:$vd), (ins VR:$vs2, VR:$vs1),
++                           "vdot4x2.vv", "$vd, $vs1, $vs2">,
++              SchedBinaryMC<"WriteVIALUV", "ReadVIALUV", "ReadVIALUV", forceMasked=0>;
++def VTDOT_VV : RVInstVV<0b111101, OPIVV, (outs VR:$vd), (ins VR:$vs2, VR:$vs1),
++                         "vtdot.vv", "$vd, $vs1, $vs2">,
++              SchedBinaryMC<"WriteVIALUV", "ReadVIALUV", "ReadVIALUV", forceMasked=0>;
++} // vm = 1
++} // hasSideEffects/mayLoad/mayStore = 0
++} // Predicates

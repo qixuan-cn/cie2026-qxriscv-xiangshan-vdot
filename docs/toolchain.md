@@ -119,7 +119,7 @@ insn = (funct6 << 26) | (1 << 25) | (vs2 << 20) | (vs1 << 15) | (vd << 7) | 0x57
 | 项 | 位置 | 状态 |
 |---|---|---|
 | GNU as 指令定义 | `opcodes/riscv-opc.c` + `include/opcode/riscv-opc.h` | **已做（2026-12-15）**：`patches/binutils-riscv-vdot.patch`，`as`/`objdump` 实测 `vdot.vv v3,v1,v2`→`fe2081d7` |
-| LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfo*.td` | 未做 |
+| LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfoV.td` | **已做（2026-12-15）**：`patches/llvm-riscv-vdot.patch`；llvm-mc 实测汇编/反汇编三条指令 |
 | GCC/LLVM intrinsic | 编译器内置函数 | 未做（头文件已覆盖） |
 
 > 结论：**路径 A/B 已足以让第三方开发者使用本指令族**；上游补丁是锦上添花，
