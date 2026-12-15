@@ -81,7 +81,7 @@ def build_fu_program(data_off, ncases, mode=0, chain=1, verdict_reg=M.A0,
 
     a.addi(ACC_LO, M.X0, 0)
     a.addi(ACC_HI, M.X0, 0)
-    a.addi(M.T5, M.X0, ncases)       # t5 = 剩余用例数
+    a.set_addr(M.T5, ncases)         # t5 = 剩余用例数（大数用 lui+addi）
 
     a.label("loop")
     a.vsetvli(M.T1, M.X0, 0x00)      # e8, m1, tu, mu（见 mini_asm 中 AGNOSTIC 说明）
