@@ -243,7 +243,7 @@ tests/tb/tb_vdot.cpp：流式测试中的期望由 C++ 内联模型独立计算
 1. **可以宣称**：`vdot` 指令族已作为香山昆明湖 V2 的向量功能单元完成集成；模块级 3047 条三模式用例全部通过；INT8 已在香山 `emu`（Verilator）+ difftest 上跑通 7+5 条汇编用例。INT4/三值的系统级 emu 尚未重跑（Scala 编译已 PASS）。
 2. **不可宣称**：未经综合/布局布线的面积、时序（U-05），以及未在 FPGA/流片平台上的结果。性能数据为 Verilator 功能级仿真的周期数，仅用于横向对比，不代表最终频率下的绝对性能。
 3. **已知工具边界**：本 emu 构建中 difftest 对“陷阱指令”存在参考模型侧的一步滞后（DUT 提交 `mepc/mcause/mstatus` 后，NEMU 在同一比较点仍为旧值），用一条普通非法指令 `.word 0` 即可复现（`logs/xs_emu_baseline_illegal_difftest.log`），与本模块无关。因此非法配置用例采用程序内架构自检（`--no-diff`）方式，见 `tests/phase2/xs_emu/run_emu.sh`。
-4. **`vstart` 约束**：本实现按整寄存器语义，`vstart != 0` 一律按非法指令处理（`VDotUnit` 与 NEMU 扩展一致），不支持向量重启。
+4. **`vstart` 约束**：本实现按整寄存器语义，`vstart != 0` 一律按非法指令处理（`VDotUnit` 与 NEMU 扩展一致），不支持向量重启。RVV 1.0 §3.7 允许：对实现不可能产生的 vstart 可报非法指令；本 FU 不访存、不会中途产生 vstart。
 
 ---
 

@@ -1,0 +1,3 @@
+cases: {0: 1513, 1: 759, 2: 760} total 3032 -> /home/dbqxxs/xsriscv/cieriscv/build/spike/spike_vectors.S
+/home/dbqxxs/xsriscv/cieriscv/.tools/riscv/bin/../lib/gcc/riscv-none-elf/15.2.0/../../../../riscv-none-elf/bin/ld: warning: /home/dbqxxs/xsriscv/cieriscv/build/spike/spike_vectors.elf has a LOAD segment with RWX permissions
+SPIKE vectors: PASS (3032)

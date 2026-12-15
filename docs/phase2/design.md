@@ -139,11 +139,11 @@ def vdot_family(vd, vs1, vs2, mode):
 | `SEW != 8` | illegal-instruction（含 `vsew=4..7` 的保留编码） |
 | `LMUL != 1` | illegal-instruction（避免组内布局歧义） |
 | `mode == 3` | illegal-instruction（保留模式） |
-| `vstart != 0` | illegal-instruction（整寄存器操作无重启点） |
+| `vstart != 0` | illegal-instruction（整寄存器操作无重启点；RVV 1.0 §3.7 允许） |
 | `vta`/`vma` | 无关：输出固定写满 128 bit |
 | `vxrm`/`vxsat` | 不读不写 |
 
-**为什么 `vstart != 0` 直接拒绝**：单元内部没有跨指令累加状态，结果仅由两个源寄存器决定。若允许从中间 lane 重启，必须定义"部分写回"，而本指令是整寄存器一次成型，故按非法配置处理。
+**为什么 `vstart != 0` 直接拒绝**：单元内部没有跨指令累加状态，结果仅由两个源寄存器决定。若允许从中间 lane 重启，必须定义"部分写回"，而本指令是整寄存器一次成型，故按非法配置处理。RVV 1.0 §3.7 明确允许：对实现永远不可能产生的 vstart 值可报非法指令（向量算术指令 vstart≠0 时同样允许），故这是规范允许的实现选择，不是合规缺口。
 
 ---
 
