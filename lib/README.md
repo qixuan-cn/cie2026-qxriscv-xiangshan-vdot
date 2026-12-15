@@ -73,7 +73,7 @@ RESULT: PASS
 
 ## 4. 基准测试
 
-`bench/bench_vdot.c` 用 `rdcycle` 对比标量基线与 vdot 路径（GEMV，K=512、16 行、64 次）：
+`bench/bench_vdot.c` 用 `rdcycle` 对比标量基线与 vdot 路径（GEMV，K=128、4 行、16 次；含 INT8 / INT4 / 三值三模式）：
 
 ```bash
 # 在 emu 上跑（UART 基址需改成 0x40600004）
@@ -97,11 +97,14 @@ RESULT: PASS
 
 `bench/bench_vdot.c`，参数 `K=128 / ROWS=4 / REPS=16`：
 
-| 内核 | 总计数 | 每次调用 |
-|---|---|---|
-| 标量基线 `scalar_gemv` | 21,540 | 1,346 |
-| vdot 路径 `vdot_gemv_i8` | 12,514 | 782 |
-| 比值 | **1.72×** | |
+| 内核 | 总计数（十六进制） | 总计数 | 比值 |
+|---|---|---|---|
+| INT8 标量基线 `scalar_gemv` | 0x5424 | 21,540 | — |
+| INT8 vdot `vdot_gemv_i8` | 0x30e2 | 12,514 | **1.72×** |
+| INT4 标量基线 `scalar_gemv_i4` | 0x5424 | 21,540 | — |
+| INT4 vdot `vdot_gemv_i4` | 0x25e2 | 9,698 | **2.22×** |
+| 三值 标量基线 `scalar_gemv_ternary` | 0x1e3b2 | 123,826 | — |
+| 三值 vdot `vdot_gemv_ternary` | 0x2062 | 8,290 | **14.94×** |
 
 > **口径警告**：NEMU 不建模周期，这里的 `rdcycle` 实际反映**指令数**，
 > 只能说明「vdot 路径执行的指令更少」，**不能**当作周期加速比。

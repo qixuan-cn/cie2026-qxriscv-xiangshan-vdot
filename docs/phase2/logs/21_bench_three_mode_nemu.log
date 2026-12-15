@@ -1,0 +1,30 @@
+scalar cycles  = 0000000000005424
+vdot   cycles  = 00000000000030e2
+per-call scalar= 0000000000000542
+per-call vdot  = 000000000000030e
+speedup x100   = 00000000000000ac
+sink=0000000000000ffb
+i4 scalar cycles = 0000000000005424
+i4 vdot   cycles = 00000000000025e2
+i4 speedup x100  = 00000000000000de
+tn scalar cycles = 000000000001e3b2
+tn vdot   cycles = 0000000000002062
+tn speedup x100  = 00000000000005d5
+sink3=000000000000bcbb
+[1;34m[src/isa/riscv64/init.c:266,init_isa] NEMU will start from pc 0x10000000[0m
+[1;34m[src/device/io/port-io.c:35,add_pio_map_with_diff] Add port-io map 'uart16550' at [0x00000000000003f8, 0x0000000000000417][0m
+[1;34m[src/monitor/image_loader.c:219,load_img] Loading image (checkpoint/bare metal app/bbl) from cmdline: bench/build/bench_nemu.bin
+[0m
+[1;34m[src/monitor/image_loader.c:264,load_img] Read 4480 bytes from file bench/build/bench_nemu.bin to 0x0x770bb2600000[0m
+[1;34m[src/monitor/monitor.c:63,welcome] Debug: [1;32mOFF[0m[0m
+[1;34m[src/monitor/monitor.c:68,welcome] Build time: 23:28:17, Nov  8 2026[0m
+Welcome to [1;41m[1;33mriscv64[0m-NEMU!
+For help, type "help"
+[1;34m[/home/dbqxxs/xsriscv/cieriscv/.tools/nemu/src/isa/riscv64/include/../instr/special.h:38,execute] nemu_trap case 0[0m
+[1;34m[src/cpu/cpu-exec.c:1080,cpu_exec] nemu: [1;32mHIT GOOD TRAP[0m at pc = 0x0000000080000016[0m
+[1;34m[src/cpu/cpu-exec.c:1086,cpu_exec] trap code:0[0m
+[1;34m[src/cpu/cpu-exec.c:178,monitor_statistic] host time spent = 13,262 us[0m
+[1;34m[src/cpu/cpu-exec.c:180,monitor_statistic] total guest instructions = 230,170[0m
+[1;34m[src/cpu/cpu-exec.c:186,monitor_statistic] vst count = 8, vst unit count = 8, vst unit optimized count = 0[0m
+[1;34m[src/cpu/cpu-exec.c:189,monitor_statistic] simulation frequency = 17,355,602 instr/s[0m
+[1;34m[src/utils/state.c:30,is_exit_status_bad] NEMU exit with good state: 2, halt ret: 0[0m
