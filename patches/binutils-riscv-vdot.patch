@@ -1,0 +1,31 @@
+diff --git a/include/opcode/riscv-opc.h b/include/opcode/riscv-opc.h
+index c648a0c5..5e2a26f5 100644
+--- a/include/opcode/riscv-opc.h
++++ b/include/opcode/riscv-opc.h
+@@ -1507,6 +1507,12 @@
+ #define MASK_VS4RV  0xfff0707f
+ #define MATCH_VS8RV  0xe2800027
+ #define MASK_VS8RV  0xfff0707f
++#define MATCH_CIE_VDOT_VV  0xfe000057
++#define MASK_CIE_VDOT_VV  0xfe00707f
++#define MATCH_CIE_VDOT4X2_VV  0xfa000057
++#define MASK_CIE_VDOT4X2_VV  0xfe00707f
++#define MATCH_CIE_VTDOT_VV  0xf6000057
++#define MASK_CIE_VTDOT_VV  0xfe00707f
+ #define MATCH_VADDVV  0x00000057
+ #define MASK_VADDVV  0xfc00707f
+ #define MATCH_VADDVX  0x00004057
+diff --git a/opcodes/riscv-opc.c b/opcodes/riscv-opc.c
+index ea3bb5ed..16c08bc9 100644
+--- a/opcodes/riscv-opc.c
++++ b/opcodes/riscv-opc.c
+@@ -1773,6 +1773,9 @@ const struct riscv_opcode riscv_opcodes[] =
+ {"vneg.v",     0, INSN_CLASS_V,  "Vd,VtVm",  MATCH_VRSUBVX, MASK_VRSUBVX | MASK_RS1, match_opcode, INSN_ALIAS },
+ 
+ {"vadd.vv",    0, INSN_CLASS_V,  "Vd,Vt,VsVm", MATCH_VADDVV, MASK_VADDVV, match_opcode, 0 },
++{"vdot.vv",    0, INSN_CLASS_V,  "Vd,Vs,VtVm", MATCH_CIE_VDOT_VV, MASK_CIE_VDOT_VV, match_opcode, 0 },
++{"vdot4x2.vv", 0, INSN_CLASS_V,  "Vd,Vs,VtVm", MATCH_CIE_VDOT4X2_VV, MASK_CIE_VDOT4X2_VV, match_opcode, 0 },
++{"vtdot.vv",   0, INSN_CLASS_V,  "Vd,Vs,VtVm", MATCH_CIE_VTDOT_VV, MASK_CIE_VTDOT_VV, match_opcode, 0 },
+ {"vadd.vx",    0, INSN_CLASS_V,  "Vd,Vt,sVm", MATCH_VADDVX, MASK_VADDVX, match_opcode, 0 },
+ {"vadd.vi",    0, INSN_CLASS_V,  "Vd,Vt,ViVm", MATCH_VADDVI, MASK_VADDVI, match_opcode, 0 },
+ {"vsub.vv",    0, INSN_CLASS_V,  "Vd,Vt,VsVm", MATCH_VSUBVV, MASK_VSUBVV, match_opcode, 0 },

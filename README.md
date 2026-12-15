@@ -120,6 +120,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 香山 emu 非法配置（系统级） | **5 / 5** 触发 illegal-instruction（程序内自检，见测试报告 §8.1） | [xs_emu_vdot_illegal.log](docs/phase2/logs/xs_emu_vdot_illegal.log) |
 | 香山 emu INT4/三值双结果（系统级 B6） | **DUAL fails=00000000**：INT4 D0–D5 + 三值 T0–T5，r0/r1 + 高位零 + 哨兵全检 | [xs_emu_vdot_dual_directed.log](docs/phase2/logs/xs_emu_vdot_dual_directed.log) |
 | 程序级 FU difftest（D3/T1b） | `chain=1` 3 配置 × 16 用例三层对拍 PASS。**发现真实缺陷**：多条 `vdot.vv` 在飞时写回丢失/重复（2 条 → `10 10`、3 条 → `78 60 60`），已最小复现并排除加载/延迟/测试程序三类原因 | [06_fu_difftest.log](docs/phase3/06_fu_difftest.log)、[tests/difftest/fu/](tests/difftest/fu/README.md)、[ar/12](ar/12_P0_chain根因定位记录.md) |
+| **GNU as/objdump + spike 支持**（2026-12-15 新增） | binutils 补丁（`patches/binutils-riscv-vdot.patch`）汇编/反汇编三条指令；spike 补丁 + 测试（`tests/spike/`）rc=0 | [docs/toolchain.md](docs/toolchain.md) §6、[ar/18](ar/18_剩余项的原因与解决途径.md) |
 | **CI 门禁**（2026-12-14 新增） | GitHub Actions 三 job：单元回归、严格 lint（零告警）、汇编宏编码校验 | [.github/workflows/regress.yml](.github/workflows/regress.yml) |
 | **边界与压力测试**（2026-12-14 新增） | `--select boundary/random`；NEMU 上边界 3 配置 PASS、压力 **768 条连续 vdot / 0 fail** | [tests/difftest/fu/](tests/difftest/fu/README.md) |
 | **算子库 GEMV/GEMM/QUANT/TERNARY**（2026-12-14 新增，2026-12-15 补 INT4/三值 GEMM） | 纯 C、裸机可用、无 libc/malloc；8 组自检 **50 项 OK** 在 NEMU 与香山 emu 上均 `RESULT: PASS`（dot8 / dot32 / GEMV / GEMM / 量化往返 / 三值 GEMV / INT4 GEMV / 三值 GEMM） | [lib/vdot_lib.h](lib/vdot_lib.h)、[lib/vdot_lib.c](lib/vdot_lib.c)、[lib/README.md](lib/README.md) |

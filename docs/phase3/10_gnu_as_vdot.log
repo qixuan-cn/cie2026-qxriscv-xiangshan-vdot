@@ -1,0 +1,4 @@
+   0:	fe2081d7          	vdot.vv	v3,v1,v2
+   4:	fa520657          	vdot4x2.vv	v12,v4,v5
+   8:	f6b506d7          	vtdot.vv	v13,v10,v11
+GNU as / objdump: PASS

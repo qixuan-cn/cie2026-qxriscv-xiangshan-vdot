@@ -118,7 +118,7 @@ insn = (funct6 << 26) | (1 << 25) | (vs2 << 20) | (vs1 << 15) | (vd << 7) | 0x57
 
 | 项 | 位置 | 状态 |
 |---|---|---|
-| GNU as 指令定义 | `binutils/opcodes/riscv-opc.c` + `include/opcode/riscv.h` | 未做（路径 A/B 已覆盖需求） |
+| GNU as 指令定义 | `opcodes/riscv-opc.c` + `include/opcode/riscv-opc.h` | **已做（2026-12-15）**：`patches/binutils-riscv-vdot.patch`，`as`/`objdump` 实测 `vdot.vv v3,v1,v2`→`fe2081d7` |
 | LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfo*.td` | 未做 |
 | GCC/LLVM intrinsic | 编译器内置函数 | 未做（头文件已覆盖） |
 
