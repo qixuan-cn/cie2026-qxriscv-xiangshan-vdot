@@ -1,0 +1,30 @@
+==============================================================================
+程序级 FU difftest —— 连续 vdot 指令流
+用例库   : tests/vectors/vdot_vectors.txt
+NEMU     : /home/dbqxxs/xsriscv/cieriscv/.tools/nemu/build/riscv64-nemu-interpreter
+emu      : /home/dbqxxs/xsriscv/cieriscv/build/xs-work/XiangShan/build/emu
+NEMU .so : /home/dbqxxs/xsriscv/cieriscv/.tools/nemu/build/riscv64-nemu-interpreter-so
+每配置用例: 16（必须是 chain 的整数倍）
+==============================================================================
+
+--- int8  chain=4  cases=16  vdot=16  image=944B  data_off=416 ---
+    ref : acc_lo=fffd6a97
+    nemu: rc=0 good=True words=fffd6a97 0.01s -> PASS
+    emu : rc=0 good=True bad=False mismatch=0 words=fffd6a97 307.9s -> PASS
+
+--- int4x2  chain=4  cases=16  vdot=16  image=1168B  data_off=640 ---
+    ref : acc_lo=fffffc0f  acc_hi=fffffea8
+    nemu: rc=0 good=True words=fffffc0f/fffffea8 0.01s -> PASS
+    emu : rc=0 good=True bad=False mismatch=0 words=fffffc0f/fffffea8 300.0s -> PASS
+
+--- vtdot  chain=4  cases=16  vdot=16  image=1152B  data_off=624 ---
+    ref : acc_lo=fffffbc7  acc_hi=fffff802
+    nemu: rc=0 good=True words=fffffbc7/fffff802 0.01s -> PASS
+    emu : rc=0 good=True bad=False mismatch=0 words=fffffbc7/fffff802 306.5s -> PASS
+
+==============================================================================
+配置数        : 3
+累计用例      : 48（连续发射的 vdot 指令 48 条）
+FAIL 数       : 0
+RESULT        : PASS
+==============================================================================

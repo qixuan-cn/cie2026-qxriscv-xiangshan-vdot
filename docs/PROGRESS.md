@@ -68,7 +68,8 @@
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
 | T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
 | T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（chain=1）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：`chain=1` 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化 |
-| T3.14 | 多条 vdot 在飞写回缺陷定位（P0） | `ar/12`、`tests/difftest/fu/diag_*.py` | **根因已定位 + 零成本规避已验证** | T3.13 | 最小复现：2 条背靠背 vdot 期望 `78 10`、实测 `10 10`；3 条期望 `78 10 60`、实测 `78 60 60`。排除加载（4 条 vle8 内容正确）、延迟（`ctrlPipe_3` 与 `CertainLatency(3)` 一致）、测试程序（独立地址寄存器）、通用路径（`vmul` 背靠背正确）四类原因；定位为 VFEX0 单 `VfWB` 端口下的写回丢失/重复。修复需改 RTL 并重建 emu（约 2 h） |
+| T3.21 | **P0 写回缺陷修复**（2026-12-15） | `VDotUnit.scala`（vs1/vs2/mode 随 `pipeReg` 流水） | **完成** | T3.14 | 波形实证根因：FU 用当前输入 src 计算、pdest 来自 3 拍后 ctrlPipe；修复后 `diag_vdot2` 输出 `00000078 00000010`，`chain=4` 三模式 16 用例全 PASS（`docs/phase3/08_fu_difftest_chain4_fixed.log`），补丁已重生成 |
+| T3.14 | 多条 vdot 在飞写回缺陷定位（P0） | `ar/12`、`tests/difftest/fu/diag_*.py` | **已修复（见 T3.21）** | T3.13 | 最小复现：2 条背靠背 vdot 期望 `78 10`、实测 `10 10`；3 条期望 `78 10 60`、实测 `78 60 60`。排除加载（4 条 vle8 内容正确）、延迟（`ctrlPipe_3` 与 `CertainLatency(3)` 一致）、测试程序（独立地址寄存器）、通用路径（`vmul` 背靠背正确）四类原因；定位为 VFEX0 单 `VfWB` 端口下的写回丢失/重复。修复需改 RTL 并重建 emu（约 2 h） |
 | T3.19 | 三模式整程序加速比（P4） | `docs/phase3/11_perf_three_mode.md` | **完成（单条在飞）** | T3.11 | 四内核法实测：INT8 0.508 cyc/iter、INT4 0.502、三值 0.502；vs 标量/RVV = 9.8/11.8×、9.9/12.0×、9.9/12.0×；新增 `vdot_perf_dual.S` 与 2 份 emu 日志（均 `PERF result=OK`）；注明仅单条在飞口径 |
 | T3.20 | FPGA 资源论证（P5） | `docs/phase4/08_yosys_synth_xilinx.log`、`ar/14` | **完成（综合级）** | — | 无 Vivado/板卡；Yosys `synth_xilinx -family xc7` 实测 2013 cells / 8 DSP48E1 / 228 FDRE / ≈777 LC / CHECK 0 问题；频率仅估算（100–250 MHz），如实标注非 STA/非上板 |
 | T3.17 | CI 门禁（P4 部分） | `.github/workflows/regress.yml` | **完成** | — | 3 个 job：单元回归（`run_unit_tests.sh`）、严格 lint（`verilator -Wall` 零告警）、工具链（汇编宏编码校验，无交叉工具链时自动跳过）；本地已验证 lint 步骤 0 告警 |
@@ -97,7 +98,7 @@
 | B5 | 三模式综合面积 | yosys 环境 + 三模式 `VDot.v` | 有 yosys | **已关闭（2026-11-10）**：`.tools/yosys`（0.52-2）实跑，7427 单元 / 356 FF / 25 级，见 `docs/phase4/06_yosys_synth_3mode.log` |
 | B6 | INT4/三值系统级 emu | — | — | **已关闭（2026-12-14）**：重建 RTL + emu 后，`vdot_dual_directed.S`（INT4 D0–D5 + 三值 T0–T5，双结果 r0/r1 + 高位零 + 哨兵）在香山 emu + NEMU difftest 上 **DUAL fails=00000000**、`HIT GOOD TRAP`；日志 `docs/phase2/logs/xs_emu_vdot_dual_directed.log` |
 
-> **表述口径（2026-12-14 更新）**：三模式（INT8/INT4/三值）的**单元级 + NEMU + Chisel + 香山 emu 系统级**证据已闭环。可宣称"`vdot` 三模式在模块级、NEMU 协同层与香山 emu + difftest 完成验证；INT8 定向 7/7、非法 5/5、INT4/三值双结果 D0–D5/T0–T5 全 PASS；INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。不得把单元级 MAC/cycle 外推为整程序加速比，不得宣称 PDK 级**时序**签核、真实频率绝对性能与 FPGA/流片结果。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；**`chain≥2` 存在已定位的写回缺陷（多条 `vdot` 在飞时结果丢失/重复，见 T3.14），修复前不得宣称多条 `vdot` 在飞时结果正确，也不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。**
+> **表述口径（2026-12-14 更新）**：三模式（INT8/INT4/三值）的**单元级 + NEMU + Chisel + 香山 emu 系统级**证据已闭环。可宣称"`vdot` 三模式在模块级、NEMU 协同层与香山 emu + difftest 完成验证；INT8 定向 7/7、非法 5/5、INT4/三值双结果 D0–D5/T0–T5 全 PASS；INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。不得把单元级 MAC/cycle 外推为整程序加速比，不得宣称 PDK 级**时序**签核、真实频率绝对性能与 FPGA/流片结果。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；`chain≥2` 的写回缺陷已定位并修复（T3.21，2026-12-15），`chain=4` 三模式 × 16 用例全 PASS（`docs/phase3/08_fu_difftest_chain4_fixed.log`）。仍不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。
 
 ## 5. 当前环境复跑记录（2026-11-08 / 2026-11-02 / 2026-11-03）
 

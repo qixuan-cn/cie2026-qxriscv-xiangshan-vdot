@@ -37,7 +37,7 @@ index 3764191..3a0e39d 100644
      VSUB_VV         -> OPIVV(FuType.vialuF, VialuFixType.vsub_vv, T, F, F),
  
 diff --git a/src/main/scala/xiangshan/backend/fu/FuConfig.scala b/src/main/scala/xiangshan/backend/fu/FuConfig.scala
-index 235ca4f..a8c5cd4 100644
+index 235ca4f..d935c88 100644
 --- a/src/main/scala/xiangshan/backend/fu/FuConfig.scala
 +++ b/src/main/scala/xiangshan/backend/fu/FuConfig.scala
 @@ -161,7 +161,7 @@ case class FuConfig (
@@ -58,7 +58,7 @@ index 235ca4f..a8c5cd4 100644
  
    def isVecMem: Boolean = fuType == FuType.vldu || fuType == FuType.vstu ||
                            fuType == FuType.vsegldu || fuType == FuType.vsegstu
-@@ -597,6 +597,27 @@ object FuConfig {
+@@ -597,6 +597,29 @@ object FuConfig {
      exceptionOut = Seq(illegalInstr),
    )
  
@@ -76,6 +76,8 @@ index 235ca4f..a8c5cd4 100644
 +    ),
 +    piped = true,
 +    writeVecRf = true,
++    // P0 实验结论（2026-12-15）：latency=2 未能修复多条 vdot 在飞的写回错位，
++    // 排除「延迟节拍与单写回端口冲突」假设；恢复 latency=3（见 ar/12 §10）。
 +    latency = CertainLatency(3),
 +    vconfigWakeUp = true,
 +    maskWakeUp = true,
@@ -86,7 +88,7 @@ index 235ca4f..a8c5cd4 100644
    val VipuCfg: FuConfig = FuConfig (
      name = "vipu",
      fuType = FuType.vipu,
-@@ -838,13 +859,13 @@ object FuConfig {
+@@ -838,13 +861,13 @@ object FuConfig {
  
    def allConfigs = Seq(
      JmpCfg, BrhCfg, I2fCfg, I2vCfg, F2vCfg, CsrCfg, AluCfg, MulCfg, DivCfg, FenceCfg, BkuCfg, VSetRvfWvfCfg, VSetRiWvfCfg, VSetRiWiCfg,
@@ -138,10 +140,10 @@ index 5172900..4a8d34b 100644
  
 diff --git a/src/main/scala/xiangshan/backend/fu/wrapper/VDotUnit.scala b/src/main/scala/xiangshan/backend/fu/wrapper/VDotUnit.scala
 new file mode 100644
-index 0000000..2b6d554
+index 0000000..f6aeecb
 --- /dev/null
 +++ b/src/main/scala/xiangshan/backend/fu/wrapper/VDotUnit.scala
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,136 @@
 +package xiangshan.backend.fu.wrapper
 +
 +import org.chipsalliance.cde.config.Parameters
@@ -174,6 +176,7 @@ index 0000000..2b6d554
 +  * The INT4 and ternary modes share the same 16x12-bit reduce tree; the INT8 mode keeps
 +  * its own 8x8 multiplier array and 19-bit tree. Only three pipeline stages are used
 +  * (EX1 select/multiply -> EX2 reduce -> WB format), same as VdotCfg latency = 3.
++ * P0 experiment with latency=2 did not fix the multi-in-flight defect (see ar/12).
 +  *
 +  * `vl == 0` is legal and writes nothing. An illegal vtype (SEW != 8, LMUL != 1, vm == 0)
 +  * or vstart != 0 raises illegal-instruction at commit.
@@ -188,7 +191,20 @@ index 0000000..2b6d554
 +  private val MODE_INT8    = 0.U(2.W)
 +  private val MODE_INT4X2  = 1.U(2.W)
 +  private val MODE_TERNARY = 2.U(2.W)
-+  private val mode = fuOpType(1, 0)
++
++  // ---------------------------------------------------------------- P0 fix
++  // Root cause found by waveform analysis (ar/12 §13, 2026-12-15): the FU's `vs1`/`vs2`
++  // come from `io.in.bits.data` (the *current* issue's source operands), while the
++  // output control (`outCtrl`, including pdest) comes from `ctrlPipe` after `latency`
++  // cycles. The external `dataPipe` only carries src_2 (old vd) and src_4 (vl) — it does
++  // NOT carry src_0/src_1. So when two vdots are in flight back-to-back, the earlier one
++  // computes from the *later* one's operands (measured: pdest of vdot1 got 0x10, the
++  // value of vdot2). Fix: delay the source operands and the mode by `latency` cycles with
++  // the framework's own `pipeReg` so that they line up with `outCtrl`.
++  private val dPipe  = pipeReg.last.data
++  private val vs1D   = dPipe.src(0)
++  private val vs2D   = dPipe.src(1)
++  private val mode   = pipeReg.last.ctrl.fuOpType(1, 0)
 +
 +  // Sign-extend or truncate to exactly w bits. The INT4 product is 16 bits wide but its
 +  // range is only [-64, 64], so truncating to DUAL_W is lossless; keep both directions here
@@ -200,7 +216,7 @@ index 0000000..2b6d554
 +
 +  // ---------------------------------------------------------------- INT8 datapath
 +  private val prod8 = VecInit(Seq.tabulate(K) { i =>
-+    vs1(8 * i + 7, 8 * i).asSInt * vs2(8 * i + 7, 8 * i).asSInt
++    vs1D(8 * i + 7, 8 * i).asSInt * vs2D(8 * i + 7, 8 * i).asSInt
 +  })
 +  // 8 x 16-bit products -> ACC_W-bit two's complement sum. The width must be explicit: a
 +  // bare `reduce(_ + _)` lets Chisel infer 16 bits and silently wrap, which breaks the
@@ -211,8 +227,8 @@ index 0000000..2b6d554
 +    ACC_W)
 +
 +  // ---------------------------------------------------------------- INT4 datapath
-+  private val aByte = VecInit(Seq.tabulate(K) { i => vs1(8 * i + 7, 8 * i) })
-+  private val bByte = VecInit(Seq.tabulate(K) { i => vs2(8 * i + 7, 8 * i) })
++  private val aByte = VecInit(Seq.tabulate(K) { i => vs1D(8 * i + 7, 8 * i) })
++  private val bByte = VecInit(Seq.tabulate(K) { i => vs2D(8 * i + 7, 8 * i) })
 +
 +  private def sext4(x: UInt): SInt = Cat(Fill(4, x(3)), x).asSInt // 4-bit -> 8-bit signed
 +
@@ -226,11 +242,11 @@ index 0000000..2b6d554
 +
 +  // ---------------------------------------------------------------- ternary datapath
 +  private val act9 = VecInit(Seq.tabulate(16) { i =>
-+    toWidth(vs1(8 * i + 7, 8 * i).asSInt, TERN_W)
++    toWidth(vs1D(8 * i + 7, 8 * i).asSInt, TERN_W)
 +  })
 +  private val neg9 = VecInit(act9.map(a => (0.S(TERN_W.W) - a)(TERN_W - 1, 0).asSInt))
 +  private val ternLane = VecInit(Seq.tabulate(16) { i =>
-+    val code = vs2(2 * i + 1, 2 * i)
++    val code = vs2D(2 * i + 1, 2 * i)
 +    toWidth(Mux(code === 1.U, act9(i),
 +                Mux(code === 2.U, neg9(i), 0.S(TERN_W.W))), DUAL_W)
 +  })

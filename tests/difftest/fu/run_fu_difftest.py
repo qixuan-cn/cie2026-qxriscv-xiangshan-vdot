@@ -64,7 +64,8 @@ MODE_BY_NAME = {"int8": MODE_INT8, "int4x2": MODE_INT4X2, "vtdot": MODE_TERNARY}
 # int8:4（背靠背 4 条 vdot 写 v12/v13/v14/v15）在 emu 上 FAIL，暴露香山整机
 # 写回端口竞争——这是程序级 difftest 发现、单元级 1024 背靠背测不出的集成
 # 时序问题，如实记录、不作为 PASS 证据，也不从默认回归中移除该诊断项。
-DEFAULT_CONFIGS = ["int8:1", "int4x2:1", "vtdot:1"]
+# chain=4 用于回归 P0 修复（VDotUnit 源操作数随 pipeReg 流水后，多条在飞已正确）
+DEFAULT_CONFIGS = ["int8:1", "int4x2:1", "vtdot:1", "int8:4"]
 
 
 # ---------------------------------------------------------------- 期望累加器
