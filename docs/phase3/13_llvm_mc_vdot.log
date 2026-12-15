@@ -1,6 +1,8 @@
+feature gate: OK (without +xcievdot rejected)
 	vdot.vv	v3, v1, v2                      # encoding: [0xd7,0x81,0x20,0xfe]
 	vdot4x2.vv	v12, v4, v5             # encoding: [0x57,0x06,0x52,0xfa]
 	vtdot.vv	v13, v10, v11                   # encoding: [0xd7,0x06,0xb5,0xf6]
 	vdot.vv	v3, v1, v2
 	vdot4x2.vv	v12, v4, v5
 	vtdot.vv	v13, v10, v11
+LLVM MC: PASS
