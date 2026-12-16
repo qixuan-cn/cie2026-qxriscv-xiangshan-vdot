@@ -528,3 +528,48 @@ bash scripts/lint.sh                            # 37 个目标，零告警
 for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
 for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 ```
+
+预期：总回归末行 `87/87`；lint 各目标 `-> clean` 且 `exit=0`；V1.5 逐脚本 `[xxx] PASS`；V2 逐脚本 `[xxx] PASS (0 failures)`。完整日志与证据见 `docs/submission/RiscvTpu_验证证据摘要.md`。首次全量编译四个 tile 顶层耗时较长（单线程 Verilator）。
+
+### VDOT-LLM（Qwen2.5-0.5B-Instruct）
+
+```bash
+# 0) 依赖：numpy、tokenizers、safetensors；NEMU 与 RISC-V 工具链用仓库内 .tools
+# 1) 下载权重（约 943 MiB，不入库；Apache-2.0）
+curl -L -o vdot_llm/models/qwen2.5-0.5b-instruct/model.safetensors \
+  https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct/resolve/master/model.safetensors
+
+# 2) 构建 NEMU 裸机 vdot 内核
+bash vdot_llm/runtime/build.sh
+
+# 3) NumPy 后端（INT8 / vdot 算术）端到端生成
+build/pdfenv/bin/python vdot_llm/host/generate.py --prompt "你好，请用一句话介绍你自己。" --max-new-tokens 24
+
+# 4) NEMU 真实权重逐位验证（5 目标 max_abs_diff=0）
+build/pdfenv/bin/python vdot_llm/tests/verify_nemu.py
+
+# 5) 解码步切到 NEMU 执行（较慢，建议 1~2 步）
+build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-tokens 2
+```
+
+预期：第 3 步输出“我是一个人工智能助手，可以帮助您解答问题、提供信息、处理任务等。”；第 4 步 5 个 `[PASS]` 与 `RESULT: PASS`；第 5 步输出 `我`、`是一个`，与 NumPy 后端一致。详见 [vdot_llm/README.md](vdot_llm/README.md)。
+
+## 版本锁定
+
+| 组件 | 版本 / commit |
+|---|---|
+| 工作区 | `/home/dbqxxs/xsriscv/cieriscv`（2026-11-01 迁移到当前主机） |
+| xs-env | 未装官方镜像；`.tools/` 手工等价部署（Temurin JDK 21.0.13、mill 0.12.3、xPack GCC 15.2.0、Verilator 5.034） |
+| XiangShan | `16ae9ddcda54fc9a2fddffad73174cf793ac7814`（2025-04-03，昆明湖 V2 基线快照：V2/V3 共同祖先提交，`DefaultConfig` 构建，未启用 V3 配置）+ `patches/xiangshan-vdot.patch`（2026-12-14 重生成，5 文件 +168/−7，含 INT8 20-bit 累加修复）；子模块见 [env.md](docs/phase1/env.md) §5.1 |
+| RISC-V GCC | xPack `riscv-none-elf-gcc` 15.2.0 / objcopy 2.45（`.tools/riscv`） |
+| difftest 参考模型 | `ready-to-run/riscv64-nemu-interpreter-so`（626,696 B） |
+| NEMU | `a683e0b`（XiangShan 版源码）+ `patches/nemu-vdot.patch` |
+| Yosys | 0.52-2（Debian trixie deb 解包到 `.tools/yosys`，不装系统；`yosys` + `yosys-abc`） |
+| Verilator | 5.034（`.tools/verilator` 源码树，`--assert --trace`） |
+| g++ | Debian 14.2.0 |
+| Python | 3.13.5 |
+| Docker | 29.4.0（当前环境可用，可用于 `xs-env` 镜像方案与文件属主修复） |
+
+## 许可与引用
+
+本项目基于开源香山（XiangShan）与 NEMU 进行扩展，相关代码遵循上游许可；新增代码仅用于参赛作品。
