@@ -5,7 +5,7 @@
 - 目标平台：香山（XiangShan）昆明湖 V2
 - 指令约束：`SEW = 8`，`VLEN = 128`，分组长度 `K = 8`
 - 三条指令：`vdot.vv`（INT8）、`vdot4x2.vv`（INT4 打包、双结果）、`vtdot.vv`（BitNet b1.58 三值、双结果）
-- 交付范围：环境验证 → 指令语义与 RTL 实现 → NEMU 协同仿真与性能分析
+- 交付范围：环境验证 → 指令语义与 RTL 实现 → NEMU 协同仿真与性能分析 → 工具链与上游生态（GNU as / spike / LLVM / Clang）
 - 后续演进：**RiscvTpu V1 → V1.5 → V2.0**（tile 级 TPU，含系统外壳与四 tile 集群，见下文）
 
 ## 阅读路径：主线与扩展
@@ -17,8 +17,9 @@
 | **主线（赛事必交 M1–M5）** | 环境部署 → `vdot` 三指令语义/RTL → NEMU 协同 → 香山 emu 集成与加速比 → 综合评估 | §差异化创新、§综合结果、§项目状态、§复现 | 赛事要求的主线交付，证据已入库 |
 | **扩展一：架构延伸** | RiscvTpu V1 / V1.5 / V2.0：把寄存器级点积延伸到 tile 级矩阵引擎，含系统外壳与四 tile 集群 | §RiscvTpu V1 / V1.5 / V2.0 | 回答"一条指令如何放大成一个 TPU"，不新增 opcode |
 | **扩展二：应用验证** | VDOT-LLM：用 `vdot.vv` 承载 Qwen2.5-0.5B-Instruct 线性层 | §VDOT-LLM | 回答"这条指令在真实模型里有没有用" |
+| **工具链与上游生态** | GNU as / spike / LLVM MC / LLVM IR intrinsic / Clang RVV builtin 全套支持 | §已完成并验证、§复现「工具链」 | 回答"这条指令能不能真的被写出来、编出来、跑起来" |
 
-> 主线（指令 → RTL → 香山 emu → 加速比 → 面积），两个扩展；数值口径统一按 §数值口径速查卡。
+> 主线（指令 → RTL → 香山 emu → 加速比 → 面积），两个扩展 + 工具链生态；数值口径统一按 §数值口径速查卡。
 
 ## 差异化创新（一句话）
 
@@ -95,6 +96,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | RiscvTpu V1.5 | 系统外壳：SQ/CQ、AXI4-Lite BAR0、CSR、DMA、片上 L2、中断向量化、PCIe EP/MSI-X、驱动/描述符生成器 | **V1.5 完成（tag `v1.5.0`）**：lint 零告警；冒烟/驱动/tile/L2/ECC/DMA/PCIe/描述符等 **14 个专项脚本全 PASS**；`OP_DMA` 描述符双向搬运、4 队列 + 错误向量中断、Type-0 配置空间与 MSI-X 5 向量均已验证；PCIe 内核驱动与用户态真卡后端可编译 |
 | RiscvTpu V2.0 | 集群与数值：4 tile + 简化 NoC + 共享 L2、调度/事件/barrier、多作业队列、HBM2e 数字接口、L2 缓存、`WPB=2`、int4 group/fp8/bf16/2:4 稀疏 | **V2.0 完成**：**7 个专项脚本全 PASS**；四 tile 并发与单 tile 错误隔离、NoC 共享段零失配、`OP_BAR`/跨 cluster barrier、HBM2e 长短读写回、L2 缓存预取/写回均验证；总回归 **87/87**、lint **37 目标零告警** |
 | VDOT-LLM 应用验证 | 用 `vdot.vv` 承载 Qwen2.5-0.5B-Instruct 线性层：INT8 W8A8、NEMU 裸机内核、真实权重逐位验证、端到端中文生成 | **完成**：端到端生成 17 token；5 个线性层 NEMU 逐位 `max_abs_diff=0`；解码步可切 NEMU（2 token 与 NumPy 一致，约 63 s/token）；见 [vdot_llm/README.md](vdot_llm/README.md) |
+| 工具链与上游生态 | GNU as / spike / LLVM MC + IR intrinsic / Clang RVV builtin | **完成（2026-12-16）**：`patches/` 四份补丁（binutils 31 行、spike 137 行、LLVM 87 行、Clang 27 行）；`llvm-mc` / `llc` / FileCheck / 端到端 / `clang` builtin 五项检查全 PASS（日志 `docs/phase3/13..17`）；见 [docs/toolchain.md](docs/toolchain.md) §6 |
 
 ### 已完成并验证（模块级 RTL 仿真 + NEMU 协同仿真 + 香山 emu 系统级）
 
@@ -120,9 +122,10 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 香山 emu 非法配置（系统级） | **5 / 5** 触发 illegal-instruction（程序内自检，见测试报告 §8.1） | [xs_emu_vdot_illegal.log](docs/phase2/logs/xs_emu_vdot_illegal.log) |
 | 香山 emu INT4/三值双结果（系统级 B6） | **DUAL fails=00000000**：INT4 D0–D5 + 三值 T0–T5，r0/r1 + 高位零 + 哨兵全检 | [xs_emu_vdot_dual_directed.log](docs/phase2/logs/xs_emu_vdot_dual_directed.log) |
 | 程序级 FU difftest（D3/T1b） | `chain=1` 3 配置 × 16 用例三层对拍 PASS。**发现真实缺陷**：多条 `vdot.vv` 在飞时写回丢失/重复（2 条 → `10 10`、3 条 → `78 60 60`），已最小复现并排除加载/延迟/测试程序三类原因 | [06_fu_difftest.log](docs/phase3/06_fu_difftest.log)、[tests/difftest/fu/](tests/difftest/fu/README.md)、[ar/12](ar/12_P0_chain根因定位记录.md) |
-| **GNU as/objdump + spike + LLVM 支持**（2026-12-15 新增） | binutils 补丁（`patches/binutils-riscv-vdot.patch`）汇编/反汇编三条指令；spike 补丁 + 测试（`tests/spike/`）rc=0；LLVM 补丁（`patches/llvm-riscv-vdot.patch`）：`Xcievdot` feature gate（未启用报 requires）+ LLVM IR intrinsic `int_riscv_vdot_vv` 等 + 选择模式；llvm-mc 汇编/反汇编 + llc 端到端（三条 intrinsic → 三条指令）+ Clang RVV builtin（`__riscv_vdot_vv_i8m1` 等，`patches/clang-riscv-vdot.patch`） | [docs/toolchain.md](docs/toolchain.md) §6、[ar/18](ar/18_剩余项的原因与解决途径.md)、[ar/21](ar/21_LLVM指令定义过程记录.md)、[ar/22](ar/22_LLVM特性门控与intrinsic过程记录.md) |
+| **GNU as/objdump + spike + LLVM/Clang 支持**（2026-12-15/16 新增） | binutils 补丁（`patches/binutils-riscv-vdot.patch`）汇编/反汇编三条指令；spike 补丁 + 测试（`tests/spike/`）3032 条 rc=0；LLVM 补丁（`patches/llvm-riscv-vdot.patch`）：`Xcievdot` feature gate（未启用报 requires）+ MC 指令 + IR intrinsic `int_riscv_vdot_vv` 等 + 选择模式；Clang 补丁（`patches/clang-riscv-vdot.patch`）：`__riscv_vdot_vv_i8m1` / `__riscv_vdot4x2_vv_i8m1` / `__riscv_vtdot_vv_i8m1` 三条 RVV builtin | [docs/toolchain.md](docs/toolchain.md) §6、[patches/](patches/)、[ar/22](ar/22_LLVM特性门控与intrinsic过程记录.md) |
+| **工具链回归检查**（2026-12-16 新增） | `llvm-mc` 汇编/反汇编 + feature gate；`llc` 三条 intrinsic 选出三条指令（未启用拒绝）；FileCheck 回归 4 项（MC/CodeGen 正负例）；IR→llc→as→ld→spike 端到端结果 **0x78**；`clang -march=rv64gcv_xcievdot -S` 三条 builtin 直接出指令（未启用报 requires）+ clang→as→spike 端到端 0x78 | `docs/phase3/13..17_*.log`、[scripts/clang_vdot_builtin_check.sh](scripts/clang_vdot_builtin_check.sh)、[scripts/llvm_lit_vdot_check.sh](scripts/llvm_lit_vdot_check.sh)、[tests/llvm/](tests/llvm/) |
 | **CI 门禁**（2026-12-14 新增） | GitHub Actions 三 job：单元回归、严格 lint（零告警）、汇编宏编码校验 | [.github/workflows/regress.yml](.github/workflows/regress.yml) |
-| **边界与压力测试**（2026-12-14 新增） | `--select boundary/random`；NEMU 上边界 3 配置 PASS、压力 **768 条连续 vdot / 0 fail** | [tests/difftest/fu/](tests/difftest/fu/README.md) |
+| **边界与压力测试**（2026-12-14 新增，2026-12-15 扩压） | `--select boundary/random`；NEMU 上边界 3 配置 PASS；随机压力 **1,050,000 条连续 vdot / 0 fail**（3 模式 × 350k，`scripts/random_stress.sh`） | [tests/difftest/fu/](tests/difftest/fu/README.md)、[12_random_stress_1m.log](docs/phase3/12_random_stress_1m.log) |
 | **算子库 GEMV/GEMM/QUANT/TERNARY**（2026-12-14 新增，2026-12-15 补 INT4/三值 GEMM） | 纯 C、裸机可用、无 libc/malloc；8 组自检 **50 项 OK** 在 NEMU 与香山 emu 上均 `RESULT: PASS`（dot8 / dot32 / GEMV / GEMM / 量化往返 / 三值 GEMV / INT4 GEMV / 三值 GEMM） | [lib/vdot_lib.h](lib/vdot_lib.h)、[lib/vdot_lib.c](lib/vdot_lib.c)、[lib/README.md](lib/README.md) |
 | **C intrinsic 与汇编宏**（2026-12-14 新增） | `#include <riscv_vdot.h>` 即可用 `vdot.vv`，**无需修改 binutils/LLVM**；实测 `vle8.v v1,(a0)` 零额外搬运；`vdot=00000078`、`vtdot=00000008` 在 NEMU 上 PASS | [include/riscv_vdot.h](include/riscv_vdot.h)、[include/vdot_macros.inc](include/vdot_macros.inc)、[examples/vdot_demo.c](examples/vdot_demo.c)、[docs/toolchain.md](docs/toolchain.md) |
 | 香山 emu 实测加速比 | INT8 **9.8×/11.8×**；INT4 **9.9×/12.0×**；三值 **9.9×/12.0×**（对标量/RVV，NITER=2000，单条指令在飞） | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、[三模式报告](docs/phase3/11_perf_three_mode.md)、`docs/phase2/logs/xs_emu_perf_*.log` |
@@ -307,7 +310,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 
 演示视频：`submission_bundle/03_项目演示视频/阶段六_VDOT_LLM端侧推理_解说字幕版.mp4`（4:25.3，10 个场景，真实日志/源码/表格）；生成脚本 [scripts/make_vdot_llm_video.py](scripts/make_vdot_llm_video.py)。
 
-## 当前环境（2026-12-14 更新）
+## 当前环境（2026-12-16 更新）
 
 工作区已迁移到 `/home/dbqxxs/xsriscv/cieriscv`，主机为 Debian 13 / 48 核 / 31 GiB。工具可用性决定哪些证据能复跑：
 
@@ -321,6 +324,10 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | 香山源码 + emu（`build/xs-work/XiangShan`） | **可用** | 香山 `16ae9dd`；`build/emu` 于 2026-12-14 以修复后的 20-bit INT8 累加器重建（`EXIT=0`，108,267,176 B）；hello / vadd、INT8 定向 7/7、非法 5/5、INT4/三值双结果 DUAL 0 fail 均已复跑 |
 | JDK / mill（`.tools/`） | **可用** | Temurin 21.0.13 / mill 0.12.3；香山 RTL 生成 |
 | Chisel 工具链 | **可用** | Chisel 6.6.0 + firtool 1.62.1（本地 coursier 缓存），`rtl/chisel` 已编译并生成 SystemVerilog |
+| LLVM/Clang（`.tools/src/llvm-project/build/bin`） | **可用**（自建源码，LLVM 24.0.0git） | `llvm-mc`/`llc`/`clang` 的 vdot 汇编、intrinsic 选择、RVV builtin 与 FileCheck 检查 |
+| spike（`.tools/src/riscv-isa-sim/build/spike`，已打补丁） | **可用** | 3032 条向量 rc=0、llc/clang 端到端执行 |
+| GNU binutils（`.tools/src/binutils-gdb-gh/build`，已打补丁） | **可用** | `as`/`objdump` 汇编/反汇编三条 vdot 指令 |
+| OpenSTA（`.tools/src/OpenSTA`） | **可用** | ICSprout55 网表静态时序（pre-layout、理想时钟，**非签核**） |
 
 完整清点与版本锁定见 [docs/phase1/env.md](docs/phase1/env.md)。
 
@@ -335,12 +342,17 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 │   ├── PROGRESS.md      # 任务进度跟踪表（Living Document，持续更新）
 │   ├── phase1/          # 环境与执行记录、运行日志（logs/）、vadd 波形截图（wave/）与分析文档
 │   ├── phase2/          # 设计文档、测试报告、日志、波形
-│   ├── phase3/          # 协同仿真报告、基线日志、单元级性能日志（含估算口径声明）
+│   ├── phase3/          # 协同仿真报告、基线日志、性能日志、工具链验证日志 09–17（spike / GNU as / LLVM MC / llc / e2e / FileCheck / Clang builtin）
 │   └── phase4/          # RTL 收口、lint、generic 综合、加速模型报告与日志
 ├── rtl/
 │   ├── verilog/VDot.v   # 三模式 RTL（INT8 / INT4 双结果 / 三值双结果，已验证）
 │   └── chisel/          # VDot.scala（已编译）+ VDotCore.sv（生成的 SV）+ VDotWrap.v（端口适配壳）
-├── ar/                  # RiscvTpu V1.5/V2/V3 设计与开发计划（Markdown，含 A 系列 WBS）
+├── include/             # riscv_vdot.h（C intrinsic，内联汇编）+ vdot_macros.inc（汇编宏）
+├── lib/                 # 算子库：vdot_lib.h/.c（13 个 API）+ test_vdot_lib.c（50 项自检）+ README
+├── bench/               # bench_vdot.c（三模式 GEMV 基准）+ build.sh
+├── examples/            # vdot_demo.c / start.S / link.ld / build.sh（NEMU 裸机演示）
+├── .github/workflows/   # CI 门禁：单元回归 / 严格 lint / 汇编宏编码校验
+├── ar/                  # 【仅本地】内部过程记录与设计资料（`.gitignore` 排除，不入库）
 ├── RiscvTpu/            # 已实现：tile 级 TPU（V1 三精度 MXU + V1.5 系统外壳 + V2.0 四 tile 集群）
 │   ├── README.md        # 项目入口：快速验证、已定决策、文档索引
 │   ├── TODO.md          # 待办与待决策（每日交接）
@@ -368,7 +380,11 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 │   ├── xiangshan-vdot-patch.md  # 补丁说明（改动清单、应用/回滚、验证与边界）
 │   ├── xiangshan-vdot-integration.md  # 香山集成规程与核对表（已执行）
 │   ├── nemu-tpu-device.patch  # RiscvTpu：NEMU 设备模型插件（CONFIG_TPU_DEV，7 处改动）
-│   └── xiangshan-tpu-device.md  # RiscvTpu：T3a emu 设备挂载步骤（待执行）
+│   ├── xiangshan-tpu-device.md  # RiscvTpu：T3a emu 设备挂载步骤（待执行）
+│   ├── binutils-riscv-vdot.patch  # GNU as/objdump：三条指令汇编/反汇编
+│   ├── spike-riscv-vdot.patch     # spike：三条指令执行语义
+│   ├── llvm-riscv-vdot.patch      # LLVM：Xcievdot 特性 + MC 指令 + IR intrinsic + 选择模式
+│   └── clang-riscv-vdot.patch     # Clang：三条 RVV builtin（riscv_vector.td）
 ├── tests/
 │   ├── ref_vdot.py      # Python golden model（三模式）
 │   ├── ref_baseline.py  # 基线指令序列的语义等价模型
@@ -378,11 +394,19 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 │   ├── run_nemu_baseline.py # RVV 组合基线在 NEMU 上跑通并计数
 │   ├── gen_vectors.py   # 向量生成（定向 + 随机 + 边界密集，11 列含 mode）
 │   ├── tb/tb_vdot.cpp   # Verilator C++ 测试台（三模式）
-│   └── vectors/         # 3047 条测试向量
-└── scripts/             # 一键构建与回归
+│   ├── vectors/         # 3047 条测试向量
+│   ├── llvm/            # LLVM 侧测试：vdot-mc.s / vdot-intrinsic.ll / vdot-builtin.c / harness.S
+│   ├── spike/           # spike 侧测试：spike_vdot_test.S / gen_spike_vectors.py / link_spike.ld
+│   ├── phase1/          # 阶段一裸机用例：hello.S / vadd.S / link.ld / build.sh
+│   ├── difftest/fu/     # 程序级 FU difftest：run_fu_difftest.py / fu_prog.py / diag_*
+│   └── phase2/xs_emu/   # 香山 emu 定向/非法/双结果/性能用例（.S + build.sh + run_emu.sh）
+└── scripts/             # 一键构建与回归（run_all / run_unit_tests / random_stress / synth_pdk55 / sta_opensta；
+                         #   工具链：gnu_as_vdot_check / spike_* / llvm_mc_* / llvm_llc_* / llvm_lit_* / llvm_e2e_* / clang_vdot_builtin_check）
 ```
 
 > 工作区内另有 `openTPU-main/`（开源 AI 加速器参考代码），仅在本地用于对照阅读，已被 `.gitignore` 排除，不随仓库分发、也不属于本项目交付物。
+>
+> 同理，`ar/`（内部过程记录）、`submission_bundle/`（提交打包材料）、`out/`（mill 缓存）均为本地目录，已被 `.gitignore` 排除；README 中形如 [ar/22](ar/22_LLVM特性门控与intrinsic过程记录.md) 的链接**只在本地工作区可打开**，GitHub 上不存在该路径。
 
 ## 方案与交付文档
 
@@ -408,6 +432,8 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | [阶段三性能分析](docs/phase3/perf_analysis.md) | 基线定义与等价性、延迟/吞吐估算、平台实测协议（**估算部分非实测**） |
 | [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
 | [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
+| [工具链使用指南](docs/toolchain.md) | 三条指令速查、C intrinsic 与汇编宏（零依赖路径）、编码器、LLVM/Clang/spike/binutils 补丁与验证状态（§6） |
+| [答辩问答准备](docs/submission/答辩问答准备.md) | 19 组评委问答与统一口径（全部可回溯到仓库内证据，含「不得宣称」边界） |
 | [任务进度跟踪表](docs/PROGRESS.md) | 里程碑、官方交付对照、详细任务、阻塞项与变更记录（持续更新） |
 
 ## 关键设计结论（摘要）
@@ -519,6 +545,36 @@ yosys -p "read_verilog -sv rtl/verilog/VDot.v; synth -top VDot -noabc; techmap; 
 
 预期：lint 无输出告警；三模式综合 `Number of cells: 7427`、`$_SDFF_PP0_ 356`、`Longest topological path ... (length=25)`。INT8 单模式对照为 4187 单元 / 172 FF / 25 级。
 
+### 工具链：GNU as / spike / LLVM / Clang（2026-12-15/16 新增）
+
+> 需要本地已构建的 `.tools/src`（LLVM/Clang、binutils、spike），不随仓库分发；脚本在工具缺失时会跳过而非报错。
+
+```bash
+# GNU as/objdump 汇编与反汇编三条指令
+bash scripts/gnu_as_vdot_check.sh
+
+# spike：定向 3 条 + 全量 3032 条向量
+bash scripts/spike_vdot_check.sh
+bash scripts/spike_vectors_check.sh
+
+# LLVM MC：Xcievdot feature gate + 汇编/反汇编
+bash scripts/llvm_mc_vdot_check.sh
+
+# LLVM IR intrinsic -> 汇编（llc）；未启用 Xcievdot 时拒绝
+bash scripts/llvm_llc_intrinsic_check.sh
+
+# FileCheck 风格回归（MC 正负例 + CodeGen 正负例）
+bash scripts/llvm_lit_vdot_check.sh
+
+# 端到端：IR -> llc -> GNU as -> ld -> spike（结果 0x78）
+bash scripts/llvm_e2e_check.sh
+
+# Clang RVV builtin：正例 / 门控负例 / clang->as->spike 端到端
+bash scripts/clang_vdot_builtin_check.sh
+```
+
+预期：各脚本末行 `PASS`；日志见 `docs/phase3/09..17_*.log`。C 侧零依赖用法（不需要任何补丁）见 [docs/toolchain.md](docs/toolchain.md)。
+
 ### RiscvTpu V1.5 / V2.0
 
 ```bash
@@ -564,6 +620,11 @@ build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-token
 | RISC-V GCC | xPack `riscv-none-elf-gcc` 15.2.0 / objcopy 2.45（`.tools/riscv`） |
 | difftest 参考模型 | `ready-to-run/riscv64-nemu-interpreter-so`（626,696 B） |
 | NEMU | `a683e0b`（XiangShan 版源码）+ `patches/nemu-vdot.patch` |
+| LLVM / Clang | `f43f2c9b7`（2026-12-15，LLVM 24.0.0git，`.tools/src/llvm-project`）+ `patches/llvm-riscv-vdot.patch`（3 文件 +76 行）+ `patches/clang-riscv-vdot.patch`（1 文件 +19 行）；本机 `-DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF` 构建 |
+| spike | `6a5a107`（`.tools/src/riscv-isa-sim`）+ `patches/spike-riscv-vdot.patch`（137 行） |
+| GNU binutils | `fb039dc4`（`.tools/src/binutils-gdb-gh`，2.47.50）+ `patches/binutils-riscv-vdot.patch`（31 行） |
+| dtc | `81891f1`（`.tools/src/dtc`，spike 设备树） |
+| OpenSTA | `99c460b`（`.tools/src/OpenSTA`，pre-layout 时序，非签核） |
 | Yosys | 0.52-2（Debian trixie deb 解包到 `.tools/yosys`，不装系统；`yosys` + `yosys-abc`） |
 | Verilator | 5.034（`.tools/verilator` 源码树，`--assert --trace`） |
 | g++ | Debian 14.2.0 |
