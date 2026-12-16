@@ -612,6 +612,8 @@ build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-token
 
 ## 版本锁定
 
+**基线 tag**：`v2.0.0`（2026-12-16，覆盖 vdot 三模式 + 香山集成 + 工具链生态 + RiscvTpu V1/V1.5/V2.0 + VDOT-LLM）；历史 tag：`v1.5.0`（RiscvTpu V1.5）。
+
 | 组件 | 版本 / commit |
 |---|---|
 | 工作区 | `/home/dbqxxs/xsriscv/cieriscv`（2026-11-01 迁移到当前主机） |
