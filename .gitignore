@@ -55,3 +55,6 @@ submission_bundle/
 
 # 架构与规划文档（仅本地维护，不纳入版本控制）
 ar/
+
+# 生成物（llc 输出）
+tests/llvm/*.s
