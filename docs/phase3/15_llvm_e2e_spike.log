@@ -1,0 +1,2 @@
+/home/dbqxxs/xsriscv/cieriscv/.tools/riscv/bin/../lib/gcc/riscv-none-elf/15.2.0/../../../../riscv-none-elf/bin/ld: warning: /home/dbqxxs/xsriscv/cieriscv/build/llvm/llvm_vdot_e2e.elf has a LOAD segment with RWX permissions
+LLVM E2E (llc->as->spike): PASS
