@@ -57,4 +57,4 @@ submission_bundle/
 ar/
 
 # 生成物（llc 输出）
-tests/llvm/*.s
+tests/llvm/vdot_intrinsic.s
