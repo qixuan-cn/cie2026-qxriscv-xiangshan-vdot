@@ -1,0 +1,137 @@
+diff --git a/riscv/encoding.h b/riscv/encoding.h
+index 433bfe7..a853b35 100644
+--- a/riscv/encoding.h
++++ b/riscv/encoding.h
+@@ -2899,6 +2899,12 @@
+ #define MASK_VADC_VXM 0xfe00707f
+ #define MATCH_VADD_VI 0x3057
+ #define MASK_VADD_VI 0xfc00707f
++#define MATCH_VDOT_VV 0xfe000057
++#define MASK_VDOT_VV 0xfe00707f
++#define MATCH_VDOT4X2_VV 0xfa000057
++#define MASK_VDOT4X2_VV 0xfe00707f
++#define MATCH_VTDOT_VV 0xf6000057
++#define MASK_VTDOT_VV 0xfe00707f
+ #define MATCH_VADD_VV 0x57
+ #define MASK_VADD_VV 0xfc00707f
+ #define MATCH_VADD_VX 0x4057
+@@ -5649,6 +5655,9 @@ DECLARE_INSN(vadc_vim, MATCH_VADC_VIM, MASK_VADC_VIM)
+ DECLARE_INSN(vadc_vvm, MATCH_VADC_VVM, MASK_VADC_VVM)
+ DECLARE_INSN(vadc_vxm, MATCH_VADC_VXM, MASK_VADC_VXM)
+ DECLARE_INSN(vadd_vi, MATCH_VADD_VI, MASK_VADD_VI)
++DECLARE_INSN(vdot_vv, MATCH_VDOT_VV, MASK_VDOT_VV)
++DECLARE_INSN(vdot4x2_vv, MATCH_VDOT4X2_VV, MASK_VDOT4X2_VV)
++DECLARE_INSN(vtdot_vv, MATCH_VTDOT_VV, MASK_VTDOT_VV)
+ DECLARE_INSN(vadd_vv, MATCH_VADD_VV, MASK_VADD_VV)
+ DECLARE_INSN(vadd_vx, MATCH_VADD_VX, MASK_VADD_VX)
+ DECLARE_INSN(vaesdf_vs, MATCH_VAESDF_VS, MASK_VAESDF_VS)
+diff --git a/riscv/insns/vdot4x2_vv.h b/riscv/insns/vdot4x2_vv.h
+new file mode 100644
+index 0000000..c399fa5
+--- /dev/null
++++ b/riscv/insns/vdot4x2_vv.h
+@@ -0,0 +1,27 @@
++// vdot4x2.vv vd, vs1, vs2, vm   (CIE2026 custom OP-V, funct6=0x3e, SEW=8, LMUL=1, vm=1)
++// 16 nibbles from the low 64 bits; r0 = lanes 0..7, r1 = lanes 8..15
++require_vector(true);
++require(P.VU.vsew == e8);
++require(P.VU.vflmul == 1);
++require(insn.v_vm() == 1);
++require(P.VU.vstart->read() == 0);
++
++reg_t vl = P.VU.vl->read();
++if (vl > 0) {
++  reg_t rd = insn.rd();
++  reg_t rs1 = insn.rs1();
++  reg_t rs2 = insn.rs2();
++  int32_t r0 = 0, r1 = 0;
++  for (int n = 0; n < 16; n++) {
++    int a = (P.VU.elt<uint8_t>(rs1, n >> 1) >> (4 * (n & 1))) & 0xF;
++    int b = (P.VU.elt<uint8_t>(rs2, n >> 1) >> (4 * (n & 1))) & 0xF;
++    if (a & 8) a -= 16;
++    if (b & 8) b -= 16;
++    if (n < 8) r0 += a * b; else r1 += a * b;
++  }
++  for (int i = 0; i < 16; i++)
++    P.VU.elt<uint8_t>(rd, i, true) = 0;
++  P.VU.elt<uint32_t>(rd, 0, true) = (uint32_t)r0;
++  P.VU.elt<uint32_t>(rd, 1, true) = (uint32_t)r1;
++}
++VECTOR_END;
+diff --git a/riscv/insns/vdot_vv.h b/riscv/insns/vdot_vv.h
+new file mode 100644
+index 0000000..b2058de
+--- /dev/null
++++ b/riscv/insns/vdot_vv.h
+@@ -0,0 +1,24 @@
++// vdot.vv vd, vs1, vs2, vm   (CIE2026 custom OP-V, funct6=0x3f, SEW=8, LMUL=1, vm=1)
++// vd[31:0] = sum_{i=0..7} sext8(vs1[i]) * sext8(vs2[i]); vd[127:32] = 0
++require_vector(true);
++require(P.VU.vsew == e8);
++require(P.VU.vflmul == 1);
++require(insn.v_vm() == 1);
++require(P.VU.vstart->read() == 0);
++
++reg_t vl = P.VU.vl->read();
++if (vl > 0) {
++  reg_t rd = insn.rd();
++  reg_t rs1 = insn.rs1();
++  reg_t rs2 = insn.rs2();
++  int64_t acc = 0;
++  for (int i = 0; i < 8; i++) {
++    int8_t a = P.VU.elt<int8_t>(rs1, i);
++    int8_t b = P.VU.elt<int8_t>(rs2, i);
++    acc += (int64_t)a * (int64_t)b;
++  }
++  for (int i = 0; i < 16; i++)
++    P.VU.elt<uint8_t>(rd, i, true) = 0;
++  P.VU.elt<uint32_t>(rd, 0, true) = (uint32_t)acc;
++}
++VECTOR_END;
+diff --git a/riscv/insns/vtdot_vv.h b/riscv/insns/vtdot_vv.h
+new file mode 100644
+index 0000000..31b8f6f
+--- /dev/null
++++ b/riscv/insns/vtdot_vv.h
+@@ -0,0 +1,27 @@
++// vtdot.vv vd, vs1, vs2, vm   (CIE2026 custom OP-V, funct6=0x3d, SEW=8, LMUL=1, vm=1)
++// act = sext8(vs1[8i+:8]); code = vs2[2i+:2]; 00/11 -> 0, 01 -> +a, 10 -> -a
++require_vector(true);
++require(P.VU.vsew == e8);
++require(P.VU.vflmul == 1);
++require(insn.v_vm() == 1);
++require(P.VU.vstart->read() == 0);
++
++reg_t vl = P.VU.vl->read();
++if (vl > 0) {
++  reg_t rd = insn.rd();
++  reg_t rs1 = insn.rs1();
++  reg_t rs2 = insn.rs2();
++  int32_t r0 = 0, r1 = 0;
++  for (int i = 0; i < 16; i++) {
++    int a = P.VU.elt<int8_t>(rs1, i);
++    int code = (P.VU.elt<uint8_t>(rs2, i >> 2) >> (2 * (i & 3))) & 3;
++    int v = 0;
++    if (code == 1) v = a; else if (code == 2) v = -a;
++    if (i < 8) r0 += v; else r1 += v;
++  }
++  for (int i = 0; i < 16; i++)
++    P.VU.elt<uint8_t>(rd, i, true) = 0;
++  P.VU.elt<uint32_t>(rd, 0, true) = (uint32_t)r0;
++  P.VU.elt<uint32_t>(rd, 1, true) = (uint32_t)r1;
++}
++VECTOR_END;
+diff --git a/riscv/riscv.mk.in b/riscv/riscv.mk.in
+index da6b03c..294cc71 100644
+--- a/riscv/riscv.mk.in
++++ b/riscv/riscv.mk.in
+@@ -498,6 +498,9 @@ riscv_insn_ext_v_alu_int = \
+ 	vadc_vxm \
+ 	vadd_vi \
+ 	vadd_vv \
++	vdot_vv \
++	vdot4x2_vv \
++	vtdot_vv \
+ 	vadd_vx \
+ 	vand_vi \
+ 	vand_vv \
