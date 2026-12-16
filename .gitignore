@@ -56,5 +56,7 @@ submission_bundle/
 # 架构与规划文档（仅本地维护，不纳入版本控制）
 ar/
 
-# 生成物（llc 输出）
+# 生成物（llc 输出 / 汇编产物）
 tests/llvm/vdot_intrinsic.s
+tests/spike/*.elf
+tests/spike/*.o
