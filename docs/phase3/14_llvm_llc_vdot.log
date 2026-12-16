@@ -1,0 +1,4 @@
+	vdot.vv	v8, v8, v9
+	vdot4x2.vv	v8, v8, v9
+	vtdot.vv	v8, v8, v9
+LLVM IR->ASM: PASS

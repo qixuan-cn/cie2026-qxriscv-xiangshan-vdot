@@ -119,7 +119,7 @@ insn = (funct6 << 26) | (1 << 25) | (vs2 << 20) | (vs1 << 15) | (vd << 7) | 0x57
 | 项 | 位置 | 状态 |
 |---|---|---|
 | GNU as 指令定义 | `opcodes/riscv-opc.c` + `include/opcode/riscv-opc.h` | **已做（2026-12-15）**：`patches/binutils-riscv-vdot.patch`，`as`/`objdump` 实测 `vdot.vv v3,v1,v2`→`fe2081d7` |
-| LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfoV.td` + `RISCVFeatures.td` + `IntrinsicsRISCV.td` | **已做（2026-12-15）**：`patches/llvm-riscv-vdot.patch`（3 文件 +53 行）；Xcievdot feature gate（未启用报 requires）；llvm-mc 实测汇编/反汇编。**IR intrinsic 部分：已定义 `int_riscv_vdot_vv` 等并生成选择模式，但 llc 实测 `Cannot select`（见 ar/22 §2.4），尚未端到端打通；C 侧仍用 `include/riscv_vdot.h` 内联汇编** |
+| LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfoV.td` + `RISCVFeatures.td` + `IntrinsicsRISCV.td` | **已做（2026-12-15）**：`patches/llvm-riscv-vdot.patch`（3 文件 +53 行）；Xcievdot feature gate（未启用报 requires）；llvm-mc 实测汇编/反汇编。**IR intrinsic 部分已打通**：`int_riscv_vdot_vv`/`vdot4x2_vv`/`vtdot_vv` + 选择模式；llc 实测三条 intrinsic 均选出 `vdot.vv`/`vdot4x2.vv`/`vtdot.vv`（IR 类型须用 `<vscale x 8 x i8>`，即 vint8m1 = nxv8i8）；未启用 Xcievdot 时拒绝 |
 | GCC/LLVM intrinsic | 编译器内置函数 | 未做（头文件已覆盖） |
 
 > 结论：**路径 A/B 已足以让第三方开发者使用本指令族**；上游补丁是锦上添花，

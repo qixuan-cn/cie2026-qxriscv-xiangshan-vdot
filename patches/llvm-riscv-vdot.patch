@@ -44,10 +44,10 @@ index 8453ebf50..1831f2e29 100644
  def FeatureStdExtZvzip
      : RISCVExperimentalExtension<0, 3, "Vector Reordering Structured Data",
 diff --git a/llvm/lib/Target/RISCV/RISCVInstrInfoV.td b/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
-index fe6d962af..14e92c89a 100644
+index fe6d962af..43ea949e9 100644
 --- a/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
 +++ b/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
-@@ -1916,3 +1916,33 @@ include "RISCVInstrInfoZvfbf.td"
+@@ -1916,3 +1916,35 @@ include "RISCVInstrInfoZvfbf.td"
  // Include the non-intrinsic ISel patterns
  include "RISCVInstrInfoVVLPatterns.td"
  include "RISCVInstrInfoVSDPatterns.td"
@@ -74,10 +74,12 @@ index fe6d962af..14e92c89a 100644
 +
 +// CIE2026 Xcievdot intrinsic selection patterns
 +// intrinsic args: (vs1, vs2); VDOT_VV operand dag: (vs2, vs1)
-+// Type: sources are vint8m1 (SEW=8, LMUL=1); result is read as a 128-bit vector.
++// Type: vint8m1_t = nxv8i8 in LLVM (vscale = VLEN/64).
++let Predicates = [HasVendorXcievdot] in {
 +def : Pat<(VI8M1.Vector (int_riscv_vdot_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
 +          (VDOT_VV VR:$vs2, VR:$vs1)>;
 +def : Pat<(VI8M1.Vector (int_riscv_vdot4x2_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
 +          (VDOT4X2_VV VR:$vs2, VR:$vs1)>;
 +def : Pat<(VI8M1.Vector (int_riscv_vtdot_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
 +          (VTDOT_VV VR:$vs2, VR:$vs1)>;
++} // Predicates = [HasVendorXcievdot]
