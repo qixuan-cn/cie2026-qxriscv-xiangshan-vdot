@@ -1,0 +1,4 @@
+CLANG builtin positive: PASS
+CLANG negative (feature gate): PASS
+CLANG E2E (clang->as->spike): PASS
+CLANG builtin: PASS

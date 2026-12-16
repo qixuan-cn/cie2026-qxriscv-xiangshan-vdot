@@ -120,7 +120,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | 香山 emu 非法配置（系统级） | **5 / 5** 触发 illegal-instruction（程序内自检，见测试报告 §8.1） | [xs_emu_vdot_illegal.log](docs/phase2/logs/xs_emu_vdot_illegal.log) |
 | 香山 emu INT4/三值双结果（系统级 B6） | **DUAL fails=00000000**：INT4 D0–D5 + 三值 T0–T5，r0/r1 + 高位零 + 哨兵全检 | [xs_emu_vdot_dual_directed.log](docs/phase2/logs/xs_emu_vdot_dual_directed.log) |
 | 程序级 FU difftest（D3/T1b） | `chain=1` 3 配置 × 16 用例三层对拍 PASS。**发现真实缺陷**：多条 `vdot.vv` 在飞时写回丢失/重复（2 条 → `10 10`、3 条 → `78 60 60`），已最小复现并排除加载/延迟/测试程序三类原因 | [06_fu_difftest.log](docs/phase3/06_fu_difftest.log)、[tests/difftest/fu/](tests/difftest/fu/README.md)、[ar/12](ar/12_P0_chain根因定位记录.md) |
-| **GNU as/objdump + spike + LLVM 支持**（2026-12-15 新增） | binutils 补丁（`patches/binutils-riscv-vdot.patch`）汇编/反汇编三条指令；spike 补丁 + 测试（`tests/spike/`）rc=0；LLVM 补丁（`patches/llvm-riscv-vdot.patch`）：`Xcievdot` feature gate（未启用报 requires）+ LLVM IR intrinsic `int_riscv_vdot_vv` 等 + 选择模式；llvm-mc 汇编/反汇编 + llc 端到端（三条 intrinsic → 三条指令） | [docs/toolchain.md](docs/toolchain.md) §6、[ar/18](ar/18_剩余项的原因与解决途径.md)、[ar/21](ar/21_LLVM指令定义过程记录.md)、[ar/22](ar/22_LLVM特性门控与intrinsic过程记录.md) |
+| **GNU as/objdump + spike + LLVM 支持**（2026-12-15 新增） | binutils 补丁（`patches/binutils-riscv-vdot.patch`）汇编/反汇编三条指令；spike 补丁 + 测试（`tests/spike/`）rc=0；LLVM 补丁（`patches/llvm-riscv-vdot.patch`）：`Xcievdot` feature gate（未启用报 requires）+ LLVM IR intrinsic `int_riscv_vdot_vv` 等 + 选择模式；llvm-mc 汇编/反汇编 + llc 端到端（三条 intrinsic → 三条指令）+ Clang RVV builtin（`__riscv_vdot_vv_i8m1` 等，`patches/clang-riscv-vdot.patch`） | [docs/toolchain.md](docs/toolchain.md) §6、[ar/18](ar/18_剩余项的原因与解决途径.md)、[ar/21](ar/21_LLVM指令定义过程记录.md)、[ar/22](ar/22_LLVM特性门控与intrinsic过程记录.md) |
 | **CI 门禁**（2026-12-14 新增） | GitHub Actions 三 job：单元回归、严格 lint（零告警）、汇编宏编码校验 | [.github/workflows/regress.yml](.github/workflows/regress.yml) |
 | **边界与压力测试**（2026-12-14 新增） | `--select boundary/random`；NEMU 上边界 3 配置 PASS、压力 **768 条连续 vdot / 0 fail** | [tests/difftest/fu/](tests/difftest/fu/README.md) |
 | **算子库 GEMV/GEMM/QUANT/TERNARY**（2026-12-14 新增，2026-12-15 补 INT4/三值 GEMM） | 纯 C、裸机可用、无 libc/malloc；8 组自检 **50 项 OK** 在 NEMU 与香山 emu 上均 `RESULT: PASS`（dot8 / dot32 / GEMV / GEMM / 量化往返 / 三值 GEMV / INT4 GEMV / 三值 GEMM） | [lib/vdot_lib.h](lib/vdot_lib.h)、[lib/vdot_lib.c](lib/vdot_lib.c)、[lib/README.md](lib/README.md) |
@@ -528,48 +528,3 @@ bash scripts/lint.sh                            # 37 个目标，零告警
 for s in scripts/v15_*.sh; do bash "$s"; done   # V1.5：14/14 PASS
 for s in scripts/v2_*.sh;  do bash "$s"; done   # V2.0：7/7  PASS
 ```
-
-预期：总回归末行 `87/87`；lint 各目标 `-> clean` 且 `exit=0`；V1.5 逐脚本 `[xxx] PASS`；V2 逐脚本 `[xxx] PASS (0 failures)`。完整日志与证据见 `docs/submission/RiscvTpu_验证证据摘要.md`。首次全量编译四个 tile 顶层耗时较长（单线程 Verilator）。
-
-### VDOT-LLM（Qwen2.5-0.5B-Instruct）
-
-```bash
-# 0) 依赖：numpy、tokenizers、safetensors；NEMU 与 RISC-V 工具链用仓库内 .tools
-# 1) 下载权重（约 943 MiB，不入库；Apache-2.0）
-curl -L -o vdot_llm/models/qwen2.5-0.5b-instruct/model.safetensors \
-  https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct/resolve/master/model.safetensors
-
-# 2) 构建 NEMU 裸机 vdot 内核
-bash vdot_llm/runtime/build.sh
-
-# 3) NumPy 后端（INT8 / vdot 算术）端到端生成
-build/pdfenv/bin/python vdot_llm/host/generate.py --prompt "你好，请用一句话介绍你自己。" --max-new-tokens 24
-
-# 4) NEMU 真实权重逐位验证（5 目标 max_abs_diff=0）
-build/pdfenv/bin/python vdot_llm/tests/verify_nemu.py
-
-# 5) 解码步切到 NEMU 执行（较慢，建议 1~2 步）
-build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-tokens 2
-```
-
-预期：第 3 步输出“我是一个人工智能助手，可以帮助您解答问题、提供信息、处理任务等。”；第 4 步 5 个 `[PASS]` 与 `RESULT: PASS`；第 5 步输出 `我`、`是一个`，与 NumPy 后端一致。详见 [vdot_llm/README.md](vdot_llm/README.md)。
-
-## 版本锁定
-
-| 组件 | 版本 / commit |
-|---|---|
-| 工作区 | `/home/dbqxxs/xsriscv/cieriscv`（2026-11-01 迁移到当前主机） |
-| xs-env | 未装官方镜像；`.tools/` 手工等价部署（Temurin JDK 21.0.13、mill 0.12.3、xPack GCC 15.2.0、Verilator 5.034） |
-| XiangShan | `16ae9ddcda54fc9a2fddffad73174cf793ac7814`（2025-04-03，昆明湖 V2 基线快照：V2/V3 共同祖先提交，`DefaultConfig` 构建，未启用 V3 配置）+ `patches/xiangshan-vdot.patch`（2026-12-14 重生成，5 文件 +168/−7，含 INT8 20-bit 累加修复）；子模块见 [env.md](docs/phase1/env.md) §5.1 |
-| RISC-V GCC | xPack `riscv-none-elf-gcc` 15.2.0 / objcopy 2.45（`.tools/riscv`） |
-| difftest 参考模型 | `ready-to-run/riscv64-nemu-interpreter-so`（626,696 B） |
-| NEMU | `a683e0b`（XiangShan 版源码）+ `patches/nemu-vdot.patch` |
-| Yosys | 0.52-2（Debian trixie deb 解包到 `.tools/yosys`，不装系统；`yosys` + `yosys-abc`） |
-| Verilator | 5.034（`.tools/verilator` 源码树，`--assert --trace`） |
-| g++ | Debian 14.2.0 |
-| Python | 3.13.5 |
-| Docker | 29.4.0（当前环境可用，可用于 `xs-env` 镜像方案与文件属主修复） |
-
-## 许可与引用
-
-本项目基于开源香山（XiangShan）与 NEMU 进行扩展，相关代码遵循上游许可；新增代码仅用于参赛作品。

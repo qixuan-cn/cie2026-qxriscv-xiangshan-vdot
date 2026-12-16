@@ -1,22 +1,24 @@
 diff --git a/llvm/include/llvm/IR/IntrinsicsRISCV.td b/llvm/include/llvm/IR/IntrinsicsRISCV.td
-index 2a05c9ff0..bb8b6ae09 100644
+index 2a05c9ff0..cd8b705b0 100644
 --- a/llvm/include/llvm/IR/IntrinsicsRISCV.td
 +++ b/llvm/include/llvm/IR/IntrinsicsRISCV.td
-@@ -2526,6 +2526,20 @@ let TargetPrefix = "riscv" in {
+@@ -2526,6 +2526,22 @@ let TargetPrefix = "riscv" in {
    defm vfncvt_sat_f_f_q_alt : RISCVConversionRoundingMode;
  } // TargetPrefix = "riscv"
  
 +//===----------------------------------------------------------------------===//
 +// CIE2026 custom vector dot product (Xcievdot)
 +let TargetPrefix = "riscv" in {
++  // Result is a vint32m1 vector (32-bit results in vd[31:0] / [63:32]);
++  // sources are vint8m1 (SEW=8, LMUL=1).
 +  def int_riscv_vdot_vv : DefaultAttrsIntrinsic<[llvm_anyvector_ty],
-+                        [LLVMMatchType<0>, LLVMMatchType<0>],
++                        [llvm_anyvector_ty, llvm_anyvector_ty],
 +                        [IntrNoMem, IntrSpeculatable]>;
 +  def int_riscv_vdot4x2_vv : DefaultAttrsIntrinsic<[llvm_anyvector_ty],
-+                           [LLVMMatchType<0>, LLVMMatchType<0>],
++                           [llvm_anyvector_ty, llvm_anyvector_ty],
 +                           [IntrNoMem, IntrSpeculatable]>;
 +  def int_riscv_vtdot_vv : DefaultAttrsIntrinsic<[llvm_anyvector_ty],
-+                          [LLVMMatchType<0>, LLVMMatchType<0>],
++                          [llvm_anyvector_ty, llvm_anyvector_ty],
 +                          [IntrNoMem, IntrSpeculatable]>;
 +} // TargetPrefix = "riscv"
 +
@@ -44,7 +46,7 @@ index 8453ebf50..1831f2e29 100644
  def FeatureStdExtZvzip
      : RISCVExperimentalExtension<0, 3, "Vector Reordering Structured Data",
 diff --git a/llvm/lib/Target/RISCV/RISCVInstrInfoV.td b/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
-index fe6d962af..43ea949e9 100644
+index fe6d962af..e75a62da5 100644
 --- a/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
 +++ b/llvm/lib/Target/RISCV/RISCVInstrInfoV.td
 @@ -1916,3 +1916,35 @@ include "RISCVInstrInfoZvfbf.td"
@@ -76,10 +78,10 @@ index fe6d962af..43ea949e9 100644
 +// intrinsic args: (vs1, vs2); VDOT_VV operand dag: (vs2, vs1)
 +// Type: vint8m1_t = nxv8i8 in LLVM (vscale = VLEN/64).
 +let Predicates = [HasVendorXcievdot] in {
-+def : Pat<(VI8M1.Vector (int_riscv_vdot_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
++def : Pat<(VI32M1.Vector (int_riscv_vdot_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
 +          (VDOT_VV VR:$vs2, VR:$vs1)>;
-+def : Pat<(VI8M1.Vector (int_riscv_vdot4x2_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
++def : Pat<(VI32M1.Vector (int_riscv_vdot4x2_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
 +          (VDOT4X2_VV VR:$vs2, VR:$vs1)>;
-+def : Pat<(VI8M1.Vector (int_riscv_vtdot_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
++def : Pat<(VI32M1.Vector (int_riscv_vtdot_vv (VI8M1.Vector VR:$vs1), (VI8M1.Vector VR:$vs2))),
 +          (VTDOT_VV VR:$vs2, VR:$vs1)>;
 +} // Predicates = [HasVendorXcievdot]

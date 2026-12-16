@@ -119,10 +119,11 @@ insn = (funct6 << 26) | (1 << 25) | (vs2 << 20) | (vs1 << 15) | (vd << 7) | 0x57
 | 项 | 位置 | 状态 |
 |---|---|---|
 | GNU as 指令定义 | `opcodes/riscv-opc.c` + `include/opcode/riscv-opc.h` | **已做（2026-12-15）**：`patches/binutils-riscv-vdot.patch`，`as`/`objdump` 实测 `vdot.vv v3,v1,v2`→`fe2081d7` |
-| LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfoV.td` + `RISCVFeatures.td` + `IntrinsicsRISCV.td` | **已做（2026-12-15）**：`patches/llvm-riscv-vdot.patch`（3 文件 +53 行）；Xcievdot feature gate（未启用报 requires）；llvm-mc 实测汇编/反汇编。**IR intrinsic 部分已打通**：`int_riscv_vdot_vv`/`vdot4x2_vv`/`vtdot_vv` + 选择模式；llc 实测三条 intrinsic 均选出 `vdot.vv`/`vdot4x2.vv`/`vtdot.vv`（IR 类型须用 `<vscale x 8 x i8>`，即 vint8m1 = nxv8i8）；未启用 Xcievdot 时拒绝 |
+| LLVM MC 定义 | `llvm/lib/Target/RISCV/RISCVInstrInfoV.td` + `RISCVFeatures.td` + `IntrinsicsRISCV.td` | **已做（2026-12-15）**：`patches/llvm-riscv-vdot.patch`（3 文件 +53 行）；Xcievdot feature gate（未启用报 requires）；llvm-mc 实测汇编/反汇编。**IR intrinsic 部分已打通**：`int_riscv_vdot_vv`/`vdot4x2_vv`/`vtdot_vv` + 选择模式；llc 实测三条 intrinsic 均选出 `vdot.vv`/`vdot4x2.vv`/`vtdot.vv`（源类型 `<vscale x 8 x i8>` = vint8m1/nxv8i8，结果类型 `<vscale x 2 x i32>` = vint32m1/nxv2i32）；未启用 Xcievdot 时拒绝 |
 | LLVM 端到端 | `tests/llvm/vdot_intrinsic.ll` + `harness.S` | **已做（2026-12-16）**：`scripts/llvm_e2e_check.sh`，IR→llc→GNU as→ld→spike 实跑 PASS（结果 0x78）；注：IR 类型用 `<vscale x 8 x i8>`、链接需 `-code-model=medium`、harness 需先 `vsetvli e8,m1` |
 | LLVM 回归测试 | `tests/llvm/vdot-mc.s` + `tests/llvm/vdot-intrinsic.ll` | **已做（2026-12-16）**：`scripts/llvm_lit_vdot_check.sh`（FileCheck），MC 正/负例 + CodeGen 正/负例 4 项 PASS |
-| GCC/LLVM intrinsic | 编译器内置函数 | 未做（头文件已覆盖） |
+| Clang RVV builtin | `clang/include/clang/Basic/riscv_vector.td` | **已做（2026-12-16）**：`patches/clang-riscv-vdot.patch`（1 文件 +19 行）；三条 `RVVBuiltin`（`HasMasked=false, HasVL=false, RequiredFeatures=["xcievdot"]`，返回 `vint32m1_t`）：`__riscv_vdot_vv_i8m1` / `__riscv_vdot4x2_vv_i8m1` / `__riscv_vtdot_vv_i8m1`；`clang -march=rv64gcv_xcievdot -S` 直接出三条指令，未启用报 `builtin requires at least one of the following extensions: xcievdot`；`scripts/clang_vdot_builtin_check.sh` 正例/负例/端到端 3 项 PASS（日志 `docs/phase3/17_clang_vdot_builtin.log`） |
+| GCC/LLVM intrinsic | 编译器内置函数 | **已做（Clang，2026-12-16）**：见上「Clang RVV builtin」；GCC 侧仍需 `include/riscv_vdot.h` 头文件路径 |
 
 > 结论：**路径 A/B 已足以让第三方开发者使用本指令族**；上游补丁是锦上添花，
 > 且依赖上游接受，不宜作为可用性的前置条件。

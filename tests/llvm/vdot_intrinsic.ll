@@ -9,9 +9,9 @@ define void @run() {
 entry:
   %a = load <vscale x 8 x i8>, ptr @buf_a, align 1
   %b = load <vscale x 8 x i8>, ptr @buf_b, align 1
-  %r = call <vscale x 8 x i8> @llvm.riscv.vdot.vv.nxv8i8(<vscale x 8 x i8> %a, <vscale x 8 x i8> %b)
-  store <vscale x 8 x i8> %r, ptr @buf_r, align 1
+  %r = call <vscale x 2 x i32> @llvm.riscv.vdot.vv.nxv2i32.nxv8i8.nxv8i8(<vscale x 8 x i8> %a, <vscale x 8 x i8> %b)
+  store <vscale x 2 x i32> %r, ptr @buf_r, align 1
   ret void
 }
 
-declare <vscale x 8 x i8> @llvm.riscv.vdot.vv.nxv8i8(<vscale x 8 x i8>, <vscale x 8 x i8>)
+declare <vscale x 2 x i32> @llvm.riscv.vdot.vv.nxv2i32.nxv8i8.nxv8i8(<vscale x 8 x i8>, <vscale x 8 x i8>)
