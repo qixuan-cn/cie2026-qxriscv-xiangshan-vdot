@@ -11,8 +11,16 @@
 [PASS] mlp (openTPU 风格)  sim=[ -77  -17   81  -33  -87  115 -125 -128]
 [PASS] 参考解释器 == tests/ref_vdot.py 黄金模型
 [PASS] host 侧量化/打包  pack_int4=[-15, -121] pack_ternary=[97]
+[PASS] ol.range 运行期循环
+[PASS] 循环体只出现一次（汇编里 vdot.vv 一条）  count=1
+[PASS] 指令计数  stats={'smov': 3, 'smul': 36, 'vle8': 24, 'sadd': 24, 'vdot': 12, 'sw': 3}
+[PASS] backend=nemu（dot8=0x78）
+[PASS] backend=nemu（gemv 循环）
+[PASS] ol.gemv（tile 级）
+[PASS] ol.matvec_i4（tile 级）
+[PASS] ol.matvec_ternary（tile 级）
 
-vdotlang: 12/12 PASS (backend=spike)
+vdotlang: 20/20 PASS (backend=spike)
 
 == vdotlang 测试（numpy 参考后端）==
 [PASS] dot8 = 0x78  sim=120
@@ -27,6 +35,14 @@ vdotlang: 12/12 PASS (backend=spike)
 [PASS] mlp (openTPU 风格)  sim=[ -77  -17   81  -33  -87  115 -125 -128]
 [PASS] 参考解释器 == tests/ref_vdot.py 黄金模型
 [PASS] host 侧量化/打包  pack_int4=[-15, -121] pack_ternary=[97]
+[PASS] ol.range 运行期循环
+[PASS] 循环体只出现一次（汇编里 vdot.vv 一条）  count=1
+[PASS] 指令计数  stats={'smov': 3, 'smul': 36, 'vle8': 24, 'sadd': 24, 'vdot': 12, 'sw': 3}
+[PASS] backend=nemu（dot8=0x78）
+[PASS] backend=nemu（gemv 循环）
+[PASS] ol.gemv（tile 级）
+[PASS] ol.matvec_i4（tile 级）
+[PASS] ol.matvec_ternary（tile 级）
 
-vdotlang: 12/12 PASS (backend=ref)
+vdotlang: 20/20 PASS (backend=ref)
 VDOTLANG: PASS

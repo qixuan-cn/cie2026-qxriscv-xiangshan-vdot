@@ -30,8 +30,11 @@ HEXDIGITS = "0123456789abcdef"
 
 
 class AsmGen:
-    def __init__(self, builder: Builder):
+    def __init__(self, builder: Builder, target: str = "spike"):
+        if target not in ("spike", "nemu"):
+            raise CompileError(f"未知 target: {target}")
         self.b = builder
+        self.target = target
         self.lines = []
         self.lbl = 0
         self.bases = {}          # buffer name -> base register
@@ -41,7 +44,19 @@ class AsmGen:
         self.free_v = list(VEC_POOL)
         self.sreg_map = {}       # scalar id -> phys reg
         self.vreg_map = {}       # vec id -> phys reg
-        self.last_use = self._liveness()
+        self.flat = self._flatten(builder.ops, [])
+        self.last_use = self._liveness(self.flat)
+
+    # -- IR 树摊平（循环体只算一次） --------------------------------------
+    def _flatten(self, ops, out):
+        for op in ops:
+            if op.kind == "loop":
+                out.append(("begin", op))
+                self._flatten(op.body, out)
+                out.append(("end", op))
+            else:
+                out.append(("op", op))
+        return out
 
     # -- 活跃期 ----------------------------------------------------------
     @staticmethod
@@ -52,13 +67,24 @@ class AsmGen:
             return ("v", v.id)
         return None
 
-    def _liveness(self):
+    def _liveness(self, flat):
         last = {}
-        for i, op in enumerate(self.b.ops):
+        for i, (kind, op) in enumerate(flat):
+            if kind != "op":
+                continue
             for v in (op.a, op.b, op.c):
                 k = self._key(v)
                 if k is not None:
                     last[k] = i
+        # 循环变量活到循环结束
+        for i, (kind, op) in enumerate(flat):
+            if kind == "end":
+                k = self._key(op.dst)
+                if k is not None:
+                    last[k] = max(last.get(k, i), i)
+        # ol.local 钉住：永不回收
+        for k in self.b.pinned:
+            last[k] = len(flat) + 1
         return last
 
     def _alloc(self, v):
@@ -277,6 +303,15 @@ class AsmGen:
     def op_smul(self, op):
         self._sbin(op, "mul")
 
+    def op_smov(self, op):
+        rd = self.sreg(op.dst)
+        if isinstance(op.a, Scalar) and op.a.is_const:
+            self.line(f"    li {rd}, {int(op.a.const)}")
+        elif isinstance(op.a, int):
+            self.line(f"    li {rd}, {op.a}")
+        else:
+            self.line(f"    mv {rd}, {self._sval(op.a, 't2')}")
+
     def op_smax(self, op):
         rd = self.sreg(op.dst)
         ra = self._sval(op.a, "t2")
@@ -289,7 +324,15 @@ class AsmGen:
 
     # -- 打印 ------------------------------------------------------------
     def _emit_char(self, char_reg="t4"):
-        """把一个字符（在 char_reg 里）打到 HTIF 控制台。"""
+        """把一个字符（在 char_reg 里）输出到控制台。
+
+        spike：HTIF bcd 控制台（device 1 cmd 1，`tohost=(1<<56)|(1<<48)|ch`），
+               写后轮询 `tohost` 直到被宿主清零。
+        nemu ：UART16550 MMIO `0x310b0000`，一条 `sb` 即可。
+        """
+        if self.target == "nemu":
+            self.line(f"    sb {char_reg}, 0({TOHOST_REG})")
+            return
         lbl = self.label("h")
         self.line(f"    li t5, 0x0101000000000000")
         self.line(f"    or t5, t5, {char_reg}")
@@ -361,14 +404,15 @@ class AsmGen:
                 for i in range(0, len(vals), 16):
                     chunk = vals[i:i + 16]
                     self.line("    .byte " + ", ".join(str(int(v) & 0xFF) for v in chunk))
-        self.line()
-        self.line('    .section .tohost,"aw",@progbits')
-        self.line("    .align 6")
-        self.line("    .globl tohost")
-        self.line("tohost: .dword 0")
-        self.line("    .align 6")
-        self.line("    .globl fromhost")
-        self.line("fromhost: .dword 0")
+        if self.target == "spike":
+            self.line()
+            self.line('    .section .tohost,"aw",@progbits')
+            self.line("    .align 6")
+            self.line("    .globl tohost")
+            self.line("tohost: .dword 0")
+            self.line("    .align 6")
+            self.line("    .globl fromhost")
+            self.line("fromhost: .dword 0")
 
     # -- 主流程 ----------------------------------------------------------
     def generate(self) -> str:
@@ -377,25 +421,48 @@ class AsmGen:
         self.line("_start:")
         self.line("    li t0, 0x2200")
         self.line("    csrrs x0, mstatus, t0")
-        self.line(f"    la {TOHOST_REG}, tohost")
+        if self.target == "nemu":
+            self.line(f"    lui {TOHOST_REG}, 0x310b0")      # UART16550 MMIO
+        else:
+            self.line(f"    la {TOHOST_REG}, tohost")
         self.line(f"    la {HEX_REG}, hexdigits")
         for name, reg in self.bases.items():
             self.line(f"    la {reg}, buf_{name}")
-        for i, op in enumerate(self.b.ops):
-            self._alloc(op.dst)
-            self._alloc(op.c) if op.kind in ("vdot4x2", "vtdot") else None
-            self.op(op)
-            self._free_after(i)
+        loop_stack = []
+        for i, (kind, op) in enumerate(self.flat):
+            if kind == "op":
+                self._alloc(op.dst)
+                if op.kind in ("vdot4x2", "vtdot"):
+                    self._alloc(op.c)
+                self.op(op)
+                self._free_after(i)
+            elif kind == "begin":
+                self._alloc(op.dst)
+                reg = self.sreg(op.dst)
+                lbl = self.label("loop")
+                self.line(f"    li {reg}, 0")
+                self.line(f"{lbl}:")
+                loop_stack.append((lbl, reg, int(op.imm)))
+            else:                      # end
+                lbl, reg, count = loop_stack.pop()
+                self.line(f"    addi {reg}, {reg}, 1")
+                self.line(f"    li t0, {count}")
+                self.line(f"    blt {reg}, t0, {lbl}")
+                self._free_after(i)
         self.emit_prints()
-        self.line("    li t0, 1")
-        self.line(f"    sd t0, 0({TOHOST_REG})")
-        lbl = self.label("halt")
-        self.line(f"{lbl}:")
-        self.line(f"    j {lbl}")
+        if self.target == "nemu":
+            self.line("    li a0, 0")                 # 退出码 0
+            self.line("    .word 0x0000006B")         # nemu_trap
+        else:
+            self.line("    li t0, 1")
+            self.line(f"    sd t0, 0({TOHOST_REG})")
+            lbl = self.label("halt")
+            self.line(f"{lbl}:")
+            self.line(f"    j {lbl}")
         self.emit_data()
         return "\n".join(self.lines) + "\n"
 
 
-def lower(builder: Builder) -> str:
-    """把 trace 出来的 IR 降成完整汇编文本。"""
-    return AsmGen(builder).generate()
+def lower(builder: Builder, target: str = "spike") -> str:
+    """把 trace 出来的 IR 降成完整汇编文本（target: "spike" 走 HTIF，"nemu" 走 UART）。"""
+    return AsmGen(builder, target=target).generate()

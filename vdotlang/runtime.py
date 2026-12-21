@@ -90,8 +90,20 @@ def interpret(b: Builder):
             return g.astype(np.int32)
         return np.full(VL, int(g), dtype=np.int32)
 
-    for op in b.ops:
+    def run(ops):
+        for op in ops:
+            step(op)
+
+    def step(op):
         k = op.kind
+        if k == "loop":
+            for i in range(int(op.imm)):
+                vals[("s", op.dst.id)] = i
+                run(op.body)
+            return
+        if k == "smov":
+            vals[("s", op.dst.id)] = _wrap32(int(get(op.a)))
+            return
         if k == "vle8":
             buf = b.lookup(op.buf)
             o = off_val(op.off)
@@ -176,6 +188,7 @@ def interpret(b: Builder):
         else:
             raise CompileError(f"解释器未实现: {k}")
 
+    run(b.ops)
     return {name: data[name] for name in b.stored}
 
 
@@ -188,6 +201,8 @@ class Result:
         self.sim = {}
         self.match = None
         self.log = ""
+        self.stats = {}
+        self.asm_insns = 0
 
     def __repr__(self):
         return f"<Result match={self.match} buffers={sorted(self.ref)}>"
@@ -244,20 +259,105 @@ def run_spike(b: Builder, asm: str, workdir=None) -> dict:
     return res
 
 
+def count_ops(ops, mult: int = 1) -> dict:
+    """统计动态 IR 指令条数（循环体按迭代次数展开计数）。"""
+    out = {}
+    for op in ops:
+        if op.kind == "loop":
+            sub = count_ops(op.body, mult * int(op.imm))
+            for k, v in sub.items():
+                out[k] = out.get(k, 0) + v
+        else:
+            out[op.kind] = out.get(op.kind, 0) + mult
+    return out
+
+
+def asm_insn_count(asm: str) -> int:
+    """数一数汇编里真正的指令行（去掉指令/标签/空行）。"""
+    n = 0
+    for ln in asm.splitlines():
+        t = ln.strip()
+        if not t or t.startswith(".") or t.startswith("#") or t.endswith(":"):
+            continue
+        n += 1
+    return n
+
+
+def run_nemu(b: Builder, asm: str, workdir=None, max_instr: int = 5000000) -> dict:
+    """NEMU 后端：汇编 → ld → objcopy 平面镜像 → nemu -b，UART 输出解析。"""
+    gas, spike, dtc, cc, ld = _spike_paths()
+    root = _root()
+    objcopy = os.path.join(root, ".tools/riscv/bin/riscv-none-elf-objcopy")
+    nemu = os.environ.get("NEMU", os.path.join(root, ".tools/nemu/build/riscv64-nemu-interpreter"))
+    out = workdir or os.path.join(root, "build", "vdotlang")
+    os.makedirs(out, exist_ok=True)
+    name = (b.fn or "kernel") + "_nemu"
+    s_path = os.path.join(out, name + ".s")
+    o_path = os.path.join(out, name + ".o")
+    elf = os.path.join(out, name + ".elf")
+    img = os.path.join(out, name + ".bin")
+    with open(s_path, "w") as f:
+        f.write(asm)
+    for tool, label in ((gas, "GNU as"), (cc, "riscv-none-elf-gcc"), (objcopy, "objcopy"), (nemu, "NEMU")):
+        if not os.path.exists(tool):
+            raise CompileError(f"缺少工具 {label}: {tool}")
+    env = dict(os.environ)
+    subprocess.run([gas, "-march=rv64gcv", "-mabi=lp64d", "-o", o_path, s_path],
+                   check=True, capture_output=True, text=True, env=env)
+    subprocess.run([cc, "-march=rv64gcv", "-mabi=lp64d", "-nostdlib", "-nostartfiles",
+                    f"-Wl,-T,{ld}", "-o", elf, o_path],
+                   check=True, capture_output=True, text=True, env=env)
+    subprocess.run([objcopy, "-O", "binary", elf, img],
+                   check=True, capture_output=True, text=True, env=env)
+    p = subprocess.run([nemu, "-b", "-I", str(max_instr), img], capture_output=True,
+                       text=True, timeout=180, env=env)
+    # NEMU 把 UART 输出写到 stderr，日志写到 stdout；两边都扫，只认「整行就是十六进制」的行
+    import re as _re
+    text = p.stdout + "\n" + p.stderr
+    vals = []
+    for ln in text.splitlines():
+        t = _re.sub(r"\x1b\[[0-9;]*m", "", ln).strip()
+        if _re.fullmatch(r"[0-9a-fA-F]{2,8}", t):
+            vals.append(int(t, 16))
+    return _unpack(b, vals)
+
+
+def _unpack(b: Builder, vals):
+    """把打印出来的十六进制值按 buffer 还原成 numpy 数组。"""
+    res = {}
+    i = 0
+    for name2 in b.stored:
+        buf = b.lookup(name2)
+        n = buf.n
+        chunk = vals[i:i + n]
+        i += n
+        if len(chunk) != n:
+            raise CompileError(f"输出不足：{name2} 需要 {n} 个值，拿到 {len(chunk)}")
+        if buf.dtype == "int8":
+            arr = np.array([_sext8(v & 0xFF) for v in chunk], dtype=np.int8)
+        else:
+            arr = np.array([_wrap32(v) for v in chunk], dtype=np.int32)
+        res[name2] = arr
+    return res
+
+
 def run_kernel(b: Builder, backend: str = "spike") -> Result:
+    from .compiler import lower
     r = Result()
     r.ir = list(b.ops)
+    r.stats = count_ops(b.ops)
     r.ref = interpret(b)
     if backend in ("spike", "sim", "all"):
-        from .compiler import lower
-        r.asm = lower(b)
+        r.asm = lower(b, target="spike")
+        r.asm_insns = asm_insn_count(r.asm)
         r.sim = run_spike(b, r.asm)
-        r.match = all(
-            np.array_equal(r.ref[k], r.sim[k]) for k in r.ref
-        ) and set(r.ref) == set(r.sim)
+    elif backend == "nemu":
+        r.asm = lower(b, target="nemu")
+        r.asm_insns = asm_insn_count(r.asm)
+        r.sim = run_nemu(b, r.asm)
     elif backend == "ref":
         r.sim = r.ref
-        r.match = True
     else:
         raise CompileError(f"未知 backend: {backend}")
+    r.match = all(np.array_equal(r.ref[k], r.sim[k]) for k in r.ref) and set(r.ref) == set(r.sim)
     return r

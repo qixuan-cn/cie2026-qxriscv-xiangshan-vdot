@@ -111,18 +111,79 @@ vmv.x.s  a1, v30            # r1
 | `ol.sum(v)` | `vmv.v.i v, 1` + `vdot.vv` + `vmv.x.s`（8 lane 求和） |
 | `ol.ones()` | `vmv.v.x` 全 1 向量 |
 
-### 3.5 控制流与 SPMD
+### 3.5 控制流、循环携带值与 SPMD
 
 | 写法 | 说明 |
 |---|---|
-| `ol.static_range(n)` / `ol.range(n)` | trace 期展开（当前两者等价，生成直线代码） |
+| `ol.static_range(n)` | trace 期**展开**（直线代码，指令数随 n 线性增长） |
+| `ol.range(n)` | **运行期循环**：body 只 trace 一遍，汇编里是 `li/loop/…/addi/blt`；迭代变量是 `Scalar`，可直接做下标（`ol.load(x, i*8)`） |
+| `ol.local(init)` | **循环携带的标量变量**（固定寄存器，不参与回收）；`acc += x` / `acc -= x` / `acc *= x` / `acc.set(x)` 原地更新 |
 | `ol.program_id()` | 恒为 0（本机 1 个 program） |
 | `ol.num_programs()` | 恒为 1 |
+
+```python
+@ol.jit
+def gemv_loop(x, w, out):
+    K, N = int(x.shape[0]), int(out.shape[0])
+    for j in ol.range(N):              # 运行期循环
+        acc = ol.local(0)              # 循环携带的累加器
+        for k in ol.range(K // 8):
+            acc += ol.vdot(ol.load(x, k * 8), ol.load(w, j * K + k * 8))
+        ol.store(out, acc, j)
+```
+
+生成的汇编（节选，循环体只出现一次）：
+
+```asm
+    li   a0, 0          # j = 0
+.Lloop1:
+    li   a1, 0          # acc = 0
+    li   a2, 0          # k = 0
+.Lloop2:
+    li   t2, 8
+    mul  a3, a2, t2     # k*8
+    vsetivli t0, 16, e8, m1, tu, ma
+    add  t1, s1, a3
+    vle8.v v1, 0(t1)
+    ...
+    vdot.vv v30, v1, v2
+    vmv.x.s a7, v30
+    add  a1, a1, a7     # acc += vdot(...)
+    addi a2, a2, 1
+    li   t0, 4
+    blt  a2, t0, .Lloop2
+    ...
+    addi a0, a0, 1
+    li   t0, 3
+    blt  a0, t0, .Lloop1
+```
+
+`ol.range` 需要 `n >= 1`（n 在 trace 期必须是 Python int）；循环变量从 loop 开始活到 loop 结束，
+`ol.local` 钉住不回收。
 
 保留 `program_id()` / `num_programs()` 是为了与 openTPU 的 SPMD kernel 写法对齐：
 kernel 可以原样写 `if ol.program_id() == 0: ...`。
 
-### 3.6 host 侧帮助函数（numpy，不进 kernel）
+### 3.7 tile 级库函数（建在同一 IR 上）
+
+| 写法 | 说明 |
+|---|---|
+| `ol.matvec(x, w, out)` | int8 GEMV：`out[j] = Σ_k x[k]·w[j·K+k]`，用 `vdot.vv` + 运行期循环 |
+| `ol.gemv(x, w, out)` | `matvec` 的别名（对标 openTPU 的 `ol.dot` 名字） |
+| `ol.matvec_i4(xp, wp, out)` | INT4 GEMV：`vdot4x2.vv`，`out` 长度 2N（r0/r1 交替） |
+| `ol.matvec_ternary(x, wp, out)` | 三值 GEMV：`vtdot.vv`，`out` 长度 2N |
+
+kernel 里一行 `ol.gemv(x, w, out)` 即可：
+
+```python
+@ol.jit
+def kernel_gemv(x, w, out):
+    ol.gemv(x, w, out)
+```
+
+IR 里能看到 `loop`（不是展开），所以 K/N 变大时汇编不膨胀。
+
+### 3.8 host 侧帮助函数（numpy，不进 kernel）
 
 `vdotlang.kernels.lib`：
 
@@ -189,18 +250,45 @@ kernel 函数（Python）
    │  @ol.jit → Kernel.trace()：按参数类型把 Buffer 注册进 Builder，
    │             每个 ol.* 调用记一条 IR（Op）
    ▼
-IR（Op 列表）
+IR（Op 列表，含 loop 体）
    ├── runtime.interpret()  → numpy 参考解释器（逐条 IR 按硬件语义算）
-   └── compiler.lower()     → RISC-V 汇编文本
+   └── compiler.lower(target)  → RISC-V 汇编文本
                                  │  GNU as（patches/binutils-riscv-vdot.patch）
                                  │  riscv-none-elf-gcc -nostdlib -T tests/spike/link_spike.ld
-                                 ▼
-                              ELF → spike --isa=rv64gcv
-                                 │  程序用 HTIF 控制台（device 1 cmd 1）把写过的 buffer
-                                 │  以十六进制打印，最后 tohost=1 退出
+                                 ├─ target="spike"：ELF → spike --isa=rv64gcv
+                                 │    HTIF 控制台（device 1 cmd 1）打十六进制，tohost=1 退出
+                                 └─ target="nemu"：objcopy -O binary → nemu -b
+                                      UART16550 MMIO 0x310b0000 打十六进制，nemu_trap 退出
                                  ▼
                               stdout 十六进制 → Result.sim（numpy 数组）
 ```
+
+### 5.1 三个后端
+
+| backend | 执行 | 输出 | 退出 |
+|---|---|---|---|
+| `"spike"`（默认） | ELF → spike | HTIF bcd 控制台 | `tohost = 1` |
+| `"nemu"` | 平面镜像 → NEMU | UART16550 MMIO `0x310b0000` | `nemu_trap`（`0x0000006B`） |
+| `"ref"` | numpy 参考解释器（不生成汇编） | — | — |
+
+三个后端结果互相对拍：`res.ref` vs `res.sim`，`res.match` 为逐位一致。
+
+### 5.2 指令计数与周期估算
+
+`Result` 带统计字段（从 IR 直接数，循环按迭代次数展开）：
+
+| 字段 | 含义 |
+|---|---|
+| `res.stats` | 各类 IR 指令的**动态**条数：`vdot` / `vdot4x2` / `vtdot` / `vle8` / `sadd` / `sw` … |
+| `res.asm_insns` | 生成汇编里真实指令行数（不含指令/标签） |
+| `res.ir` | IR 指令树（含 `loop` 体） |
+
+例：`gemv` N=3、K=32 → `stats={'smov': 3, 'smul': 36, 'vle8': 24, 'sadd': 24, 'vdot': 12, 'sw': 3}`，
+即动态 `vdot` 12 条 = N × (K/8) = 3 × 4。
+
+周期估算口径（沿用项目实测）：vdot 3 cycle 延迟、1.0 inst·cycle⁻¹ 吞吐；
+因此 `vdot` 条数 × 1 cycle 是**发射下界**（未计依赖链与访存），只能作为量级参考，
+不得当作实测性能。
 
 寄存器约定（[vdotlang/compiler.py](../vdotlang/compiler.py)）：
 
@@ -237,7 +325,7 @@ bash scripts/vdotlang_check.sh                 # 两个后端都跑，末行 VDO
 python3 examples/vdotlang_demo.py              # 演示（6 段）
 ```
 
-结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**12/12 PASS**（spike 后端与 ref 后端各一遍），包括：
+结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**20/20 PASS**（spike 后端与 ref 后端各一遍），包括：
 
 - `dot8 = 0x78`（单条 `vdot.vv`）
 - `vdot4x2` 双结果、逐 lane `vadd`/`vmul`/`vmax`、`sum(8 lane)`
@@ -245,6 +333,10 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 - `mlp`（openTPU 风格）
 - **参考解释器 == `tests/ref_vdot.py` 黄金模型**（vdot4x2 / vtdot 交叉验证）
 - host 侧量化与打包（`pack_int4` / `pack_ternary`）
+- **`ol.range` 运行期循环**（结果与展开版一致；汇编里 `vdot.vv` 只出现 1 次）
+- **指令计数**（`stats` 里 vdot = N×(K/8)）
+- **`backend="nemu"`**（dot8 = 0x78、gemv 循环，与 spike/参考一致）
+- **tile 级 `ol.gemv` / `ol.matvec_i4` / `ol.matvec_ternary`**
 
 ---
 
@@ -252,16 +344,17 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 
 | 限制 | 说明 |
 |---|---|
-| 没有运行期循环 | `ol.range` 目前是 trace 期展开；运行时循环（`Loop` IR + 分支）未实现 |
-| 没有动态形状 | `K`/`N` 必须能在 trace 期算出来（来自 `Buffer.shape` 或常量） |
+| 没有动态形状 | 循环次数与 buffer 尺寸必须能在 trace 期算出来（来自 `Buffer.shape` 或常量）；**下标**可以是运行期 `Scalar` |
 | 单 program | `program_id()` 恒 0；没有 `all_gather` / `all_reduce` |
-| 标量/向量寄存器有限 | 活跃值超过 12（标量）/ 29（向量）会报 `CompileError` |
-| 只跑 spike | 未接 NEMU / 香山 emu / RiscvTpu；参考解释器与 spike 是两条已打通路径 |
+| 标量/向量寄存器有限 | 活跃值超过 12（标量）/ 29（向量）会报 `CompileError`（`ol.local` 与循环变量是钉住的） |
+| 后端 | 已接 **spike / NEMU / numpy 参考**；未接香山 emu 与 RiscvTpu |
 | 无浮点 | 量化/RMSNorm/SiLU 在 host 侧；kernel 内是纯整数 |
+| 输出回读是逐字符 | spike 走 HTIF bcd 控制台（一字符一次往返），NEMU 走 UART `sb`；大输出会慢 |
 
-后续可以做的方向：
+后续（P2/P3，见 `ar/28_vdotlang路线图与计划.md`）：
 
-1. 运行期循环（`ol.range`）→ 支持任意 K/N，不用展开；
-2. 把 `vdotlang` 的输出接到 NEMU / 香山 emu（复用 `tests/run_nemu_cosim.py` 的 UART 约定）；
-3. 增加 `ol.gemv` 级别的 tile 抽象（`[N,K] × [K]`），对标 openTPU 的 `ol.dot`；
-4. 用 `vdotlang` 重写 `bench/bench_vdot.c` 的四个内核，做 Python 侧的指令计数与性能估算。
+1. `ol.quantize` 降级成 RVV FP 指令（kernel 自包含，与 numpy 对拍）；
+2. 批量回读（HTIF syscall `write` 或给 spike 补丁加退出 dump）；
+3. 动态形状（运行期边界 + stride）；
+4. 映射到 RiscvTpu（`program_id` = tile 号，`all_gather`/`all_reduce` 走 NoC/L2）；
+5. 换后端到 LLVM IR（`int_riscv_vdot_vv` intrinsic → llc 做寄存器分配）。

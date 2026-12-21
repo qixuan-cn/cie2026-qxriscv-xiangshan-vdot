@@ -33,9 +33,10 @@ import inspect
 from .ir import Buffer, Builder, CompileError, Op, Scalar, Vec, const, Value
 
 __all__ = [
-    "jit", "Kernel", "program_id", "num_programs", "static_range", "range",
+    "jit", "Kernel", "program_id", "num_programs", "static_range", "range", "local",
     "load", "store", "vdot", "vdot4x2", "vtdot", "dot",
     "add", "sub", "mul", "relu", "max", "sum", "ones",
+    "matvec", "gemv", "matvec_i4", "matvec_ternary",
     "quantize", "Buffer", "Vec", "Scalar", "CompileError",
 ]
 
@@ -116,9 +117,74 @@ def static_range(n):
     return _builtins.range(int(n))
 
 
+class _LoopRange:
+    """`ol.range(n)` 的运行期循环迭代器。
+
+    trace 期 body 只走一遍：第一次 `__next__` 开循环帧并返回循环变量（Scalar），
+    第二次 `__next__` 关帧并 StopIteration。所以汇编里循环体只出现一次。
+    """
+
+    def __init__(self, n):
+        self.n = int(n)
+        self.started = False
+        self.finished = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        b = current()
+        if not self.started:
+            self.started = True
+            return b.begin_loop(self.n)
+        if not self.finished:
+            self.finished = True
+            b.end_loop()
+        raise StopIteration
+
+
 def range(n):
-    """目前与 static_range 相同（trace 期展开）；运行时循环见 docs/vdotlang.md 的 TODO。"""
-    return _builtins.range(int(n))
+    """运行期循环：`for i in ol.range(n): ...`（body trace 一遍，汇编是循环）。"""
+    return _LoopRange(n)
+
+
+class Local(Scalar):
+    """循环携带的标量变量（固定寄存器，不参与回收）。
+
+        acc = ol.local(0)
+        for k in ol.range(K // 8):
+            acc += ol.vdot(ol.load(x, k * 8), ol.load(w, k * 8))
+        ol.store(out, acc, 0)
+    """
+
+    __slots__ = ()
+
+    def _emit_inplace(self, kind, other):
+        current().emit(Op(kind, dst=self, a=self, b=other))
+        return self
+
+    def __iadd__(self, other):
+        return self._emit_inplace("sadd", other)
+
+    def __isub__(self, other):
+        return self._emit_inplace("ssub", other)
+
+    def __imul__(self, other):
+        return self._emit_inplace("smul", other)
+
+    def set(self, value):
+        """原地赋值（不改变对象身份）。"""
+        current().emit(Op("smov", dst=self, a=value))
+        return self
+
+
+def local(init=0):
+    """声明一个循环携带的标量变量（固定寄存器）。"""
+    b = current()
+    s = Local(b.scalar().id)
+    b.pin(s)
+    b.emit(Op("smov", dst=s, a=const(init) if not isinstance(init, Value) else init))
+    return s
 
 
 # ---------------------------------------------------------------- memory ops
@@ -258,6 +324,57 @@ def sum(v: Vec) -> Scalar:
     s = bld.scalar()
     bld.emit(Op("vsum", dst=s, a=v))
     return s
+
+
+# ------------------------------------------------------------- tile 级库函数
+def matvec(x: Buffer, w: Buffer, out: Buffer):
+    """tile 级 GEMV（int8）：out[j] = Σ_k x[k]·w[j*K+k]，K/N 取自 Buffer.shape。
+
+    用运行期循环写的，IR 里就是一个 loop（体只 trace 一遍），所以 K/N 变大也不膨胀。
+    """
+    K = int(x.shape[0])
+    N = int(out.shape[0])
+    for j in range(N):
+        acc = local(0)
+        for k in range(K // 8):
+            acc += vdot(load(x, k * 8), load(w, j * K + k * 8))
+        store(out, acc, j)
+
+
+def gemv(x: Buffer, w: Buffer, out: Buffer):
+    """`matvec` 的别名（对标 openTPU 的 `ol.dot` 名字；这里是 GEMV）。"""
+    return matvec(x, w, out)
+
+
+def matvec_i4(xp: Buffer, wp: Buffer, out: Buffer):
+    """tile 级 INT4 GEMV：`vdot4x2.vv`，out 长度 2N（r0/r1 交替）。"""
+    nb = int(xp.shape[0])              # 打包后每行字节数
+    n = int(out.shape[0]) // 2
+    for j in range(n):
+        r0 = local(0)
+        r1 = local(0)
+        for k in range(nb // 8):
+            lo, hi = vdot4x2(load(xp, k * 8), load(wp, j * nb + k * 8))
+            r0 += lo
+            r1 += hi
+        store(out, r0, 2 * j)
+        store(out, r1, 2 * j + 1)
+
+
+def matvec_ternary(x: Buffer, wp: Buffer, out: Buffer):
+    """tile 级三值 GEMV：`vtdot.vv`，out 长度 2N（r0/r1 交替）。"""
+    K = int(x.shape[0])
+    n = int(out.shape[0]) // 2
+    wstride = K // 4
+    for j in range(n):
+        r0 = local(0)
+        r1 = local(0)
+        for k in range(K // 16):
+            lo, hi = vtdot(load(x, k * 16), load(wp, j * wstride + k * 4))
+            r0 += lo
+            r1 += hi
+        store(out, r0, 2 * j)
+        store(out, r1, 2 * j + 1)
 
 
 # ------------------------------------------------------------------ 量化（host）

@@ -138,6 +138,7 @@ class Op:
     buf: str = ""
     off: object = 0
     imm: object = None
+    body: list = field(default_factory=list)   # loop 的循环体
 
 
 class Builder:
@@ -150,6 +151,8 @@ class Builder:
         self.buffers = {}
         self.stored = []          # 被 store 过的 buffer 名（按首次出现顺序）
         self.fn = None
+        self.frames = []          # 循环帧栈：每帧 {"var": Scalar, "count": int, "ops": [...]}
+        self.pinned = set()       # 不参与寄存器回收的值（ol.local）
 
     # -- 寄存器分配 ------------------------------------------------------
     def vec(self):
@@ -164,10 +167,35 @@ class Builder:
 
     # -- 记录 ------------------------------------------------------------
     def emit(self, op):
-        self.ops.append(op)
+        target = self.frames[-1]["ops"] if self.frames else self.ops
+        target.append(op)
         if op.buf and op.kind in ("vse8", "sw") and op.buf not in self.stored:
             self.stored.append(op.buf)
         return op
+
+    # -- 循环 ------------------------------------------------------------
+    def begin_loop(self, count):
+        """开一个运行期循环：返回循环变量（Scalar），body 收集进当前帧。"""
+        n = int(count)
+        if n < 1:
+            raise CompileError(f"ol.range 需要 >=1 的迭代次数，收到 {count}")
+        var = self.scalar()
+        self.pin(var)
+        self.frames.append({"var": var, "count": n, "ops": []})
+        return var
+
+    def end_loop(self):
+        if not self.frames:
+            raise CompileError("end_loop 没有对应的 begin_loop")
+        frame = self.frames.pop()
+        op = Op("loop", dst=frame["var"], imm=frame["count"], body=frame["ops"])
+        (self.frames[-1]["ops"] if self.frames else self.ops).append(op)
+        return op
+
+    def pin(self, v):
+        """标记一个值不参与寄存器回收（ol.local 用）。"""
+        k = ("s", v.id) if isinstance(v, Scalar) else ("v", v.id)
+        self.pinned.add(k)
 
     def register(self, buf):
         self.buffers[buf.name] = buf

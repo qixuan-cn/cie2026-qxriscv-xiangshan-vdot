@@ -203,6 +203,82 @@ def main():
                 and tr.tolist() == [97],
                 f"pack_int4={pk.tolist()} pack_ternary={tr.tolist()}")
 
+    # 12) 运行期循环 ol.range + ol.local（与 static_range 版本结果一致）
+    @ol.jit
+    def gemv_loop(x, w, out):
+        K = int(x.shape[0]); N = int(out.shape[0])
+        for j in ol.range(N):
+            acc = ol.local(0)
+            for k in ol.range(K // 8):
+                acc += ol.vdot(ol.load(x, k * 8), ol.load(w, j * K + k * 8))
+            ol.store(out, acc, j)
+
+    K, N = 32, 3
+    x = rng.integers(-128, 127, size=K, dtype=np.int8)
+    w = rng.integers(-128, 127, size=N * K, dtype=np.int8)
+    r = gemv_loop.run(x=Buffer('x', 'int8', (K,), data=x),
+                      w=Buffer('w', 'int8', (N * K,), data=w),
+                      out=Buffer('out', 'int32', (N,)), backend=BACKEND)
+    exp = w.reshape(N, K).astype(np.int32) @ x.astype(np.int32)
+    ok &= check('ol.range 运行期循环', r.match and np.array_equal(r.sim['out'], exp))
+    asm_text = gemv_loop.compile(x=Buffer('x', 'int8', (K,), data=x),
+                                 w=Buffer('w', 'int8', (N * K,), data=w),
+                                 out=Buffer('out', 'int32', (N,)))
+    ok &= check('循环体只出现一次（汇编里 vdot.vv 一条）',
+                asm_text.count('vdot.vv') == 1, 'count=%d' % asm_text.count('vdot.vv'))
+
+    # 13) 指令计数：vdot 动态条数 = N * (K/8)
+    ok &= check('指令计数', r.stats.get('vdot') == N * (K // 8), 'stats=%s' % r.stats)
+
+    # 14) NEMU 后端（独立于 spike）
+    x16 = np.array([1, 2, 3, 4, 5, 6, 7, 8] + [0] * 8, dtype=np.int8)
+    w16 = np.array([8, 7, 6, 5, 4, 3, 2, 1] + [0] * 8, dtype=np.int8)
+    try:
+        rn = dot8.run(x=Buffer('x', 'int8', (16,), data=x16),
+                      w=Buffer('w', 'int8', (16,), data=w16),
+                      out=Buffer('out', 'int32', (1,)), backend='nemu')
+        ok &= check('backend=nemu（dot8=0x78）', rn.match and int(rn.sim['out'][0]) == 0x78)
+        rn2 = gemv_loop.run(x=Buffer('x', 'int8', (K,), data=x),
+                            w=Buffer('w', 'int8', (N * K,), data=w),
+                            out=Buffer('out', 'int32', (N,)), backend='nemu')
+        ok &= check('backend=nemu（gemv 循环）', rn2.match and np.array_equal(rn2.sim['out'], exp))
+    except Exception as exc:                      # noqa: BLE001
+        ok &= check('backend=nemu', False, repr(exc)[:120])
+
+    # 15) tile 级库函数 ol.gemv / ol.matvec_i4 / ol.matvec_ternary
+    @ol.jit
+    def kernel_gemv(x, w, out):
+        ol.gemv(x, w, out)
+
+    r = kernel_gemv.run(x=Buffer('x', 'int8', (K,), data=x),
+                        w=Buffer('w', 'int8', (N * K,), data=w),
+                        out=Buffer('out', 'int32', (N,)), backend=BACKEND)
+    ok &= check('ol.gemv（tile 级）', r.match and np.array_equal(r.sim['out'], exp))
+
+    @ol.jit
+    def kernel_i4(xp, wp, out):
+        ol.matvec_i4(xp, wp, out)
+
+    Kb2, N4 = 16, 2
+    xq = rng.integers(-8, 8, size=Kb2 * 2, dtype=np.int8)
+    wq = rng.integers(-8, 8, size=N4 * Kb2 * 2, dtype=np.int8)
+    r = kernel_i4.run(xp=Buffer('xp', 'int8', (Kb2,), data=pack_int4(xq)),
+                      wp=Buffer('wp', 'int8', (N4 * Kb2,), data=pack_int4(wq)),
+                      out=Buffer('out', 'int32', (2 * N4,)), backend=BACKEND)
+    ok &= check('ol.matvec_i4（tile 级）', r.match)
+
+    @ol.jit
+    def kernel_tern(x, wp, out):
+        ol.matvec_ternary(x, wp, out)
+
+    Kt2, N5 = 32, 2
+    xt = rng.integers(-128, 127, size=Kt2, dtype=np.int8)
+    wt = rng.integers(-1, 2, size=N5 * Kt2, dtype=np.int8)
+    r = kernel_tern.run(x=Buffer('x', 'int8', (Kt2,), data=xt),
+                        wp=Buffer('wp', 'int8', (N5 * Kt2 // 4,), data=pack_ternary(wt)),
+                        out=Buffer('out', 'int32', (2 * N5,)), backend=BACKEND)
+    ok &= check('ol.matvec_ternary（tile 级）', r.match)
+
     print()
     passed = sum(1 for _, v in RESULTS if v)
     print(f"vdotlang: {passed}/{len(RESULTS)} PASS (backend={BACKEND})")
