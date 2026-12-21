@@ -192,10 +192,16 @@ class Builder:
 
     # -- 循环 ------------------------------------------------------------
     def begin_loop(self, count):
-        """开一个运行期循环：返回循环变量（Scalar），body 收集进当前帧。"""
-        n = int(count)
-        if n < 1:
-            raise CompileError(f"ol.range 需要 >=1 的迭代次数，收到 {count}")
+        """开一个运行期循环：返回循环变量（Scalar），body 收集进当前帧。
+
+        count 可以是 Python int（静态边界）或 Scalar（运行期边界，动态形状）。
+        """
+        if isinstance(count, Scalar) and not count.is_const:
+            n = count                       # 运行期边界
+        else:
+            n = int(count)
+            if n < 1:
+                raise CompileError(f"ol.range 需要 >=1 的迭代次数，收到 {count}")
         var = self.scalar()
         self.pin(var)
         self.frames.append({"var": var, "count": n, "ops": []})

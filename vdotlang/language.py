@@ -125,7 +125,7 @@ class _LoopRange:
     """
 
     def __init__(self, n):
-        self.n = int(n)
+        self.n = n if isinstance(n, Scalar) else int(n)
         self.started = False
         self.finished = False
 
@@ -144,7 +144,10 @@ class _LoopRange:
 
 
 def range(n):
-    """运行期循环：`for i in ol.range(n): ...`（body trace 一遍，汇编是循环）。"""
+    """运行期循环：`for i in ol.range(n): ...`（body trace 一遍，汇编是循环）。
+
+    n 可以是 Python int（静态边界）或 Scalar（运行期边界，见动态形状）。
+    """
     return _LoopRange(n)
 
 

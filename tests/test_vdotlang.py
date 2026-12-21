@@ -315,6 +315,30 @@ def main():
                     ('htif_syscall' in asm2) and (asm2.count('0x0101000000000000') == 0),
                     'syscall=%d char=%d' % (asm2.count('htif_syscall'), asm2.count('0x0101000000000000')))
 
+    # 18) P2-3: 动态形状 —— ol.range(Scalar) 运行期边界
+    @ol.jit
+    def dyn_gemv(x, w, out, shape):
+        n = ol.load(shape, 0)             # 运行期边界：从 int32 buffer 读 N
+        K = int(x.shape[0])
+        for j in ol.range(n):
+            acc = ol.local(0)
+            for k in ol.range(K // 8):
+                acc += ol.vdot(ol.load(x, k * 8), ol.load(w, j * K + k * 8))
+            ol.store(out, acc, j)
+
+    K2, N2 = 16, 3
+    x2 = rng.integers(-128, 127, size=K2, dtype=np.int8)
+    w2 = rng.integers(-128, 127, size=N2 * K2, dtype=np.int8)
+    sh = np.array([N2, 0, 0, 0], dtype=np.int32)
+    r = dyn_gemv.run(x=Buffer('x', 'int8', (K2,), data=x2),
+                     w=Buffer('w', 'int8', (N2 * K2,), data=w2),
+                     out=Buffer('out', 'int32', (N2,)),
+                     shape=Buffer('shape', 'int32', (4,), data=sh), backend=BACKEND)
+    exp2 = w2.reshape(N2, K2).astype(np.int32) @ x2.astype(np.int32)
+    ok &= check('动态形状（ol.range(Scalar)）', r.match and np.array_equal(r.sim['out'], exp2))
+    ok &= check('动态形状：stats 记 dynamic_loops', r.stats.get('dynamic_loops') == 1,
+                'stats=%s' % r.stats)
+
     print()
     passed = sum(1 for _, v in RESULTS if v)
     print(f"vdotlang: {passed}/{len(RESULTS)} PASS (backend={BACKEND})")

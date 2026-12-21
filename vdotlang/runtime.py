@@ -99,7 +99,8 @@ def interpret(b: Builder):
     def step(op):
         k = op.kind
         if k == "loop":
-            for i in range(int(op.imm)):
+            cnt = int(get(op.imm)) if isinstance(op.imm, Scalar) else int(op.imm)
+            for i in range(cnt):
                 vals[("s", op.dst.id)] = i
                 run(op.body)
             return
@@ -282,7 +283,12 @@ def count_ops(ops, mult: int = 1) -> dict:
     out = {}
     for op in ops:
         if op.kind == "loop":
-            sub = count_ops(op.body, mult * int(op.imm))
+            # 运行期边界（Scalar）无法静态展开：按「体算一遍」计，并记一个 dynamic_loops
+            if isinstance(op.imm, Scalar):
+                sub = count_ops(op.body, mult)
+                out["dynamic_loops"] = out.get("dynamic_loops", 0) + 1
+            else:
+                sub = count_ops(op.body, mult * int(op.imm))
             for k, v in sub.items():
                 out[k] = out.get(k, 0) + v
         else:

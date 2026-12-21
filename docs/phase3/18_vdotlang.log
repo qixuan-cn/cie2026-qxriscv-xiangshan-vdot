@@ -22,8 +22,10 @@
 [PASS] ol.quantize 降级（RVV FP）  sim=[123 -50   0 127]
 [PASS] 批量回读（16 个 int32）
 [PASS] 批量回读：HTIF syscall 而不是逐字符  syscall=2 char=0
+[PASS] 动态形状（ol.range(Scalar)）
+[PASS] 动态形状：stats 记 dynamic_loops  stats={'lw': 1, 'dynamic_loops': 1, 'smov': 1, 'smul': 6, 'vle8': 4, 'sadd': 4, 'vdot': 2, 'sw': 1}
 
-vdotlang: 23/23 PASS (backend=spike)
+vdotlang: 25/25 PASS (backend=spike)
 
 == vdotlang 测试（numpy 参考后端）==
 [PASS] dot8 = 0x78  sim=120
@@ -48,6 +50,8 @@ vdotlang: 23/23 PASS (backend=spike)
 [PASS] ol.matvec_ternary（tile 级）
 [PASS] ol.quantize 降级（RVV FP）  sim=[123 -50   0 127]
 [PASS] 批量回读（16 个 int32）
+[PASS] 动态形状（ol.range(Scalar)）
+[PASS] 动态形状：stats 记 dynamic_loops  stats={'lw': 1, 'dynamic_loops': 1, 'smov': 1, 'smul': 6, 'vle8': 4, 'sadd': 4, 'vdot': 2, 'sw': 1}
 
-vdotlang: 22/22 PASS (backend=ref)
+vdotlang: 24/24 PASS (backend=ref)
 VDOTLANG: PASS

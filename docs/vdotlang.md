@@ -117,7 +117,7 @@ vmv.x.s  a1, v30            # r1
 | 写法 | 说明 |
 |---|---|
 | `ol.static_range(n)` | trace 期**展开**（直线代码，指令数随 n 线性增长） |
-| `ol.range(n)` | **运行期循环**：body 只 trace 一遍，汇编里是 `li/loop/…/addi/blt`；迭代变量是 `Scalar`，可直接做下标（`ol.load(x, i*8)`） |
+| `ol.range(n)` | **运行期循环**：body 只 trace 一遍，汇编里是 `li/loop/…/addi/blt`；迭代变量是 `Scalar`，可直接做下标（`ol.load(x, i*8)`）。`n` 可以是 Python int（静态边界）或 `Scalar`（运行期边界，见动态形状） |
 | `ol.local(init)` | **循环携带的标量变量**（固定寄存器，不参与回收）；`acc += x` / `acc -= x` / `acc *= x` / `acc.set(x)` 原地更新 |
 | `ol.program_id()` | 恒为 0（本机 1 个 program） |
 | `ol.num_programs()` | 恒为 1 |
@@ -159,8 +159,24 @@ def gemv_loop(x, w, out):
     blt  a0, t0, .Lloop1
 ```
 
-`ol.range` 需要 `n >= 1`（n 在 trace 期必须是 Python int）；循环变量从 loop 开始活到 loop 结束，
-`ol.local` 钉住不回收。
+`ol.range` 的 `n`：Python int 时要求 `>= 1`；`Scalar` 时是运行期边界（动态形状）。
+循环变量从 loop 开始活到 loop 结束，`ol.local` 钉住不回收。
+
+**动态形状**（P2-3）：把 N 放在内存里，`ol.range(ol.load(shape, 0))` 就能让同一个 kernel
+按运行期边界循环：
+
+```python
+@ol.jit
+def dyn_gemv(x, w, out, shape):
+    n = ol.load(shape, 0)          # 运行期边界（int32 buffer）
+    for j in ol.range(n):
+        acc = ol.local(0)
+        for k in ol.range(int(x.shape[0]) // 8):
+            acc += ol.vdot(ol.load(x, k * 8), ol.load(w, j * int(x.shape[0]) + k * 8))
+        ol.store(out, acc, j)
+```
+
+此时 `res.stats` 里会有 `dynamic_loops` 计数（静态展开不了，体按一遍计）。
 
 保留 `program_id()` / `num_programs()` 是为了与 openTPU 的 SPMD kernel 写法对齐：
 kernel 可以原样写 `if ol.program_id() == 0: ...`。
@@ -343,7 +359,7 @@ bash scripts/vdotlang_check.sh                 # 两个后端都跑，末行 VDO
 python3 examples/vdotlang_demo.py              # 演示（6 段）
 ```
 
-结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**23/23 PASS**（spike 后端）／22/22（ref 后端，汇编相关项跳过），包括：
+结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**25/25 PASS**（spike 后端）／24/24（ref 后端，汇编相关项跳过），包括：
 
 - `dot8 = 0x78`（单条 `vdot.vv`）
 - `vdot4x2` 双结果、逐 lane `vadd`/`vmul`/`vmax`、`sum(8 lane)`
@@ -357,6 +373,7 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 - **tile 级 `ol.gemv` / `ol.matvec_i4` / `ol.matvec_ternary`**
 - **`ol.quantize` 降级（RVV FP）**：float32 buffer → int8 向量，与 numpy `clip(trunc(x/scale))` 一致
 - **批量回读**：16 个 int32 输出一次 syscall 取回；汇编里没有逐字符的 `0x0101000000000000` 写
+- **动态形状**：`ol.range(Scalar)` 运行期边界；`stats` 记 `dynamic_loops`
 
 ---
 
@@ -364,7 +381,7 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 
 | 限制 | 说明 |
 |---|---|
-| 没有动态形状 | 循环次数与 buffer 尺寸必须能在 trace 期算出来（来自 `Buffer.shape` 或常量）；**下标**可以是运行期 `Scalar` |
+| 形状 | `Buffer.shape` 在 trace 期固定；**循环边界**可以是运行期 `Scalar`（P2-3），**下标**也可以是运行期 `Scalar`；未做 stride/多维形状 |
 | 单 program | `program_id()` 恒 0；没有 `all_gather` / `all_reduce` |
 | 标量/向量寄存器有限 | 活跃值超过 12（标量）/ 29（向量）会报 `CompileError`（`ol.local` 与循环变量是钉住的） |
 | 后端 | 已接 **spike / NEMU / numpy 参考**；未接香山 emu 与 RiscvTpu |
@@ -375,6 +392,6 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 
 1. ~~`ol.quantize` 降级成 RVV FP 指令~~ ✅（P2-1，2026-12-21）
 2. ~~批量回读（HTIF syscall `write`）~~ ✅（P2-2，2026-12-21）
-3. 动态形状（运行期边界 + stride）；
+3. ~~动态形状（运行期边界）~~ ✅（P2-3，2026-12-21）；stride / 多维形状仍未做；
 4. 映射到 RiscvTpu（`program_id` = tile 号，`all_gather`/`all_reduce` 走 NoC/L2）；
 5. 换后端到 LLVM IR（`int_riscv_vdot_vv` intrinsic → llc 做寄存器分配）。

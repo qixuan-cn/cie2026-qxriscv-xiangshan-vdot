@@ -84,12 +84,13 @@ class AsmGen:
                 k = self._key(v)
                 if k is not None:
                     last[k] = i
-        # 循环变量活到循环结束
+        # 循环变量活到循环结束；运行期边界（Scalar）也活到循环结束
         for i, (kind, op) in enumerate(flat):
             if kind == "end":
-                k = self._key(op.dst)
-                if k is not None:
-                    last[k] = max(last.get(k, i), i)
+                for v in (op.dst, op.imm):
+                    k = self._key(v)
+                    if k is not None:
+                        last[k] = max(last.get(k, i), i)
         # ol.local 钉住：永不回收
         for k in self.b.pinned:
             last[k] = len(flat) + 1
@@ -567,12 +568,15 @@ class AsmGen:
                 lbl = self.label("loop")
                 self.line(f"    li {reg}, 0")
                 self.line(f"{lbl}:")
-                loop_stack.append((lbl, reg, int(op.imm)))
+                loop_stack.append((lbl, reg, op.imm))
             else:                      # end
                 lbl, reg, count = loop_stack.pop()
                 self.line(f"    addi {reg}, {reg}, 1")
-                self.line(f"    li t0, {count}")
-                self.line(f"    blt {reg}, t0, {lbl}")
+                if isinstance(count, int):
+                    self.line(f"    li t0, {count}")
+                    self.line(f"    blt {reg}, t0, {lbl}")
+                else:                  # 运行期边界：count 是 Scalar 的寄存器
+                    self.line(f"    blt {reg}, {self.sreg(count)}, {lbl}")
                 self._free_after(i)
         self.emit_prints()
         if self.target == "nemu":
