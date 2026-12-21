@@ -102,7 +102,7 @@ def main():
     print("  q     :", q[:8], " scale=%.6f" % scale)
     print("  silu  :", np.round(silu(np.array([-1.0, 0.0, 1.0, 2.0], np.float32)), 4))
 
-    print("\n全部 kernel 的 sim 与参考解释器一致：见 tests/test_vdotlang.py（23/23 PASS）")
+    print("\n全部 kernel 的 sim 与参考解释器一致：见 tests/test_vdotlang.py（28/28 PASS）")
     return 0
 
 
