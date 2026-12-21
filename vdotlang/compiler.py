@@ -15,7 +15,7 @@
 """
 from __future__ import annotations
 
-from .ir import Buffer, Builder, CompileError, Op, Scalar, Vec
+from .ir import Buffer, Builder, CompileError, FVec, Op, Scalar, Vec
 
 SCALAR_POOL = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
                "t3", "t4", "t5", "t6"]
@@ -46,6 +46,12 @@ class AsmGen:
         self.vreg_map = {}       # vec id -> phys reg
         self.flat = self._flatten(builder.ops, [])
         self.last_use = self._liveness(self.flat)
+        self.fconsts = []
+        self.hexbuf_size = 16
+        for name in builder.stored:
+            buf = builder.lookup(name)
+            nchars = 8 if buf.dtype == "int32" else 2
+            self.hexbuf_size = max(self.hexbuf_size, buf.n * nchars + 1)
 
     # -- IR 树摊平（循环体只算一次） --------------------------------------
     def _flatten(self, ops, out):
@@ -65,6 +71,8 @@ class AsmGen:
             return ("s", v.id)
         if isinstance(v, Vec):
             return ("v", v.id)
+        if isinstance(v, FVec):
+            return ("f", v.id)
         return None
 
     def _liveness(self, flat):
@@ -95,7 +103,7 @@ class AsmGen:
             if not self.free_s:
                 raise CompileError("标量寄存器不够（活跃值超过 12 个）")
             self.sreg_map[k] = self.free_s.pop(0)
-        else:
+        else:                       # "v" 和 "f" 共用向量寄存器池
             if not self.free_v:
                 raise CompileError("向量寄存器不够（活跃值超过 29 个）")
             self.vreg_map[k] = self.free_v.pop(0)
@@ -130,6 +138,8 @@ class AsmGen:
     def vreg(self, v):
         if isinstance(v, Vec):
             return self.vreg_map[("v", v.id)]
+        if isinstance(v, FVec):
+            return self.vreg_map[("f", v.id)]
         raise CompileError(f"期望向量值，收到 {v!r}")
 
     def sreg(self, s):
@@ -228,6 +238,40 @@ class AsmGen:
         src = self._sval(op.a)
         base, disp = self._addr(buf, op.off)
         self.line(f"    sw {src}, {disp}({base})")
+
+    def op_vle32(self, op):
+        """float32 向量载入（4 lane）。"""
+        buf = self.b.lookup(op.buf)
+        self.line("    vsetivli t0, 4, e32, m1, tu, ma")
+        base, disp = self._addr(buf, op.off, vector=True)
+        self.line(f"    vle32.v {self.vreg(op.dst)}, {disp}({base})")
+
+    def _fconst_label(self, value):
+        """把一个 float32 常量登记到 .data 里，返回标签。"""
+        import struct
+        bits = struct.unpack("<I", struct.pack("<f", float(value)))[0]
+        for lbl, b in self.fconsts:
+            if b == bits:
+                return lbl
+        lbl = f"fconst{len(self.fconsts)}"
+        self.fconsts.append((lbl, bits))
+        return lbl
+
+    def op_quant(self, op):
+        """float32 向量 → int8 向量：vfdiv.vf → vfcvt.rtz.x.f.v → vnclip.wx ×2。"""
+        lbl = self._fconst_label(op.imm)
+        vsrc = self.vreg(op.a)
+        vd = VEC_TMP[0]
+        self.line(f"    la t1, {lbl}")
+        self.line("    flw ft0, 0(t1)")
+        self.line("    vsetivli t0, 4, e32, m1, tu, ma")
+        self.line(f"    vfdiv.vf {vd}, {vsrc}, ft0")
+        self.line(f"    vfcvt.rtz.x.f.v {vd}, {vd}")
+        self.line("    vsetivli t0, 4, e16, m1, tu, ma")
+        self.line(f"    vnclip.wx {vd}, {vd}, x0")
+        self.line("    vsetivli t0, 4, e8, m1, tu, ma")
+        self.line(f"    vnclip.wx {vd}, {vd}, x0")
+        self.line(f"    vmv.v.v {self.vreg(op.dst)}, {vd}")
 
     def op_vdot(self, op):
         vd = VEC_TMP[0]
@@ -357,6 +401,67 @@ class AsmGen:
         self._emit_char("t4")
 
     def emit_prints(self):
+        if self.target == "spike":
+            return self.emit_prints_batch()
+        return self.emit_prints_chars()
+
+    def emit_prints_batch(self):
+        """spike：每行先在内存里拼好十六进制字符串，再用 HTIF syscall write 一次写出。
+
+        比逐字符（每字符一次 tohost 往返）快很多：一个 N 元素 buffer 从 N*9 次往返降到 1 次。
+        """
+        for name in self.b.stored:
+            buf = self.b.lookup(name)
+            base = self.bases[name]
+            nchars = 8 if buf.dtype == "int32" else 2
+            self.line("    la a0, hexbuf")            # 写指针
+            for i in range(buf.n):
+                bo = i * buf.elem_bytes
+                if bo < 2048:
+                    if buf.dtype == "int32":
+                        self.line(f"    lw t2, {bo}({base})")
+                    else:
+                        self.line(f"    lbu t2, {bo}({base})")
+                else:
+                    self.line(f"    li t1, {bo}")
+                    self.line(f"    add t1, {base}, t1")
+                    self.line("    lw t2, 0(t1)" if buf.dtype == "int32" else "    lbu t2, 0(t1)")
+                for j in range(nchars):
+                    sh = (nchars - 1 - j) * 4
+                    if sh:
+                        self.line(f"    srli t3, t2, {sh}")
+                    else:
+                        self.line("    mv t3, t2")
+                    self.line("    andi t3, t3, 0xf")
+                    self.line(f"    add t3, t3, {HEX_REG}")
+                    self.line("    lbu t3, 0(t3)")
+                    self.line("    sb t3, 0(a0)")
+                    self.line("    addi a0, a0, 1")
+            self.line("    li t3, 10")
+            self.line("    sb t3, 0(a0)")
+            self.line("    addi a0, a0, 1")
+            # 长度 = a0 - hexbuf
+            self.line("    la t4, hexbuf")
+            self.line("    sub t0, a0, t4")
+            self._emit_syscall_write()
+
+    def _emit_syscall_write(self):
+        """HTIF syscall 64（write）：magicmem[0]=64, [1]=1(stdout), [2]=buf, [3]=len。"""
+        lbl = self.label("sys")
+        self.line("    la t1, htif_syscall")
+        self.line("    li t2, 64")
+        self.line("    sd t2, 0(t1)")
+        self.line("    li t2, 1")
+        self.line("    sd t2, 8(t1)")
+        self.line("    la t2, hexbuf")
+        self.line("    sd t2, 16(t1)")
+        self.line("    sd t0, 24(t1)")
+        self.line(f"    sd t1, 0({TOHOST_REG})")
+        self.line(f"{lbl}:")
+        self.line(f"    ld t2, 0({TOHOST_REG})")
+        self.line(f"    bnez t2, {lbl}")
+
+    def emit_prints_chars(self):
         for name in self.b.stored:
             buf = self.b.lookup(name)
             base = self.bases[name]
@@ -396,6 +501,12 @@ class AsmGen:
                 vals = list(data.reshape(-1))
             if not vals:
                 self.line("    .zero 8")
+            elif buf.dtype == "float32":
+                import struct
+                for i in range(0, len(vals), 4):
+                    chunk = vals[i:i + 4]
+                    bits = [struct.unpack("<I", struct.pack("<f", float(v)))[0] for v in chunk]
+                    self.line("    .word " + ", ".join(str(b) for b in bits))
             elif buf.dtype == "int32":
                 for i in range(0, len(vals), 8):
                     chunk = vals[i:i + 8]
@@ -404,7 +515,21 @@ class AsmGen:
                 for i in range(0, len(vals), 16):
                     chunk = vals[i:i + 16]
                     self.line("    .byte " + ", ".join(str(int(v) & 0xFF) for v in chunk))
+        for lbl, bits in self.fconsts:
+            self.line()
+            self.line("    .section .data")
+            self.line("    .balign 4")
+            self.line(f"{lbl}:")
+            self.line(f"    .word {bits}")
         if self.target == "spike":
+            self.line()
+            self.line("    .section .data")
+            self.line("    .balign 16")
+            self.line("hexbuf:")
+            self.line(f"    .zero {self.hexbuf_size}")
+            self.line("    .balign 16")
+            self.line("htif_syscall:")
+            self.line("    .zero 64")
             self.line()
             self.line('    .section .tohost,"aw",@progbits')
             self.line("    .align 6")

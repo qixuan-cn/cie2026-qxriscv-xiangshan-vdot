@@ -19,8 +19,11 @@
 [PASS] ol.gemv（tile 级）
 [PASS] ol.matvec_i4（tile 级）
 [PASS] ol.matvec_ternary（tile 级）
+[PASS] ol.quantize 降级（RVV FP）  sim=[123 -50   0 127]
+[PASS] 批量回读（16 个 int32）
+[PASS] 批量回读：HTIF syscall 而不是逐字符  syscall=2 char=0
 
-vdotlang: 20/20 PASS (backend=spike)
+vdotlang: 23/23 PASS (backend=spike)
 
 == vdotlang 测试（numpy 参考后端）==
 [PASS] dot8 = 0x78  sim=120
@@ -43,6 +46,8 @@ vdotlang: 20/20 PASS (backend=spike)
 [PASS] ol.gemv（tile 级）
 [PASS] ol.matvec_i4（tile 级）
 [PASS] ol.matvec_ternary（tile 级）
+[PASS] ol.quantize 降级（RVV FP）  sim=[123 -50   0 127]
+[PASS] 批量回读（16 个 int32）
 
-vdotlang: 20/20 PASS (backend=ref)
+vdotlang: 22/22 PASS (backend=ref)
 VDOTLANG: PASS

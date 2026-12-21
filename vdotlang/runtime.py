@@ -14,7 +14,7 @@ import sys
 
 import numpy as np
 
-from .ir import Builder, CompileError, Scalar, Vec
+from .ir import Builder, CompileError, FVec, Scalar, Vec
 
 VL = 16                      # VLEN=128 → vint8m1 = 16 个 int8
 
@@ -59,7 +59,7 @@ def interpret(b: Builder):
     data = {}
     for name, buf in b.buffers.items():
         n = buf.n
-        dt = np.int8 if buf.dtype == "int8" else np.int32
+        dt = {"int8": np.int8, "int32": np.int32, "float32": np.float32}[buf.dtype]
         if buf.data is not None:
             arr = np.asarray(buf.data).reshape(-1)
             out = np.zeros(n, dtype=dt)
@@ -78,6 +78,8 @@ def interpret(b: Builder):
             return vals[("s", v.id)]
         if isinstance(v, Vec):
             return vals[("v", v.id)]
+        if isinstance(v, FVec):
+            return vals[("f", v.id)]
         return int(v)
 
     def off_val(o):
@@ -103,6 +105,23 @@ def interpret(b: Builder):
             return
         if k == "smov":
             vals[("s", op.dst.id)] = _wrap32(int(get(op.a)))
+            return
+        if k == "vle32":
+            o = off_val(op.off)
+            arr = data[op.buf]
+            v = np.zeros(4, dtype=np.float32)
+            seg = arr[o:o + 4]
+            v[:seg.size] = seg
+            vals[("f", op.dst.id)] = v
+            return
+        if k == "quant":
+            x = vals[("f", op.a.id)].astype(np.float64)
+            scale = float(op.imm)
+            q = np.trunc(x / scale)
+            q = np.clip(q, -128.0, 127.0).astype(np.int8)
+            out = np.zeros(VL, dtype=np.int8)
+            out[:4] = q
+            vals[("v", op.dst.id)] = out
             return
         if k == "vle8":
             buf = b.lookup(op.buf)
@@ -234,27 +253,26 @@ def run_spike(b: Builder, asm: str, workdir=None) -> dict:
     text = p.stdout
     if p.returncode != 0:
         raise CompileError(f"spike 退出码 {p.returncode}\n{text}\n{p.stderr}")
+    # 批量回读：每个被写过的 buffer 一行，行内是定宽十六进制（int32 → 8 字符，int8 → 2 字符）
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    vals = []
-    for ln in lines:
-        try:
-            vals.append(int(ln, 16))
-        except ValueError:
-            raise CompileError(f"spike 输出无法解析: {ln!r}") from None
     res = {}
-    i = 0
+    li = 0
     for name2 in b.stored:
         buf = b.lookup(name2)
-        dt = np.int8 if buf.dtype == "int8" else np.int32
         n = buf.n
-        chunk = vals[i:i + n]
-        i += n
-        if len(chunk) != n:
-            raise CompileError(f"spike 输出不足：{name2} 需要 {n} 个值，拿到 {len(chunk)}")
+        nchars = 8 if buf.dtype == "int32" else 2
+        if li >= len(lines):
+            raise CompileError(f"spike 输出行不足：还差 buffer {name2}")
+        line = lines[li]
+        li += 1
+        if len(line) != n * nchars:
+            raise CompileError(
+                f"spike 输出长度不符：{name2} 期望 {n * nchars} 个十六进制字符，拿到 {len(line)}")
+        vals = [int(line[k * nchars:(k + 1) * nchars], 16) for k in range(n)]
         if buf.dtype == "int8":
-            arr = np.array([_sext8(v & 0xFF) for v in chunk], dtype=np.int8)
+            arr = np.array([_sext8(v & 0xFF) for v in vals], dtype=np.int8)
         else:
-            arr = np.array([_wrap32(v) for v in chunk], dtype=np.int32)
+            arr = np.array([_wrap32(v) for v in vals], dtype=np.int32)
         res[name2] = arr
     return res
 

@@ -75,6 +75,7 @@ print(res.sim["out"])                  # [120]  (0x78)
 |---|---|
 | `ol.load(buf, off=0)`（int8） | `vsetivli t0, 16, e8, m1` + `vle8.v vd, 0(addr)` |
 | `ol.load(buf, off=0)`（int32） | `lw rd, off(base)` |
+| `ol.load(buf, off=0)`（float32） | `vsetivli t0, 4, e32, m1` + `vle32.v vd, 0(addr)` → `FVec`（4 lane） |
 | `ol.store(buf, value, off=0)`（int8） | `vse8.v vs3, 0(addr)` |
 | `ol.store(buf, value, off=0)`（int32） | `sw rs2, off(base)` |
 
@@ -195,8 +196,21 @@ IR 里能看到 `loop`（不是展开），所以 K/N 变大时汇编不膨胀�
 | `pack_int4(q)` | int4 值 → 每字节 2 nibble（低 nibble 在前） |
 | `pack_ternary(w)` | -1/0/+1 → 2-bit 码（`01`=+1、`10`=-1），每字节 4 个码 |
 
-`ol.quantize(x)` 也提供（等价于 `quantize_i8`），但**不能在 `@ol.jit` 里调用**——
-vdot 只做整数 MAC，浮点量化在 host 完成（调用时会明确报错）。
+`ol.quantize(x, scale)` 有两种用法：
+
+| 场景 | 行为 |
+|---|---|
+| kernel 内，`x` 是 `FVec`（`ol.load` 一个 float32 buffer） | **降级成 RVV FP 指令**：`vfdiv.vf` → `vfcvt.rtz.x.f.v` → `vnclip.wx` ×2；语义 `q = clip(trunc(x/scale), -128, 127)`，4 个 float32 lane → int8 向量低 4 lane |
+| host 侧，`x` 是 numpy 数组 | 对称量化，返回 `(q, scale)`；`scale` 缺省 `max|x|/127`，舍入用 `rint` |
+
+kernel 内必须显式给 `scale`（不做 max-abs 归约；动态 scale 请在 host 算好再传进来）。
+
+```python
+@ol.jit
+def quant8(xf, out):
+    v = ol.quantize(ol.load(xf), 0.01)   # float32 buffer -> int8 向量
+    ol.store(out, v, 0)
+```
 
 ---
 
@@ -267,11 +281,15 @@ IR（Op 列表，含 loop 体）
 
 | backend | 执行 | 输出 | 退出 |
 |---|---|---|---|
-| `"spike"`（默认） | ELF → spike | HTIF bcd 控制台 | `tohost = 1` |
+| `"spike"`（默认） | ELF → spike | **HTIF syscall 64（write）整行输出**（先在内存拼好十六进制串，一次 syscall 写一行） | `tohost = 1` |
 | `"nemu"` | 平面镜像 → NEMU | UART16550 MMIO `0x310b0000` | `nemu_trap`（`0x0000006B`） |
 | `"ref"` | numpy 参考解释器（不生成汇编） | — | — |
 
 三个后端结果互相对拍：`res.ref` vs `res.sim`，`res.match` 为逐位一致。
+
+**批量回读（P2-2）**：spike 侧不再逐字符走 bcd 控制台，而是把一整行十六进制字符串拼在 `hexbuf` 里，
+用 HTIF syscall 64（`write`，fd=1）一次写出——一个 N 元素的 buffer 从 N×9 次 tohost 往返降到 **1 次**。
+`Result.asm` 里能看到 `htif_syscall` 块（magicmem：`[64, 1, buf, len]`）。
 
 ### 5.2 指令计数与周期估算
 
@@ -325,7 +343,7 @@ bash scripts/vdotlang_check.sh                 # 两个后端都跑，末行 VDO
 python3 examples/vdotlang_demo.py              # 演示（6 段）
 ```
 
-结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**20/20 PASS**（spike 后端与 ref 后端各一遍），包括：
+结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**23/23 PASS**（spike 后端）／22/22（ref 后端，汇编相关项跳过），包括：
 
 - `dot8 = 0x78`（单条 `vdot.vv`）
 - `vdot4x2` 双结果、逐 lane `vadd`/`vmul`/`vmax`、`sum(8 lane)`
@@ -337,6 +355,8 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 - **指令计数**（`stats` 里 vdot = N×(K/8)）
 - **`backend="nemu"`**（dot8 = 0x78、gemv 循环，与 spike/参考一致）
 - **tile 级 `ol.gemv` / `ol.matvec_i4` / `ol.matvec_ternary`**
+- **`ol.quantize` 降级（RVV FP）**：float32 buffer → int8 向量，与 numpy `clip(trunc(x/scale))` 一致
+- **批量回读**：16 个 int32 输出一次 syscall 取回；汇编里没有逐字符的 `0x0101000000000000` 写
 
 ---
 
@@ -348,13 +368,13 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 | 单 program | `program_id()` 恒 0；没有 `all_gather` / `all_reduce` |
 | 标量/向量寄存器有限 | 活跃值超过 12（标量）/ 29（向量）会报 `CompileError`（`ol.local` 与循环变量是钉住的） |
 | 后端 | 已接 **spike / NEMU / numpy 参考**；未接香山 emu 与 RiscvTpu |
-| 无浮点 | 量化/RMSNorm/SiLU 在 host 侧；kernel 内是纯整数 |
-| 输出回读是逐字符 | spike 走 HTIF bcd 控制台（一字符一次往返），NEMU 走 UART `sb`；大输出会慢 |
+| 浮点只有量化这一步 | kernel 内唯一可用的浮点路径是 `ol.quantize`（`vfdiv`/`vfcvt`/`vnclip`）；RMSNorm/SiLU 仍在 host 侧，kernel 内其余运算都是整数 |
+| 回读已批量 | spike 一行一次 HTIF syscall（P2-2）；NEMU 走 UART `sb` |
 
 后续（P2/P3，见 `ar/28_vdotlang路线图与计划.md`）：
 
-1. `ol.quantize` 降级成 RVV FP 指令（kernel 自包含，与 numpy 对拍）；
-2. 批量回读（HTIF syscall `write` 或给 spike 补丁加退出 dump）；
+1. ~~`ol.quantize` 降级成 RVV FP 指令~~ ✅（P2-1，2026-12-21）
+2. ~~批量回读（HTIF syscall `write`）~~ ✅（P2-2，2026-12-21）
 3. 动态形状（运行期边界 + stride）；
 4. 映射到 RiscvTpu（`program_id` = tile 号，`all_gather`/`all_reduce` 走 NoC/L2）；
 5. 换后端到 LLVM IR（`int_riscv_vdot_vv` intrinsic → llc 做寄存器分配）。

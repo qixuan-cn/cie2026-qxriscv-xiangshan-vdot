@@ -30,14 +30,14 @@ from __future__ import annotations
 import builtins as _builtins
 import inspect
 
-from .ir import Buffer, Builder, CompileError, Op, Scalar, Vec, const, Value
+from .ir import Buffer, Builder, CompileError, FVec, Op, Scalar, Vec, const, Value
 
 __all__ = [
     "jit", "Kernel", "program_id", "num_programs", "static_range", "range", "local",
     "load", "store", "vdot", "vdot4x2", "vtdot", "dot",
     "add", "sub", "mul", "relu", "max", "sum", "ones",
     "matvec", "gemv", "matvec_i4", "matvec_ternary",
-    "quantize", "Buffer", "Vec", "Scalar", "CompileError",
+    "quantize", "Buffer", "Vec", "FVec", "Scalar", "CompileError",
 ]
 
 _STACK = []          # 追踪栈
@@ -203,6 +203,10 @@ def load(buf: Buffer, off=0):
         v = b.vec()
         b.emit(Op("vle8", dst=v, buf=buf.name, off=off))
         return v
+    if buf.dtype == "float32":
+        f = b.fvec()
+        b.emit(Op("vle32", dst=f, buf=buf.name, off=off))
+        return f
     s = b.scalar()
     b.emit(Op("lw", dst=s, buf=buf.name, off=off))
     return s
@@ -377,18 +381,32 @@ def matvec_ternary(x: Buffer, wp: Buffer, out: Buffer):
         store(out, r1, 2 * j + 1)
 
 
-# ------------------------------------------------------------------ 量化（host）
+# ------------------------------------------------------------------ 量化
 def quantize(x, scale=None):
-    """对称量化到 int8（**host 侧 numpy**，不是被 trace 的指令）。
+    """量化到 int8。两种用法：
 
-    x: numpy 数组（浮点或整数）。scale 缺省为 max|x|/127。
-    返回 (q, scale)：q 是 int8 数组，scale 是浮点缩放因子。
+    1. **kernel 内**（x 是 FVec，即 ol.load 一个 float32 buffer 得到的值）：
+       生成 RVV FP 指令序列 —— vfdiv.vf → vfcvt.rtz.x.f.v → vnclip.wx ×2，
+       语义是 q = clip(trunc(x / scale), -128, 127)（4 个 float32 lane → int8 向量低 4 lane）。
+       scale 必须显式给出（kernel 内不做 max-abs 归约）。
+
+    2. **host 侧**（x 是 numpy 数组）：对称量化，返回 (q, scale)；scale 缺省为 max|x|/127，
+       舍入用 rint。
     """
     import numpy as np
+    if isinstance(x, FVec):
+        if scale is None:
+            raise CompileError(
+                "kernel 内的 ol.quantize 需要显式 scale（不做 max-abs 归约；"
+                "要动态 scale 请在 host 侧先算好再传进来）")
+        bld = current()
+        v = bld.vec()
+        bld.emit(Op("quant", dst=v, a=x, imm=float(scale)))
+        return v
     if isinstance(x, Value):
         raise CompileError(
-            "ol.quantize 是 host 侧函数（numpy），不能放进 @ol.jit kernel 里；"
-            "请在 kernel 之外量化，kernel 内只做 int8 运算")
+            "ol.quantize 的 kernel 内输入必须是 float32 向量（ol.load 一个 float32 buffer）；"
+            "int8/int32 标量请用 host 侧的 numpy 量化")
     a = np.asarray(x)
     if scale is None:
         amax = float(np.max(np.abs(a))) if a.size else 0.0

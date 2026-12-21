@@ -279,6 +279,42 @@ def main():
                         out=Buffer('out', 'int32', (2 * N5,)), backend=BACKEND)
     ok &= check('ol.matvec_ternary（tile 级）', r.match)
 
+    # 16) P2-1: ol.quantize 降级成 RVV FP 指令（float32 buffer -> int8 向量）
+    @ol.jit
+    def quant8(xf, out):
+        v = ol.quantize(ol.load(xf), 0.01)
+        ol.store(out, v, 0)
+
+    xf = np.array([1.23, -0.5, 0.0, 200.0], dtype=np.float32)
+    r = quant8.run(xf=Buffer('xf', 'float32', (4,), data=xf),
+                   out=Buffer('out', 'int8', (16,)), backend=BACKEND)
+    expq = np.clip(np.trunc(xf.astype(np.float64) / 0.01), -128, 127).astype(np.int8)
+    ok &= check('ol.quantize 降级（RVV FP）', r.match and np.array_equal(r.sim['out'][:4], expq),
+                'sim=%s' % r.sim['out'][:4])
+
+    # 17) P2-2: 批量回读（一行一个 buffer，HTIF syscall write）
+    @ol.jit
+    def big_out(x, out):
+        K = int(x.shape[0]); N = int(out.shape[0])
+        for j in ol.range(N):
+            acc = ol.local(0)
+            for k in ol.range(K // 8):
+                acc += ol.vdot(ol.load(x, k * 8), ol.load(x, k * 8))
+            ol.store(out, acc, j)
+
+    N6 = 16
+    xb = rng.integers(-100, 100, size=16, dtype=np.int8)
+    r = big_out.run(x=Buffer('x', 'int8', (16,), data=xb),
+                    out=Buffer('out', 'int32', (N6,)), backend=BACKEND)
+    expb = np.full(N6, int(np.dot(xb.astype(np.int32), xb.astype(np.int32))), dtype=np.int32)
+    ok &= check('批量回读（16 个 int32）', r.match and np.array_equal(r.sim['out'], expb))
+    if BACKEND != 'ref':
+        asm2 = big_out.compile(x=Buffer('x', 'int8', (16,), data=xb),
+                               out=Buffer('out', 'int32', (N6,)))
+        ok &= check('批量回读：HTIF syscall 而不是逐字符',
+                    ('htif_syscall' in asm2) and (asm2.count('0x0101000000000000') == 0),
+                    'syscall=%d char=%d' % (asm2.count('htif_syscall'), asm2.count('0x0101000000000000')))
+
     print()
     passed = sum(1 for _, v in RESULTS if v)
     print(f"vdotlang: {passed}/{len(RESULTS)} PASS (backend={BACKEND})")

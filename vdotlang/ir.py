@@ -82,16 +82,28 @@ class Vec(Value):
         return f"Vec(v{self.id})"
 
 
+class FVec(Value):
+    """4-lane float32 向量（vfloat32m1 的 vreg）。用于 ol.quantize 的输入。"""
+
+    __slots__ = ("id",)
+
+    def __init__(self, id):
+        self.id = id
+
+    def __repr__(self):
+        return f"FVec(f{self.id})"
+
+
 class Buffer:
     """程序内存里的数组描述符。
 
-    dtype: "int8"（向量指令的数据）或 "int32"（vdot 的结果/累加）。
+    dtype: "int8"（向量指令的数据）、"int32"（vdot 的结果/累加）或 "float32"（量化输入）。
     data:  输入数据（numpy 数组，可空）。
     output: 标记为输出；kernel 写过的 buffer 会自动被打印回 Python。
     """
 
     def __init__(self, name, dtype="int8", shape=(), data=None, output=False):
-        if dtype not in ("int8", "int32"):
+        if dtype not in ("int8", "int32", "float32"):
             raise CompileError(f"不支持的 dtype: {dtype}")
         self.name = name
         self.dtype = dtype
@@ -159,6 +171,11 @@ class Builder:
         v = Vec(self.nvec)
         self.nvec += 1
         return v
+
+    def fvec(self):
+        f = FVec(self.nvec)
+        self.nvec += 1
+        return f
 
     def scalar(self):
         s = Scalar(id=self.nscal)
