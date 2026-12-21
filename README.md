@@ -128,6 +128,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | **边界与压力测试**（2026-12-14 新增，2026-12-15 扩压） | `--select boundary/random`；NEMU 上边界 3 配置 PASS；随机压力 **1,050,000 条连续 vdot / 0 fail**（3 模式 × 350k，`scripts/random_stress.sh`） | [tests/difftest/fu/](tests/difftest/fu/README.md)、[12_random_stress_1m.log](docs/phase3/12_random_stress_1m.log) |
 | **算子库 GEMV/GEMM/QUANT/TERNARY**（2026-12-14 新增，2026-12-15 补 INT4/三值 GEMM） | 纯 C、裸机可用、无 libc/malloc；8 组自检 **50 项 OK** 在 NEMU 与香山 emu 上均 `RESULT: PASS`（dot8 / dot32 / GEMV / GEMM / 量化往返 / 三值 GEMV / INT4 GEMV / 三值 GEMM） | [lib/vdot_lib.h](lib/vdot_lib.h)、[lib/vdot_lib.c](lib/vdot_lib.c)、[lib/README.md](lib/README.md) |
 | **C intrinsic 与汇编宏**（2026-12-14 新增） | `#include <riscv_vdot.h>` 即可用 `vdot.vv`，**无需修改 binutils/LLVM**；实测 `vle8.v v1,(a0)` 零额外搬运；`vdot=00000078`、`vtdot=00000008` 在 NEMU 上 PASS | [include/riscv_vdot.h](include/riscv_vdot.h)、[include/vdot_macros.inc](include/vdot_macros.inc)、[examples/vdot_demo.c](examples/vdot_demo.c)、[docs/toolchain.md](docs/toolchain.md) |
+| **Python 层 vdotlang**（2026-12-21 新增） | 仿 openTPU 的 `@ol.jit` kernel 语言：`from vdotlang import language as ol`，`ol.load`/`ol.store`/`ol.vdot`/`ol.vdot4x2`/`ol.vtdot`/`ol.relu`/`ol.sum`；trace → 汇编 → GNU as → spike 执行 + numpy 参考解释器逐位比对；测试 **12/12 PASS**（spike 与 ref 两个后端），含 `gemv_i8`/`gemv_i4`/`gemv_ternary`/`mlp` kernel 与黄金模型交叉验证 | [vdotlang/](vdotlang/language.py)、[tests/test_vdotlang.py](tests/test_vdotlang.py)、[examples/vdotlang_demo.py](examples/vdotlang_demo.py)、[docs/vdotlang.md](docs/vdotlang.md) |
 | 香山 emu 实测加速比 | INT8 **9.8×/11.8×**；INT4 **9.9×/12.0×**；三值 **9.9×/12.0×**（对标量/RVV，NITER=2000，单条指令在飞） | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、[三模式报告](docs/phase3/11_perf_three_mode.md)、`docs/phase2/logs/xs_emu_perf_*.log` |
 | Xilinx 综合资源（2026-12-14 新增） | xc7：2013 cells / 8 DSP48E1 / 228 FDRE / ≈777 LC，`CHECK` 0 问题（频率仅估算，无 Vivado STA） | [08_yosys_synth_xilinx.log](docs/phase4/08_yosys_synth_xilinx.log)、[ar/14](ar/14_P5_FPGA论证报告.md) |
 | OpenSTA 时序（2026-12-15 新增） | ICSprout55 网表：最长路径 **1.98 ns**（24 级门，setup 0.04 ns）→ fmax ≈ **495 MHz**（pre-layout、理想时钟、无线负载、TT 单角；**非签核**） | [09_opensta_vdot.log](docs/phase4/09_opensta_vdot.log)、[ar/18](ar/18_剩余项的原因与解决途径.md) |
@@ -350,7 +351,8 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 ├── include/             # riscv_vdot.h（C intrinsic，内联汇编）+ vdot_macros.inc（汇编宏）
 ├── lib/                 # 算子库：vdot_lib.h/.c（13 个 API）+ test_vdot_lib.c（50 项自检）+ README
 ├── bench/               # bench_vdot.c（三模式 GEMV 基准）+ build.sh
-├── examples/            # vdot_demo.c / start.S / link.ld / build.sh（NEMU 裸机演示）
+├── examples/            # vdot_demo.c / start.S / link.ld / build.sh（NEMU 裸机演示）；vdotlang_demo.py（Python 层演示）
+├── vdotlang/            # Python 层 kernel 语言（仿 openTPU language.py）：ir / language / compiler / runtime / kernels
 ├── .github/workflows/   # CI 门禁：单元回归 / 严格 lint / 汇编宏编码校验
 ├── ar/                  # 【仅本地】内部过程记录与设计资料（`.gitignore` 排除，不入库）
 ├── RiscvTpu/            # 已实现：tile 级 TPU（V1 三精度 MXU + V1.5 系统外壳 + V2.0 四 tile 集群）
@@ -396,6 +398,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 │   ├── tb/tb_vdot.cpp   # Verilator C++ 测试台（三模式）
 │   ├── vectors/         # 3047 条测试向量
 │   ├── llvm/            # LLVM 侧测试：vdot-mc.s / vdot-intrinsic.ll / vdot-builtin.c / harness.S
+│   ├── test_vdotlang.py # Python 层 kernel 语言回归（12 项，spike + numpy 参考）
 │   ├── spike/           # spike 侧测试：spike_vdot_test.S / gen_spike_vectors.py / link_spike.ld
 │   ├── phase1/          # 阶段一裸机用例：hello.S / vadd.S / link.ld / build.sh
 │   ├── difftest/fu/     # 程序级 FU difftest：run_fu_difftest.py / fu_prog.py / diag_*
@@ -433,6 +436,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
 | [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
 | [工具链使用指南](docs/toolchain.md) | 三条指令速查、C intrinsic 与汇编宏（零依赖路径）、编码器、LLVM/Clang/spike/binutils 补丁与验证状态（§6） |
+| [Python 层 vdotlang](docs/vdotlang.md) | `@ol.jit` kernel 语言：API 参考、指令映射、与 openTPU 的对照、执行流程、内置 kernel、限制与 TODO |
 | [答辩问答准备](docs/submission/答辩问答准备.md) | 19 组评委问答与统一口径（全部可回溯到仓库内证据，含「不得宣称」边界） |
 | [任务进度跟踪表](docs/PROGRESS.md) | 里程碑、官方交付对照、详细任务、阻塞项与变更记录（持续更新） |
 
@@ -574,6 +578,32 @@ bash scripts/clang_vdot_builtin_check.sh
 ```
 
 预期：各脚本末行 `PASS`；日志见 `docs/phase3/09..17_*.log`。C 侧零依赖用法（不需要任何补丁）见 [docs/toolchain.md](docs/toolchain.md)。
+
+### Python 层 vdotlang（2026-12-21 新增）
+
+```bash
+# Python 层 kernel 语言回归（spike 后端 + numpy 参考后端，各 12 项）
+bash scripts/vdotlang_check.sh
+
+# 演示：vdot / gemv_i8 / gemv_i4 / gemv_ternary / mlp / host 侧量化
+python3 examples/vdotlang_demo.py
+```
+
+预期：末行 `VDOTLANG: PASS`、`vdotlang: 12/12 PASS`；日志 `docs/phase3/18_vdotlang.log`。
+用法见 [docs/vdotlang.md](docs/vdotlang.md)：
+
+```python
+from vdotlang import language as ol, Buffer
+
+@ol.jit
+def gemv_i8(x, w, out):
+    K, N = int(x.shape[0]), int(out.shape[0])
+    for j in ol.static_range(N):
+        acc = 0
+        for k in ol.static_range(K // 8):
+            acc = acc + ol.vdot(ol.load(x, k * 8), ol.load(w, j * K + k * 8))
+        ol.store(out, acc, j)
+```
 
 ### RiscvTpu V1.5 / V2.0
 

@@ -1,0 +1,401 @@
+"""vdotlang.compiler —— 把 IR 降成 RISC-V 汇编（含 vdot 三条指令）。
+
+目标机：RV64GCV + 自定义 Xcievdot（vdot.vv / vdot4x2.vv / vtdot.vv）。
+
+寄存器约定（与 include/riscv_vdot.h 一致）：
+* 向量寄存器：v1..v29 给 IR 的 Vec，v30/v31 是临时
+* 标量寄存器：a0..a7, t3..t6 给 IR 的 Scalar
+* 缓冲基址：s1..s9（最多 9 个 Buffer）
+* s10 = 十六进制字符表，s11 = tohost（HTIF）
+* 临时：t0/t1/t2
+
+生成的程序结构：
+    _start: 置 mstatus、装基址、跑 kernel、把写过的 buffer 以十六进制打到 HTIF
+            控制台（device 1 cmd 1）、最后 tohost=1 退出。
+"""
+from __future__ import annotations
+
+from .ir import Buffer, Builder, CompileError, Op, Scalar, Vec
+
+SCALAR_POOL = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
+               "t3", "t4", "t5", "t6"]
+VEC_POOL = [f"v{i}" for i in range(1, 30)]
+BASE_POOL = [f"s{i}" for i in range(1, 10)]
+HEX_REG = "s10"
+TOHOST_REG = "s11"
+SCRATCH = ["t0", "t1", "t2"]
+VEC_TMP = ["v30", "v31"]
+
+HEXDIGITS = "0123456789abcdef"
+
+
+class AsmGen:
+    def __init__(self, builder: Builder):
+        self.b = builder
+        self.lines = []
+        self.lbl = 0
+        self.bases = {}          # buffer name -> base register
+        self._assign_bases()
+        # 物理寄存器分配（带活跃期回收：值在最后一次使用后归还池子）
+        self.free_s = list(SCALAR_POOL)
+        self.free_v = list(VEC_POOL)
+        self.sreg_map = {}       # scalar id -> phys reg
+        self.vreg_map = {}       # vec id -> phys reg
+        self.last_use = self._liveness()
+
+    # -- 活跃期 ----------------------------------------------------------
+    @staticmethod
+    def _key(v):
+        if isinstance(v, Scalar) and not v.is_const:
+            return ("s", v.id)
+        if isinstance(v, Vec):
+            return ("v", v.id)
+        return None
+
+    def _liveness(self):
+        last = {}
+        for i, op in enumerate(self.b.ops):
+            for v in (op.a, op.b, op.c):
+                k = self._key(v)
+                if k is not None:
+                    last[k] = i
+        return last
+
+    def _alloc(self, v):
+        k = self._key(v)
+        if k is None or k in self.sreg_map or k in self.vreg_map:
+            return
+        if k[0] == "s":
+            if not self.free_s:
+                raise CompileError("标量寄存器不够（活跃值超过 12 个）")
+            self.sreg_map[k] = self.free_s.pop(0)
+        else:
+            if not self.free_v:
+                raise CompileError("向量寄存器不够（活跃值超过 29 个）")
+            self.vreg_map[k] = self.free_v.pop(0)
+
+    def _free_after(self, idx):
+        for k, lu in list(self.last_use.items()):
+            if lu == idx:
+                if k[0] == "s":
+                    reg = self.sreg_map.pop(k, None)
+                    if reg:
+                        self.free_s.append(reg)
+                else:
+                    reg = self.vreg_map.pop(k, None)
+                    if reg:
+                        self.free_v.append(reg)
+
+    # -- 基础设施 --------------------------------------------------------
+    def line(self, s=""):
+        self.lines.append(s)
+
+    def label(self, prefix="L"):
+        self.lbl += 1
+        return f".L{prefix}{self.lbl}"
+
+    def _assign_bases(self):
+        names = list(self.b.buffers)
+        if len(names) > len(BASE_POOL):
+            raise CompileError(f"buffer 太多（{len(names)} > {len(BASE_POOL)}）")
+        for name, reg in zip(names, BASE_POOL):
+            self.bases[name] = reg
+
+    def vreg(self, v):
+        if isinstance(v, Vec):
+            return self.vreg_map[("v", v.id)]
+        raise CompileError(f"期望向量值，收到 {v!r}")
+
+    def sreg(self, s):
+        if isinstance(s, Scalar):
+            if s.is_const:
+                raise CompileError("常量没有寄存器")
+            return self.sreg_map[("s", s.id)]
+        raise CompileError(f"期望标量值，收到 {s!r}")
+
+    # -- 地址 ------------------------------------------------------------
+    def _byte_off(self, buf: Buffer, off):
+        """返回常量字节偏移；off 不是常量时返回 None。"""
+        if isinstance(off, Scalar):
+            if not off.is_const:
+                return None
+            o = int(off.const)
+        elif isinstance(off, int):
+            o = off
+        else:
+            return None
+        return o * buf.elem_bytes
+
+    def _addr(self, buf: Buffer, off, dst="t1", vector=False):
+        """把 buffer+off 的地址算好；返回 (base_reg, disp) 供 lw/sw/vle 直接使用。
+
+        vector=True 时：`vle8.v` / `vse8.v` 是 unit-stride 形式，没有偏移字段，
+        所以非零偏移必须先把地址算进寄存器（返回 disp 恒为 0）。
+        """
+        base = self.bases[buf.name]
+        bo = self._byte_off(buf, off)
+        if bo is not None:
+            if bo == 0:
+                return base, 0
+            if not vector and -2048 <= bo < 2048:
+                return base, bo
+            self.line(f"    li {dst}, {bo}")
+            self.line(f"    add {dst}, {base}, {dst}")
+            return dst, 0
+        # 寄存器偏移
+        reg = self.sreg(off)
+        if buf.elem_bytes == 4:
+            self.line(f"    slli {dst}, {reg}, 2")
+            self.line(f"    add {dst}, {base}, {dst}")
+        else:
+            self.line(f"    add {dst}, {base}, {reg}")
+        return dst, 0
+
+    # -- 标量操作数 ------------------------------------------------------
+    def _sval(self, v, tmp="t2"):
+        """把标量操作数落到寄存器（常量装进 tmp）。"""
+        if isinstance(v, Scalar):
+            if v.is_const:
+                self.line(f"    li {tmp}, {int(v.const)}")
+                return tmp
+            return self.sreg(v)
+        if isinstance(v, int):
+            self.line(f"    li {tmp}, {v}")
+            return tmp
+        raise CompileError(f"期望标量操作数，收到 {v!r}")
+
+    def _vval(self, v, tmp="v31"):
+        """把向量操作数落到向量寄存器（常量广播进 tmp）。"""
+        if isinstance(v, Vec):
+            return self.vreg(v)
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        reg = self._sval(v, tmp="t2")
+        self.line(f"    vmv.v.x {tmp}, {reg}")
+        return tmp
+
+    # -- 指令 ------------------------------------------------------------
+    def op(self, op: Op):
+        fn = getattr(self, "op_" + op.kind, None)
+        if fn is None:
+            raise CompileError(f"未实现的 IR 指令: {op.kind}")
+        fn(op)
+
+    def op_vle8(self, op):
+        buf = self.b.lookup(op.buf)
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        base, disp = self._addr(buf, op.off, vector=True)
+        self.line(f"    vle8.v {self.vreg(op.dst)}, {disp}({base})")
+
+    def op_vse8(self, op):
+        buf = self.b.lookup(op.buf)
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        base, disp = self._addr(buf, op.off, vector=True)
+        self.line(f"    vse8.v {self.vreg(op.a)}, {disp}({base})")
+
+    def op_lw(self, op):
+        buf = self.b.lookup(op.buf)
+        base, disp = self._addr(buf, op.off)
+        self.line(f"    lw {self.sreg(op.dst)}, {disp}({base})")
+
+    def op_sw(self, op):
+        buf = self.b.lookup(op.buf)
+        src = self._sval(op.a)
+        base, disp = self._addr(buf, op.off)
+        self.line(f"    sw {src}, {disp}({base})")
+
+    def op_vdot(self, op):
+        vd = VEC_TMP[0]
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        self.line(f"    vdot.vv {vd}, {self.vreg(op.a)}, {self.vreg(op.b)}")
+        self.line("    vsetivli t0, 1, e32, m1, tu, ma")
+        self.line(f"    vmv.x.s {self.sreg(op.dst)}, {vd}")
+
+    def _dual(self, op, mnemonic):
+        vd = VEC_TMP[0]
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        self.line(f"    {mnemonic} {vd}, {self.vreg(op.a)}, {self.vreg(op.b)}")
+        self.line("    vsetivli t0, 1, e32, m1, tu, ma")
+        self.line(f"    vmv.x.s {self.sreg(op.dst)}, {vd}")
+        self.line(f"    vslidedown.vi {vd}, {vd}, 1")
+        self.line(f"    vmv.x.s {self.sreg(op.c)}, {vd}")
+
+    def op_vdot4x2(self, op):
+        self._dual(op, "vdot4x2.vv")
+
+    def op_vtdot(self, op):
+        self._dual(op, "vtdot.vv")
+
+    def op_vsum(self, op):
+        # vdot(v, ones) —— 8 个 int8 lane 求和
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        self.line(f"    vmv.v.i {VEC_TMP[0]}, 1")
+        self.line(f"    vdot.vv {VEC_TMP[1]}, {self.vreg(op.a)}, {VEC_TMP[0]}")
+        self.line("    vsetivli t0, 1, e32, m1, tu, ma")
+        self.line(f"    vmv.x.s {self.sreg(op.dst)}, {VEC_TMP[1]}")
+
+    def op_vconst(self, op):
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        reg = self._sval(op.imm)
+        self.line(f"    vmv.v.x {self.vreg(op.dst)}, {reg}")
+
+    def _vbin(self, op, mnemonic):
+        ra = self._vval(op.a, VEC_TMP[0])
+        rb = self._vval(op.b, VEC_TMP[1])
+        self.line("    vsetivli t0, 16, e8, m1, tu, ma")
+        self.line(f"    {mnemonic} {self.vreg(op.dst)}, {ra}, {rb}")
+
+    def op_vadd(self, op):
+        self._vbin(op, "vadd.vv")
+
+    def op_vsub(self, op):
+        self._vbin(op, "vsub.vv")
+
+    def op_vmul(self, op):
+        self._vbin(op, "vmul.vv")
+
+    def op_vmax(self, op):
+        self._vbin(op, "vmax.vv")
+
+    def _sbin(self, op, mnemonic, immediate=None):
+        rd = self.sreg(op.dst)
+        ra = self._sval(op.a, "t2")
+        # 常量右操作数可用立即数形式
+        if immediate and isinstance(op.b, Scalar) and op.b.is_const:
+            imm = int(op.b.const)
+            if -2048 <= imm < 2048:
+                self.line(f"    {immediate} {rd}, {ra}, {imm}")
+                return
+        rb = self._sval(op.b, "t2")
+        self.line(f"    {mnemonic} {rd}, {ra}, {rb}")
+
+    def op_sadd(self, op):
+        self._sbin(op, "add", "addi")
+
+    def op_ssub(self, op):
+        self._sbin(op, "sub", "addi")
+
+    def op_smul(self, op):
+        self._sbin(op, "mul")
+
+    def op_smax(self, op):
+        rd = self.sreg(op.dst)
+        ra = self._sval(op.a, "t2")
+        rb = self._sval(op.b, "t2")
+        lbl = self.label("max")
+        self.line(f"    mv {rd}, {ra}")
+        self.line(f"    bge {ra}, {rb}, {lbl}")
+        self.line(f"    mv {rd}, {rb}")
+        self.line(f"{lbl}:")
+
+    # -- 打印 ------------------------------------------------------------
+    def _emit_char(self, char_reg="t4"):
+        """把一个字符（在 char_reg 里）打到 HTIF 控制台。"""
+        lbl = self.label("h")
+        self.line(f"    li t5, 0x0101000000000000")
+        self.line(f"    or t5, t5, {char_reg}")
+        self.line(f"    sd t5, 0({TOHOST_REG})")
+        self.line(f"{lbl}:")
+        self.line(f"    ld t5, 0({TOHOST_REG})")
+        self.line(f"    bnez t5, {lbl}")
+
+    def _emit_hex(self, nchars):
+        """把 t2 里的值按 nchars 个十六进制字符打印（每字符一次 HTIF 写）。"""
+        for i in range(nchars):
+            sh = (nchars - 1 - i) * 4
+            if sh:
+                self.line(f"    srli t3, t2, {sh}")
+            else:
+                self.line("    mv t3, t2")
+            self.line("    andi t3, t3, 0xf")
+            self.line(f"    add t3, t3, {HEX_REG}")
+            self.line("    lbu t4, 0(t3)")
+            self._emit_char("t4")
+        self.line("    li t4, 10")
+        self._emit_char("t4")
+
+    def emit_prints(self):
+        for name in self.b.stored:
+            buf = self.b.lookup(name)
+            base = self.bases[name]
+            n = buf.n
+            nchars = 8 if buf.dtype == "int32" else 2
+            for i in range(n):
+                bo = i * buf.elem_bytes
+                if bo < 2048:
+                    if buf.dtype == "int32":
+                        self.line(f"    lw t2, {bo}({base})")
+                    else:
+                        self.line(f"    lbu t2, {bo}({base})")
+                else:
+                    self.line(f"    li t1, {bo}")
+                    self.line(f"    add t1, {base}, t1")
+                    if buf.dtype == "int32":
+                        self.line("    lw t2, 0(t1)")
+                    else:
+                        self.line("    lbu t2, 0(t1)")
+                self._emit_hex(nchars)
+
+    # -- 数据 ------------------------------------------------------------
+    def emit_data(self):
+        self.line()
+        self.line("    .section .rodata")
+        self.line("hexdigits:")
+        self.line(f'    .ascii "{HEXDIGITS}"')
+        for name, buf in self.b.buffers.items():
+            self.line()
+            self.line("    .section .data")
+            self.line("    .balign 16")
+            self.line(f"buf_{name}:")
+            data = buf.data
+            if data is None:
+                vals = [0] * buf.n
+            else:
+                vals = list(data.reshape(-1))
+            if not vals:
+                self.line("    .zero 8")
+            elif buf.dtype == "int32":
+                for i in range(0, len(vals), 8):
+                    chunk = vals[i:i + 8]
+                    self.line("    .word " + ", ".join(str(int(v)) for v in chunk))
+            else:
+                for i in range(0, len(vals), 16):
+                    chunk = vals[i:i + 16]
+                    self.line("    .byte " + ", ".join(str(int(v) & 0xFF) for v in chunk))
+        self.line()
+        self.line('    .section .tohost,"aw",@progbits')
+        self.line("    .align 6")
+        self.line("    .globl tohost")
+        self.line("tohost: .dword 0")
+        self.line("    .align 6")
+        self.line("    .globl fromhost")
+        self.line("fromhost: .dword 0")
+
+    # -- 主流程 ----------------------------------------------------------
+    def generate(self) -> str:
+        self.line("    .section .text.init, \"ax\", @progbits")
+        self.line("    .globl _start")
+        self.line("_start:")
+        self.line("    li t0, 0x2200")
+        self.line("    csrrs x0, mstatus, t0")
+        self.line(f"    la {TOHOST_REG}, tohost")
+        self.line(f"    la {HEX_REG}, hexdigits")
+        for name, reg in self.bases.items():
+            self.line(f"    la {reg}, buf_{name}")
+        for i, op in enumerate(self.b.ops):
+            self._alloc(op.dst)
+            self._alloc(op.c) if op.kind in ("vdot4x2", "vtdot") else None
+            self.op(op)
+            self._free_after(i)
+        self.emit_prints()
+        self.line("    li t0, 1")
+        self.line(f"    sd t0, 0({TOHOST_REG})")
+        lbl = self.label("halt")
+        self.line(f"{lbl}:")
+        self.line(f"    j {lbl}")
+        self.emit_data()
+        return "\n".join(self.lines) + "\n"
+
+
+def lower(builder: Builder) -> str:
+    """把 trace 出来的 IR 降成完整汇编文本。"""
+    return AsmGen(builder).generate()

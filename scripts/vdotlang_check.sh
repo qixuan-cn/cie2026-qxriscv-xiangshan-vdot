@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# vdotlang：Python 层 kernel 语言回归（trace -> 汇编 -> GNU as -> spike + numpy 参考）
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== vdotlang 测试（spike 后端）=="
+python3 tests/test_vdotlang.py --backend spike
+rc1=$?
+
+echo
+echo "== vdotlang 测试（numpy 参考后端）=="
+python3 tests/test_vdotlang.py --backend ref
+rc2=$?
+
+if [ "$rc1" = 0 ] && [ "$rc2" = 0 ]; then
+  echo "VDOTLANG: PASS"
+  exit 0
+fi
+echo "VDOTLANG: FAIL"
+exit 1

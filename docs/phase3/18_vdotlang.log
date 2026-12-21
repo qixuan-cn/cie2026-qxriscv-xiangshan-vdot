@@ -1,0 +1,32 @@
+== vdotlang 测试（spike 后端）==
+[PASS] dot8 = 0x78  sim=120
+[PASS] vdot4x2 双结果  sim=[34  9]
+[PASS] vadd 逐 lane
+[PASS] vmul 逐 lane
+[PASS] sum(8 lane)  exp=2
+[PASS] relu(逐 lane)
+[PASS] gemv_i8  sim=[-37266 -16881    767]
+[PASS] gemv_i4  exp=[-59, -5, -64, -37]
+[PASS] gemv_ternary  exp=[38, -233, 200, 110]
+[PASS] mlp (openTPU 风格)  sim=[ -77  -17   81  -33  -87  115 -125 -128]
+[PASS] 参考解释器 == tests/ref_vdot.py 黄金模型
+[PASS] host 侧量化/打包  pack_int4=[-15, -121] pack_ternary=[97]
+
+vdotlang: 12/12 PASS (backend=spike)
+
+== vdotlang 测试（numpy 参考后端）==
+[PASS] dot8 = 0x78  sim=120
+[PASS] vdot4x2 双结果  sim=[34  9]
+[PASS] vadd 逐 lane
+[PASS] vmul 逐 lane
+[PASS] sum(8 lane)  exp=2
+[PASS] relu(逐 lane)
+[PASS] gemv_i8  sim=[-37266 -16881    767]
+[PASS] gemv_i4  exp=[-59, -5, -64, -37]
+[PASS] gemv_ternary  exp=[38, -233, 200, 110]
+[PASS] mlp (openTPU 风格)  sim=[ -77  -17   81  -33  -87  115 -125 -128]
+[PASS] 参考解释器 == tests/ref_vdot.py 黄金模型
+[PASS] host 侧量化/打包  pack_int4=[-15, -121] pack_ternary=[97]
+
+vdotlang: 12/12 PASS (backend=ref)
+VDOTLANG: PASS

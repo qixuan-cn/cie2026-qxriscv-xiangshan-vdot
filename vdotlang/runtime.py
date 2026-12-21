@@ -1,0 +1,263 @@
+"""vdotlang.runtime —— 参考解释器 + spike 执行 + 结果比对。
+
+两条执行路径：
+* `interpret(builder)`   —— numpy 参考解释器，直接执行 IR
+* `run_spike(builder, asm)` —— 汇编 → GNU as → ld → spike，读回 HTIF 控制台输出
+
+参考解释器与 spike 结果应逐位一致（`Result.match`）。
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+import numpy as np
+
+from .ir import Builder, CompileError, Scalar, Vec
+
+VL = 16                      # VLEN=128 → vint8m1 = 16 个 int8
+
+
+# --------------------------------------------------------------------- 工具
+def _wrap32(x):
+    x &= 0xFFFFFFFF
+    return x - (1 << 32) if x & (1 << 31) else x
+
+
+def _sext8(b):
+    b &= 0xFF
+    return b - 0x100 if b & 0x80 else b
+
+
+def _sext4(n):
+    n &= 0xF
+    return n - 0x10 if n & 0x8 else n
+
+
+def _root():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _tool(name, default):
+    return os.environ.get(name, default)
+
+
+def _spike_paths():
+    root = _root()
+    gas = _tool("GAS", os.path.join(root, ".tools/src/binutils-gdb-gh/build/gas/as-new"))
+    spike = _tool("SPIKE", os.path.join(root, ".tools/src/riscv-isa-sim/build/spike"))
+    dtc = _tool("DTC", os.path.join(root, ".tools/src/dtc"))
+    cc = _tool("CC", os.path.join(root, ".tools/riscv/bin/riscv-none-elf-gcc"))
+    ld = os.path.join(root, "tests/spike/link_spike.ld")
+    return gas, spike, dtc, cc, ld
+
+
+# ------------------------------------------------------------ 参考解释器
+def interpret(b: Builder):
+    """执行 IR，返回 {buffer 名: numpy 数组}（只含被写过的 buffer）。"""
+    data = {}
+    for name, buf in b.buffers.items():
+        n = buf.n
+        dt = np.int8 if buf.dtype == "int8" else np.int32
+        if buf.data is not None:
+            arr = np.asarray(buf.data).reshape(-1)
+            out = np.zeros(n, dtype=dt)
+            m = min(n, arr.size)
+            out[:m] = arr[:m].astype(dt)
+            data[name] = out
+        else:
+            data[name] = np.zeros(n, dtype=dt)
+
+    vals = {}          # 值 id -> python 对象（int 或 ndarray）
+
+    def get(v):
+        if isinstance(v, Scalar):
+            if v.is_const:
+                return int(v.const)
+            return vals[("s", v.id)]
+        if isinstance(v, Vec):
+            return vals[("v", v.id)]
+        return int(v)
+
+    def off_val(o):
+        return get(o) if isinstance(o, (Scalar, Vec)) else int(o)
+
+    def vget(v):
+        """取一个向量操作数（标量会被广播成 16 个 lane）。"""
+        g = get(v)
+        if isinstance(g, np.ndarray):
+            return g.astype(np.int32)
+        return np.full(VL, int(g), dtype=np.int32)
+
+    for op in b.ops:
+        k = op.kind
+        if k == "vle8":
+            buf = b.lookup(op.buf)
+            o = off_val(op.off)
+            arr = data[op.buf]
+            v = np.zeros(VL, dtype=np.int8)
+            seg = arr[o:o + VL]
+            v[:seg.size] = seg
+            vals[("v", op.dst.id)] = v
+        elif k == "vse8":
+            buf = b.lookup(op.buf)
+            o = off_val(op.off)
+            v = get(op.a)
+            arr = data[op.buf]
+            seg = v[:max(0, min(VL, arr.size - o))]
+            arr[o:o + seg.size] = seg.astype(np.int8)
+        elif k == "lw":
+            o = off_val(op.off)
+            vals[("s", op.dst.id)] = _wrap32(int(data[op.buf][o]))
+        elif k == "sw":
+            o = off_val(op.off)
+            data[op.buf][o] = np.int32(_wrap32(int(get(op.a))))
+        elif k == "vdot":
+            a = vget(op.a)
+            bb = vget(op.b)
+            s = int(np.dot(a[:8], bb[:8]))
+            vals[("s", op.dst.id)] = _wrap32(s)
+        elif k in ("vdot4x2", "vtdot"):
+            a = get(op.a)
+            bb = get(op.b)
+            r0 = r1 = 0
+            if k == "vdot4x2":
+                ab = np.frombuffer(a[:8].tobytes(), dtype=np.uint8)
+                bbx = np.frombuffer(bb[:8].tobytes(), dtype=np.uint8)
+                for n in range(16):
+                    an = _sext4((int(ab[n // 2]) >> (4 * (n % 2))) & 0xF)
+                    bn = _sext4((int(bbx[n // 2]) >> (4 * (n % 2))) & 0xF)
+                    if n < 8:
+                        r0 += an * bn
+                    else:
+                        r1 += an * bn
+            else:
+                codes = np.frombuffer(bb[:4].tobytes(), dtype=np.uint8)
+                for i in range(16):
+                    ai = int(a[i])
+                    code = (int(codes[i // 4]) >> (2 * (i % 4))) & 0x3
+                    v = ai if code == 1 else (-ai if code == 2 else 0)
+                    if i < 8:
+                        r0 += v
+                    else:
+                        r1 += v
+            vals[("s", op.dst.id)] = _wrap32(r0)
+            vals[("s", op.c.id)] = _wrap32(r1)
+        elif k == "vsum":
+            a = vget(op.a)
+            vals[("s", op.dst.id)] = _wrap32(int(a[:8].sum()))
+        elif k == "vconst":
+            vals[("v", op.dst.id)] = np.full(VL, int(op.imm), dtype=np.int8)
+        elif k in ("vadd", "vsub", "vmul", "vmax"):
+            a = vget(op.a)
+            bb = vget(op.b)
+            if k == "vadd":
+                r = a + bb
+            elif k == "vsub":
+                r = a - bb
+            elif k == "vmul":
+                r = a * bb
+            else:
+                r = np.maximum(a, bb)
+            vals[("v", op.dst.id)] = r.astype(np.int8)
+        elif k in ("sadd", "ssub", "smul", "smax"):
+            a = int(get(op.a))
+            bb = int(get(op.b))
+            if k == "sadd":
+                r = a + bb
+            elif k == "ssub":
+                r = a - bb
+            elif k == "smul":
+                r = a * bb
+            else:
+                r = a if a >= bb else bb
+            vals[("s", op.dst.id)] = _wrap32(r)
+        else:
+            raise CompileError(f"解释器未实现: {k}")
+
+    return {name: data[name] for name in b.stored}
+
+
+# ------------------------------------------------------------ spike 执行
+class Result:
+    def __init__(self):
+        self.ir = []
+        self.asm = ""
+        self.ref = {}
+        self.sim = {}
+        self.match = None
+        self.log = ""
+
+    def __repr__(self):
+        return f"<Result match={self.match} buffers={sorted(self.ref)}>"
+
+
+def run_spike(b: Builder, asm: str, workdir=None) -> dict:
+    gas, spike, dtc, cc, ld = _spike_paths()
+    root = _root()
+    out = workdir or os.path.join(root, "build", "vdotlang")
+    os.makedirs(out, exist_ok=True)
+    name = b.fn or "kernel"
+    s_path = os.path.join(out, name + ".s")
+    o_path = os.path.join(out, name + ".o")
+    elf = os.path.join(out, name + ".elf")
+    with open(s_path, "w") as f:
+        f.write(asm)
+    for tool, label in ((gas, "GNU as"), (spike, "spike"), (cc, "riscv-none-elf-gcc")):
+        if not os.path.exists(tool):
+            raise CompileError(f"缺少工具 {label}: {tool}（可用环境变量覆盖）")
+    env = dict(os.environ)
+    env["PATH"] = dtc + os.pathsep + env.get("PATH", "")
+    subprocess.run([gas, "-march=rv64gcv", "-mabi=lp64d", "-o", o_path, s_path],
+                   check=True, capture_output=True, text=True, env=env)
+    subprocess.run([cc, "-march=rv64gcv", "-mabi=lp64d", "-nostdlib", "-nostartfiles",
+                    f"-Wl,-T,{ld}", "-o", elf, o_path],
+                   check=True, capture_output=True, text=True, env=env)
+    p = subprocess.run([spike, "--isa=rv64gcv", elf], capture_output=True, text=True,
+                       timeout=120, env=env)
+    text = p.stdout
+    if p.returncode != 0:
+        raise CompileError(f"spike 退出码 {p.returncode}\n{text}\n{p.stderr}")
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    vals = []
+    for ln in lines:
+        try:
+            vals.append(int(ln, 16))
+        except ValueError:
+            raise CompileError(f"spike 输出无法解析: {ln!r}") from None
+    res = {}
+    i = 0
+    for name2 in b.stored:
+        buf = b.lookup(name2)
+        dt = np.int8 if buf.dtype == "int8" else np.int32
+        n = buf.n
+        chunk = vals[i:i + n]
+        i += n
+        if len(chunk) != n:
+            raise CompileError(f"spike 输出不足：{name2} 需要 {n} 个值，拿到 {len(chunk)}")
+        if buf.dtype == "int8":
+            arr = np.array([_sext8(v & 0xFF) for v in chunk], dtype=np.int8)
+        else:
+            arr = np.array([_wrap32(v) for v in chunk], dtype=np.int32)
+        res[name2] = arr
+    return res
+
+
+def run_kernel(b: Builder, backend: str = "spike") -> Result:
+    r = Result()
+    r.ir = list(b.ops)
+    r.ref = interpret(b)
+    if backend in ("spike", "sim", "all"):
+        from .compiler import lower
+        r.asm = lower(b)
+        r.sim = run_spike(b, r.asm)
+        r.match = all(
+            np.array_equal(r.ref[k], r.sim[k]) for k in r.ref
+        ) and set(r.ref) == set(r.sim)
+    elif backend == "ref":
+        r.sim = r.ref
+        r.match = True
+    else:
+        raise CompileError(f"未知 backend: {backend}")
+    return r
