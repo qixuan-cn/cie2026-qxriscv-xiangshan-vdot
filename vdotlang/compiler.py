@@ -30,11 +30,14 @@ HEXDIGITS = "0123456789abcdef"
 
 
 class AsmGen:
-    def __init__(self, builder: Builder, target: str = "spike"):
+    def __init__(self, builder: Builder, target: str = "spike", external_call=None,
+                 emit_buffer_data: bool = True):
         if target not in ("spike", "nemu"):
             raise CompileError(f"未知 target: {target}")
         self.b = builder
         self.target = target
+        self.external_call = external_call      # LLVM 后端：harness 只调这个函数
+        self.emit_buffer_data = emit_buffer_data
         self.lines = []
         self.lbl = 0
         self.bases = {}          # buffer name -> base register
@@ -490,7 +493,7 @@ class AsmGen:
         self.line("    .section .rodata")
         self.line("hexdigits:")
         self.line(f'    .ascii "{HEXDIGITS}"')
-        for name, buf in self.b.buffers.items():
+        for name, buf in (self.b.buffers.items() if self.emit_buffer_data else []):
             self.line()
             self.line("    .section .data")
             self.line("    .balign 16")
@@ -522,6 +525,13 @@ class AsmGen:
             self.line("    .balign 4")
             self.line(f"{lbl}:")
             self.line(f"    .word {bits}")
+        if self.external_call:
+            self.line()
+            self.line("    .section .data")
+            self.line("    .balign 16")
+            self.line("vdotlang_stack:")
+            self.line("    .zero 4096")
+            self.line("vdotlang_stack_top:")
         if self.target == "spike":
             self.line()
             self.line("    .section .data")
@@ -554,8 +564,12 @@ class AsmGen:
         self.line(f"    la {HEX_REG}, hexdigits")
         for name, reg in self.bases.items():
             self.line(f"    la {reg}, buf_{name}")
+        if self.external_call:
+            # LLVM 生成的函数会用 sp（alloca / 调用约定），给一个栈
+            self.line("    la sp, vdotlang_stack_top")
+            self.line(f"    call {self.external_call}")
         loop_stack = []
-        for i, (kind, op) in enumerate(self.flat):
+        for i, (kind, op) in enumerate(self.flat if not self.external_call else []):
             if kind == "op":
                 self._alloc(op.dst)
                 if op.kind in ("vdot4x2", "vtdot"):

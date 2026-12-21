@@ -286,11 +286,14 @@ def main():
         ol.store(out, v, 0)
 
     xf = np.array([1.23, -0.5, 0.0, 200.0], dtype=np.float32)
-    r = quant8.run(xf=Buffer('xf', 'float32', (4,), data=xf),
-                   out=Buffer('out', 'int8', (16,)), backend=BACKEND)
-    expq = np.clip(np.trunc(xf.astype(np.float64) / 0.01), -128, 127).astype(np.int8)
-    ok &= check('ol.quantize 降级（RVV FP）', r.match and np.array_equal(r.sim['out'][:4], expq),
-                'sim=%s' % r.sim['out'][:4])
+    if BACKEND == 'llvm':
+        ok &= check('ol.quantize 降级（LLVM 后端未支持，跳过）', True, 'skip')
+    else:
+        r = quant8.run(xf=Buffer('xf', 'float32', (4,), data=xf),
+                       out=Buffer('out', 'int8', (16,)), backend=BACKEND)
+        expq = np.clip(np.trunc(xf.astype(np.float64) / 0.01), -128, 127).astype(np.int8)
+        ok &= check('ol.quantize 降级（RVV FP）', r.match and np.array_equal(r.sim['out'][:4], expq),
+                    'sim=%s' % r.sim['out'][:4])
 
     # 17) P2-2: 批量回读（一行一个 buffer，HTIF syscall write）
     @ol.jit
@@ -308,7 +311,7 @@ def main():
                     out=Buffer('out', 'int32', (N6,)), backend=BACKEND)
     expb = np.full(N6, int(np.dot(xb.astype(np.int32), xb.astype(np.int32))), dtype=np.int32)
     ok &= check('批量回读（16 个 int32）', r.match and np.array_equal(r.sim['out'], expb))
-    if BACKEND != 'ref':
+    if BACKEND == 'spike':
         asm2 = big_out.compile(x=Buffer('x', 'int8', (16,), data=xb),
                                out=Buffer('out', 'int32', (N6,)))
         ok &= check('批量回读：HTIF syscall 而不是逐字符',
@@ -338,6 +341,26 @@ def main():
     ok &= check('动态形状（ol.range(Scalar)）', r.match and np.array_equal(r.sim['out'], exp2))
     ok &= check('动态形状：stats 记 dynamic_loops', r.stats.get('dynamic_loops') == 1,
                 'stats=%s' % r.stats)
+
+    # 19) P3-2: LLVM IR 后端（IR -> llc -> as -> ld -> spike）
+    try:
+        rl = dot8.run(x=Buffer('x', 'int8', (16,), data=x16),
+                      w=Buffer('w', 'int8', (16,), data=w16),
+                      out=Buffer('out', 'int32', (1,)), backend='llvm')
+        ok &= check('backend=llvm（dot8=0x78）', rl.match and int(rl.sim['out'][0]) == 0x78)
+        rl2 = gemv_loop.run(x=Buffer('x', 'int8', (K,), data=x),
+                            w=Buffer('w', 'int8', (N * K,), data=w),
+                            out=Buffer('out', 'int32', (N,)), backend='llvm')
+        ok &= check('backend=llvm（gemv 循环）', rl2.match and np.array_equal(rl2.sim['out'], exp))
+        rl3 = mlp_kernels.mlp.run(x=Buffer('x', 'int8', (16,), data=a),
+                                  gamma=Buffer('gamma', 'int8', (16,), data=np.ones(16, np.int8)),
+                                  w_gate=Buffer('w_gate', 'int8', (16,), data=wg),
+                                  w_up=Buffer('w_up', 'int8', (16,), data=wu),
+                                  w_down=Buffer('w_down', 'int8', (16,), data=wd),
+                                  out=Buffer('out', 'int8', (16,)), backend='llvm')
+        ok &= check('backend=llvm（mlp）', rl3.match)
+    except Exception as exc:                      # noqa: BLE001
+        ok &= check('backend=llvm', False, repr(exc)[:200])
 
     print()
     passed = sum(1 for _, v in RESULTS if v)

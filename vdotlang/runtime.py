@@ -254,7 +254,11 @@ def run_spike(b: Builder, asm: str, workdir=None) -> dict:
     text = p.stdout
     if p.returncode != 0:
         raise CompileError(f"spike 退出码 {p.returncode}\n{text}\n{p.stderr}")
-    # 批量回读：每个被写过的 buffer 一行，行内是定宽十六进制（int32 → 8 字符，int8 → 2 字符）
+    return _parse_batched(b, text)
+
+
+def _parse_batched(b: Builder, text: str) -> dict:
+    """批量回读：每个被写过的 buffer 一行，行内是定宽十六进制（int32 → 8 字符，int8 → 2 字符）。"""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     res = {}
     li = 0
@@ -365,6 +369,48 @@ def _unpack(b: Builder, vals):
     return res
 
 
+def run_llvm(b: Builder, workdir=None) -> dict:
+    """LLVM 后端：IR → llc → 汇编 → as → ld → spike（harness 调 @kernel）。"""
+    from .compiler import AsmGen
+    from .llvm import lower_llvm
+    gas, spike, dtc, cc, ld = _spike_paths()
+    root = _root()
+    llc = os.environ.get("LLC", os.path.join(root, ".tools/src/llvm-project/build/bin/llc"))
+    out = workdir or os.path.join(root, "build", "vdotlang")
+    os.makedirs(out, exist_ok=True)
+    name = b.fn or "kernel"
+    ll = os.path.join(out, name + "_llvm.ll")
+    ks = os.path.join(out, name + "_llvm.s")
+    hs = os.path.join(out, name + "_harness.s")
+    ko = os.path.join(out, name + "_llvm.o")
+    ho = os.path.join(out, name + "_harness.o")
+    elf = os.path.join(out, name + "_llvm.elf")
+    for tool, label in ((llc, "llc"), (gas, "GNU as"), (cc, "riscv-none-elf-gcc"), (spike, "spike")):
+        if not os.path.exists(tool):
+            raise CompileError(f"缺少工具 {label}: {tool}")
+    with open(ll, "w") as f:
+        f.write(lower_llvm(b, name="kernel"))
+    subprocess.run([llc, "-mtriple=riscv64", "-mattr=+m,+v,+xcievdot", "-code-model=medium",
+                    "-filetype=asm", "-o", ks, ll],
+                   check=True, capture_output=True, text=True)
+    harness = AsmGen(b, target="spike", external_call="kernel", emit_buffer_data=False).generate()
+    with open(hs, "w") as f:
+        f.write(harness)
+    env = dict(os.environ)
+    env["PATH"] = dtc + os.pathsep + env.get("PATH", "")
+    for src, obj in ((ks, ko), (hs, ho)):
+        subprocess.run([gas, "-march=rv64gcv", "-mabi=lp64d", "-o", obj, src],
+                       check=True, capture_output=True, text=True, env=env)
+    subprocess.run([cc, "-march=rv64gcv", "-mabi=lp64d", "-nostdlib", "-nostartfiles",
+                    f"-Wl,-T,{ld}", "-o", elf, ko, ho],
+                   check=True, capture_output=True, text=True, env=env)
+    p = subprocess.run([spike, "--isa=rv64gcv", elf], capture_output=True, text=True,
+                       timeout=120, env=env)
+    if p.returncode != 0:
+        raise CompileError(f"spike(LLVM 后端) 退出码 {p.returncode}\n{p.stdout}\n{p.stderr}")
+    return _parse_batched(b, p.stdout)
+
+
 def run_kernel(b: Builder, backend: str = "spike") -> Result:
     from .compiler import lower
     r = Result()
@@ -379,6 +425,11 @@ def run_kernel(b: Builder, backend: str = "spike") -> Result:
         r.asm = lower(b, target="nemu")
         r.asm_insns = asm_insn_count(r.asm)
         r.sim = run_nemu(b, r.asm)
+    elif backend == "llvm":
+        from .llvm import lower_llvm
+        r.asm = lower_llvm(b, name="kernel")
+        r.asm_insns = asm_insn_count(r.asm)
+        r.sim = run_llvm(b)
     elif backend == "ref":
         r.sim = r.ref
     else:

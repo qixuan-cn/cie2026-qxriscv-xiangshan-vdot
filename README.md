@@ -128,7 +128,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | **边界与压力测试**（2026-12-14 新增，2026-12-15 扩压） | `--select boundary/random`；NEMU 上边界 3 配置 PASS；随机压力 **1,050,000 条连续 vdot / 0 fail**（3 模式 × 350k，`scripts/random_stress.sh`） | [tests/difftest/fu/](tests/difftest/fu/README.md)、[12_random_stress_1m.log](docs/phase3/12_random_stress_1m.log) |
 | **算子库 GEMV/GEMM/QUANT/TERNARY**（2026-12-14 新增，2026-12-15 补 INT4/三值 GEMM） | 纯 C、裸机可用、无 libc/malloc；8 组自检 **50 项 OK** 在 NEMU 与香山 emu 上均 `RESULT: PASS`（dot8 / dot32 / GEMV / GEMM / 量化往返 / 三值 GEMV / INT4 GEMV / 三值 GEMM） | [lib/vdot_lib.h](lib/vdot_lib.h)、[lib/vdot_lib.c](lib/vdot_lib.c)、[lib/README.md](lib/README.md) |
 | **C intrinsic 与汇编宏**（2026-12-14 新增） | `#include <riscv_vdot.h>` 即可用 `vdot.vv`，**无需修改 binutils/LLVM**；实测 `vle8.v v1,(a0)` 零额外搬运；`vdot=00000078`、`vtdot=00000008` 在 NEMU 上 PASS | [include/riscv_vdot.h](include/riscv_vdot.h)、[include/vdot_macros.inc](include/vdot_macros.inc)、[examples/vdot_demo.c](examples/vdot_demo.c)、[docs/toolchain.md](docs/toolchain.md) |
-| **Python 层 vdotlang**（2026-12-21 新增） | 仿 openTPU 的 `@ol.jit` kernel 语言：`from vdotlang import language as ol`，`ol.load`/`ol.store`/`ol.vdot`/`ol.vdot4x2`/`ol.vtdot`/`ol.relu`/`ol.sum`；**运行期循环 `ol.range` + 循环携带变量 `ol.local`**、tile 级 `ol.gemv`/`ol.matvec_i4`/`ol.matvec_ternary`、三个后端（**spike / NEMU / numpy 参考**）、指令计数 `res.stats`；`ol.quantize` 降级成 RVV FP（vfdiv/vfcvt/vnclip）、**批量回读**（HTIF syscall write，一行一次）、**动态形状**（`ol.range(Scalar)` 运行期边界）；测试 **25/25 PASS**（spike）/24/24（ref），含黄金模型交叉验证 | [vdotlang/](vdotlang/language.py)、[tests/test_vdotlang.py](tests/test_vdotlang.py)、[examples/vdotlang_demo.py](examples/vdotlang_demo.py)、[docs/vdotlang.md](docs/vdotlang.md) |
+| **Python 层 vdotlang**（2026-12-21 新增） | 仿 openTPU 的 `@ol.jit` kernel 语言：`from vdotlang import language as ol`，`ol.load`/`ol.store`/`ol.vdot`/`ol.vdot4x2`/`ol.vtdot`/`ol.relu`/`ol.sum`；**运行期循环 `ol.range` + 循环携带变量 `ol.local`**、tile 级 `ol.gemv`/`ol.matvec_i4`/`ol.matvec_ternary`、三个后端（**spike / NEMU / numpy 参考**）、指令计数 `res.stats`；`ol.quantize` 降级成 RVV FP（vfdiv/vfcvt/vnclip）、**批量回读**（HTIF syscall write，一行一次）、**动态形状**（`ol.range(Scalar)` 运行期边界）、**LLVM IR 后端**（`backend="llvm"`：IR → llc → as → ld → spike）；测试 **28/28 PASS**（spike）/27/27（ref）/27/27（llvm），含黄金模型交叉验证 | [vdotlang/](vdotlang/language.py)、[tests/test_vdotlang.py](tests/test_vdotlang.py)、[examples/vdotlang_demo.py](examples/vdotlang_demo.py)、[docs/vdotlang.md](docs/vdotlang.md) |
 | 香山 emu 实测加速比 | INT8 **9.8×/11.8×**；INT4 **9.9×/12.0×**；三值 **9.9×/12.0×**（对标量/RVV，NITER=2000，单条指令在飞） | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、[三模式报告](docs/phase3/11_perf_three_mode.md)、`docs/phase2/logs/xs_emu_perf_*.log` |
 | Xilinx 综合资源（2026-12-14 新增） | xc7：2013 cells / 8 DSP48E1 / 228 FDRE / ≈777 LC，`CHECK` 0 问题（频率仅估算，无 Vivado STA） | [08_yosys_synth_xilinx.log](docs/phase4/08_yosys_synth_xilinx.log)、[ar/14](ar/14_P5_FPGA论证报告.md) |
 | OpenSTA 时序（2026-12-15 新增） | ICSprout55 网表：最长路径 **1.98 ns**（24 级门，setup 0.04 ns）→ fmax ≈ **495 MHz**（pre-layout、理想时钟、无线负载、TT 单角；**非签核**） | [09_opensta_vdot.log](docs/phase4/09_opensta_vdot.log)、[ar/18](ar/18_剩余项的原因与解决途径.md) |
@@ -589,7 +589,7 @@ bash scripts/vdotlang_check.sh
 python3 examples/vdotlang_demo.py
 ```
 
-预期：末行 `VDOTLANG: PASS`、`vdotlang: 25/25 PASS`（ref 后端 24/24）；日志 `docs/phase3/18_vdotlang.log`。
+预期：末行 `VDOTLANG: PASS`、`vdotlang: 28/28 PASS`（ref 27/27、llvm 27/27）；日志 `docs/phase3/18_vdotlang.log`。
 用法见 [docs/vdotlang.md](docs/vdotlang.md)：
 
 ```python

@@ -299,9 +299,25 @@ IR（Op 列表，含 loop 体）
 |---|---|---|---|
 | `"spike"`（默认） | ELF → spike | **HTIF syscall 64（write）整行输出**（先在内存拼好十六进制串，一次 syscall 写一行） | `tohost = 1` |
 | `"nemu"` | 平面镜像 → NEMU | UART16550 MMIO `0x310b0000` | `nemu_trap`（`0x0000006B`） |
+| `"llvm"` | LLVM IR → `llc` → 汇编 → GNU as → ld → spike | 同 spike（HTIF syscall 整行） | `tohost = 1` |
 | `"ref"` | numpy 参考解释器（不生成汇编） | — | — |
 
 三个后端结果互相对拍：`res.ref` vs `res.sim`，`res.match` 为逐位一致。
+
+### 5.2 LLVM IR 后端（P3-2）
+
+`backend="llvm"` 不再手写汇编，而是发 LLVM IR（`vdotlang/llvm.py`）：
+
+| 项 | 做法 |
+|---|---|
+| 值 | `Vec` = `<vscale x 8 x i8>`（vint8m1）；`Scalar` 用 alloca 存（循环变量与 `ol.local` 天然可用） |
+| vdot | 调 `llvm.riscv.vdot.vv.nxv2i32.nxv8i8.nxv8i8` 等 intrinsic（`patches/llvm-riscv-vdot.patch`） |
+| vtype | intrinsic 不带 vl/policy，LLVM 不会自动发 `vsetvli`；这里把 `llvm.riscv.vsetvli.i64(16,0,0)` 与 intrinsic 包进 **noinline 包装函数**，防止 LLVM 的 RVV pass 在循环里把 e8 的 vsetvli 与 e32 的 `vmv.x.s` 重排 |
+| harness | 复用汇编后端的打印/退出代码（`AsmGen(external_call="kernel", emit_buffer_data=False)`），由它 `call kernel` 并提供栈 |
+
+未支持：`ol.quantize` / float32 buffer（LLVM 后端会报 `CompileError`）。
+
+### 5.3 批量回读（P2-2）
 
 **批量回读（P2-2）**：spike 侧不再逐字符走 bcd 控制台，而是把一整行十六进制字符串拼在 `hexbuf` 里，
 用 HTIF syscall 64（`write`，fd=1）一次写出——一个 N 元素的 buffer 从 N×9 次 tohost 往返降到 **1 次**。
@@ -359,7 +375,7 @@ bash scripts/vdotlang_check.sh                 # 两个后端都跑，末行 VDO
 python3 examples/vdotlang_demo.py              # 演示（6 段）
 ```
 
-结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**25/25 PASS**（spike 后端）／24/24（ref 后端，汇编相关项跳过），包括：
+结果（2026-12-21，`docs/phase3/18_vdotlang.log`）：**28/28 PASS**（spike）／27/27（ref，汇编相关项跳过）／27/27（llvm，quantize 跳过），包括：
 
 - `dot8 = 0x78`（单条 `vdot.vv`）
 - `vdot4x2` 双结果、逐 lane `vadd`/`vmul`/`vmax`、`sum(8 lane)`
@@ -374,6 +390,7 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 - **`ol.quantize` 降级（RVV FP）**：float32 buffer → int8 向量，与 numpy `clip(trunc(x/scale))` 一致
 - **批量回读**：16 个 int32 输出一次 syscall 取回；汇编里没有逐字符的 `0x0101000000000000` 写
 - **动态形状**：`ol.range(Scalar)` 运行期边界；`stats` 记 `dynamic_loops`
+- **LLVM IR 后端**：`backend="llvm"` 跑通 dot8 / gemv 循环 / mlp（IR → llc → as → ld → spike）
 
 ---
 
@@ -384,7 +401,8 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 | 形状 | `Buffer.shape` 在 trace 期固定；**循环边界**可以是运行期 `Scalar`（P2-3），**下标**也可以是运行期 `Scalar`；未做 stride/多维形状 |
 | 单 program | `program_id()` 恒 0；没有 `all_gather` / `all_reduce` |
 | 标量/向量寄存器有限 | 活跃值超过 12（标量）/ 29（向量）会报 `CompileError`（`ol.local` 与循环变量是钉住的） |
-| 后端 | 已接 **spike / NEMU / numpy 参考**；未接香山 emu 与 RiscvTpu |
+| 后端 | 已接 **spike / NEMU / numpy 参考 / LLVM IR**；未接香山 emu 与 RiscvTpu |
+| LLVM 后端限制 | 不支持 `ol.quantize` / float32 buffer；vdot 走 noinline 包装（intrinsic 不带 vl/policy） |
 | 浮点只有量化这一步 | kernel 内唯一可用的浮点路径是 `ol.quantize`（`vfdiv`/`vfcvt`/`vnclip`）；RMSNorm/SiLU 仍在 host 侧，kernel 内其余运算都是整数 |
 | 回读已批量 | spike 一行一次 HTIF syscall（P2-2）；NEMU 走 UART `sb` |
 
@@ -394,4 +412,4 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 2. ~~批量回读（HTIF syscall `write`）~~ ✅（P2-2，2026-12-21）
 3. ~~动态形状（运行期边界）~~ ✅（P2-3，2026-12-21）；stride / 多维形状仍未做；
 4. 映射到 RiscvTpu（`program_id` = tile 号，`all_gather`/`all_reduce` 走 NoC/L2）；
-5. 换后端到 LLVM IR（`int_riscv_vdot_vv` intrinsic → llc 做寄存器分配）。
+5. ~~换后端到 LLVM IR~~ ✅（P3-2，2026-12-21）；后续：给 intrinsic 加 vl/policy 操作数（去掉包装函数）、LLVM 后端补 quantize。

@@ -12,7 +12,12 @@ echo "== vdotlang 测试（numpy 参考后端）=="
 python3 tests/test_vdotlang.py --backend ref
 rc2=$?
 
-if [ "$rc1" = 0 ] && [ "$rc2" = 0 ]; then
+echo
+echo "== vdotlang 测试（LLVM IR 后端：llc -> as -> ld -> spike）=="
+python3 tests/test_vdotlang.py --backend llvm
+rc3=$?
+
+if [ "$rc1" = 0 ] && [ "$rc2" = 0 ] && [ "$rc3" = 0 ]; then
   echo "VDOTLANG: PASS"
   exit 0
 fi

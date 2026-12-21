@@ -24,8 +24,11 @@
 [PASS] 批量回读：HTIF syscall 而不是逐字符  syscall=2 char=0
 [PASS] 动态形状（ol.range(Scalar)）
 [PASS] 动态形状：stats 记 dynamic_loops  stats={'lw': 1, 'dynamic_loops': 1, 'smov': 1, 'smul': 6, 'vle8': 4, 'sadd': 4, 'vdot': 2, 'sw': 1}
+[PASS] backend=llvm（dot8=0x78）
+[PASS] backend=llvm（gemv 循环）
+[PASS] backend=llvm（mlp）
 
-vdotlang: 25/25 PASS (backend=spike)
+vdotlang: 28/28 PASS (backend=spike)
 
 == vdotlang 测试（numpy 参考后端）==
 [PASS] dot8 = 0x78  sim=120
@@ -52,6 +55,40 @@ vdotlang: 25/25 PASS (backend=spike)
 [PASS] 批量回读（16 个 int32）
 [PASS] 动态形状（ol.range(Scalar)）
 [PASS] 动态形状：stats 记 dynamic_loops  stats={'lw': 1, 'dynamic_loops': 1, 'smov': 1, 'smul': 6, 'vle8': 4, 'sadd': 4, 'vdot': 2, 'sw': 1}
+[PASS] backend=llvm（dot8=0x78）
+[PASS] backend=llvm（gemv 循环）
+[PASS] backend=llvm（mlp）
 
-vdotlang: 24/24 PASS (backend=ref)
+vdotlang: 27/27 PASS (backend=ref)
+
+== vdotlang 测试（LLVM IR 后端：llc -> as -> ld -> spike）==
+[PASS] dot8 = 0x78  sim=120
+[PASS] vdot4x2 双结果  sim=[34  9]
+[PASS] vadd 逐 lane
+[PASS] vmul 逐 lane
+[PASS] sum(8 lane)  exp=2
+[PASS] relu(逐 lane)
+[PASS] gemv_i8  sim=[-37266 -16881    767]
+[PASS] gemv_i4  exp=[-59, -5, -64, -37]
+[PASS] gemv_ternary  exp=[38, -233, 200, 110]
+[PASS] mlp (openTPU 风格)  sim=[ -77  -17   81  -33  -87  115 -125 -128]
+[PASS] 参考解释器 == tests/ref_vdot.py 黄金模型
+[PASS] host 侧量化/打包  pack_int4=[-15, -121] pack_ternary=[97]
+[PASS] ol.range 运行期循环
+[PASS] 循环体只出现一次（汇编里 vdot.vv 一条）  count=1
+[PASS] 指令计数  stats={'smov': 3, 'smul': 36, 'vle8': 24, 'sadd': 24, 'vdot': 12, 'sw': 3}
+[PASS] backend=nemu（dot8=0x78）
+[PASS] backend=nemu（gemv 循环）
+[PASS] ol.gemv（tile 级）
+[PASS] ol.matvec_i4（tile 级）
+[PASS] ol.matvec_ternary（tile 级）
+[PASS] ol.quantize 降级（LLVM 后端未支持，跳过）  skip
+[PASS] 批量回读（16 个 int32）
+[PASS] 动态形状（ol.range(Scalar)）
+[PASS] 动态形状：stats 记 dynamic_loops  stats={'lw': 1, 'dynamic_loops': 1, 'smov': 1, 'smul': 6, 'vle8': 4, 'sadd': 4, 'vdot': 2, 'sw': 1}
+[PASS] backend=llvm（dot8=0x78）
+[PASS] backend=llvm（gemv 循环）
+[PASS] backend=llvm（mlp）
+
+vdotlang: 27/27 PASS (backend=llvm)
 VDOTLANG: PASS
