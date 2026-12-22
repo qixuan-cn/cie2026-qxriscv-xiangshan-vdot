@@ -13,15 +13,29 @@
 `default_nettype none
 
 module vdot_anlogic_top #(
-    parameter integer DIV   = 434,   // CLK_HZ / BAUD
+    parameter integer DIV   = 434,   // CLK_HZ / BAUD（24MHz->208, 50MHz->434, 100MHz->868）
     parameter integer N_VEC = 24
 ) (
     input  wire       clk,
-    input  wire       reset,
+    input  wire       reset,        // 外部复位（可接按键；不接可悬空=0，内部有上电自动复位）
     output wire       uart_tx,
     output wire [3:0] led,
     output wire       done
 );
+
+  // ------------------------------------------------------ 上电自动复位
+  // 板子上没有复位按键也能跑：上电/配置完成后计数器保持内部复位 256 拍
+  reg [7:0] por_cnt = 8'd0;
+  reg       por_rst = 1'b1;
+  always @(posedge clk) begin
+    if (por_cnt != 8'hFF) begin
+      por_cnt <= por_cnt + 8'd1;
+      por_rst <= 1'b1;
+    end else begin
+      por_rst <= 1'b0;
+    end
+  end
+  wire rst = reset | por_rst;
 
   // ------------------------------------------------------------ 测试向量 ROM
   reg  [4:0]   rom_addr;
@@ -41,7 +55,7 @@ module vdot_anlogic_top #(
   wire         out_valid, out_illegal, out_dirty;
 
   VDot u_dut (
-      .clk(clk), .reset(reset),
+      .clk(clk), .reset(rst),
       .in_valid(in_valid), .in_vs1(in_vs1), .in_vs2(in_vs2),
       .in_vl_zero(1'b0), .in_vm(1'b1), .in_sew(3'd0), .in_lmul(3'd0),
       .in_mode(in_mode),
@@ -80,7 +94,7 @@ module vdot_anlogic_top #(
   reg        tx_start;
 
   uart_tx #(.DIV(DIV)) u_uart (
-      .clk(clk), .reset(reset), .data(tx_data), .start(tx_start),
+      .clk(clk), .reset(rst), .data(tx_data), .start(tx_start),
       .tx(uart_tx), .busy(tx_busy)
   );
 
@@ -89,7 +103,7 @@ module vdot_anlogic_top #(
 
   integer k;
   always @(posedge clk) begin
-    if (reset) begin
+    if (rst) begin
       state    <= S_IDLE;
       idx      <= 5'd0;
       wait_cnt <= 3'd0;

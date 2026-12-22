@@ -10,7 +10,7 @@
 
 | 目标 | 结论 | 依据 |
 |---|---|---|
-| **VDot FU 独立实物验证** | ✅ **可行** | 全顶层 ≈ 4.0K LUT4 / 772 FF / 8 DSP，占 EG4S20 的 20% / 4% / 28% |
+| **VDot FU 独立实物验证** | ✅ **可行** | 全顶层 ≈ 4.0K LUT4 / 781 FF / 8 DSP，占 EG4S20 的 20% / 4% / 28% |
 | **精简版 RiscvTpu tile 引擎** | ⚠️ 可行但需裁剪 | MXU 8 列 → 128 MAC 需 128 DSP（EG4S20 只有 29）；TMEM+ACT 1536 Kbit > eRAM 1088 Kbit |
 | **完整 RiscvTpu V1 / V1.5 / V2** | ❌ 不可行 | DSP / eRAM / IO 都不够，V1.5 的 DMA/L2/PCIe 外壳更大 |
 | **LLM：Qwen2.5-0.5B** | ❌ 不可行 | 权重 943 MiB；低端 FPGA 无外部 DDR，片上 eRAM 1 Mbit、内置 SDRAM 8 MB |
@@ -27,6 +27,23 @@
 
 EAGLE 4（“猎鹰”）系列；另有更低端的 ELF（SALELF 2/3/5：1.5K–16K LUT，内置 4–16 Mb Flash，部分内置 64 Mb PSRAM）与 AL3（8.6K LUT）。
 
+### EG4S20NG88（PotataPie 4.3 板载，QFN88 封装）
+
+| 项 | 值 |
+|---|---|
+| 逻辑 | 19,600 LUT4 / 19,600 REG（与 EG4S20BG256/CG324 同一规模） |
+| DSP | 29 个 M18×18 |
+| BRAM | 64 × BRAM9K |
+| 封装 | QFN88（**用户 IO 比 BG256 少**，按板子原理图核对） |
+| 内置 SDRAM | 无（内置 SDRAM 只有 CG324 等型号） |
+| 工具 | 安路 TD 6.2.1 支持 |
+
+> 依据：公开工程 Aurora-0110/fpga-multimedia-billboard 的 TD 报告
+> （LUT 17739/19600、REG 10676/19600、BRAM9K 61/64、DSP 17/29）与器件标题 VF-E20NG88 / EG4S20NG88。
+
+**结论：EG4S20NG88 可以跑本分支的 Phase A**（顶层 ≈ 4.0K LUT4 / 781 FF / 8 DSP，占 20% / 4% / 28%）。
+只做 VDot 自检时不需要 SDRAM；Phase C 的小模型 LLM 才需要。
+
 > **推荐器件**：`EG4S20CG324`（唯一内置 SDRAM 的型号，做 LLM 小模型演示时需要它）。
 > 如果只做 VDot FU 验证，`EG4X15BG256` 也够。
 
@@ -35,7 +52,7 @@ EAGLE 4（“猎鹰”）系列；另有更低端的 ELF（SALELF 2/3/5：1.5K�
 | 设计 | LUT 单元（AL_MAP_LUT1–6） | ≈ LUT4 等效 | 加法器 | FF（AL_MAP_SEQ） | DSP |
 |---|---|---|---|---|---|
 | `VDot` 模块 | 2257 | ≈ 3.75K | 486 | 356 | 8（TD 映射） |
-| `vdot_anlogic_top`（VDot + ROM + UART + FSM） | 2297 | ≈ 4.0K | 729 | 772 | 8 |
+| `vdot_anlogic_top`（VDot + ROM + UART + FSM） | 2317 | ≈ 4.0K | 738 | 781 | 8 |
 
 对照 EG4S20（19,600 LUT4 / 19,600 DFF / 29 DSP）：**LUT ≈ 20%、FF ≈ 4%、DSP ≈ 28%**，余量充足。
 （LUT4 等效按 LUT1–4 = 1、LUT5 = 2、LUT6 = 4 估算；Yosys 不做 DSP 推断，乘法器落在 LUT/加法器上，
@@ -107,6 +124,21 @@ cd fpga/anlogic && ../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
 1M 参数模型每 token 1M MAC → 约 2.5 ms/token（算力侧）；
 权重带宽（8 MB SDRAM 约 100–400 MB/s）→ 1 MB 权重/token 约 2.5–10 ms/token；
 即 **几十到几百 token/s** 量级（仅量级估算，未实测）。
+
+## 7.5 板级适配清单（换板子只改这些）
+
+| 项 | 说明 |
+|---|---|
+| 器件 | TD 里选 EG4S20NG88（QFN88） |
+| 时钟 | 板载晶振频率 → DIV = CLK_HZ / 115200：24 MHz→208、50 MHz→434、100 MHz→868 |
+| 复位 | **可不接**：顶层自带上电自动复位（por_cnt 256 拍）；接按键也行 |
+| UART | 板上有 USB-UART（CH340/CP2102 等）就接 uart_tx；没有也能看 LED |
+| LED | led[3:0] = 通过数低 4 位（24 → 4'b1000） |
+| done | 完成后拉高（可接 LED 或忽略） |
+| 管脚 | 填 fpga/anlogic/vdot_anlogic.adc 的 LOCATION（按原理图） |
+| 约束 | 时钟周期按实际频率写 create_clock |
+
+需要的引脚一共 7–8 个：clk、reset（可省）、uart_tx、led[3:0]、done（可省）。
 
 ## 8. 诚实边界
 

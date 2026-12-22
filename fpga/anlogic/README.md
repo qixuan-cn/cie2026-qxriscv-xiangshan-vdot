@@ -52,7 +52,21 @@ cd fpga/anlogic
 > 也可以只用 Yosys 出 EDIF 再交给 TD 做布局布线：`synth_anlogic.ys` 已产出
 > `build/anlogic/vdot_anlogic_top.edif`。
 
-## 4. 边界
+## 4. 板级适配（EG4S20NG88 / PotataPie 4.3）
+
+| 项 | 做法 |
+|---|---|
+| 器件 | TD 选 EG4S20NG88（19,600 LUT4 / 29 DSP / 64 BRAM9K，TD 6.2.1 支持） |
+| 时钟 | DIV = CLK_HZ/115200：24 MHz→208、50 MHz→434、100 MHz→868 |
+| 复位 | **可不接**（顶层自带 256 拍上电自动复位）；接按键也可以 |
+| UART | 有 USB-UART 就接 uart_tx；没有就只看 LED |
+| LED | led[3:0] = 通过数低 4 位（24 → 4'b1000） |
+| 管脚 | 按原理图填 vdot_anlogic.adc |
+
+只需要 7–8 个引脚：clk、reset（可省）、uart_tx、led[3:0]、done（可省）。
+Phase A（VDot 自检）**不需要 SDRAM**；Phase C 的小模型 LLM 才需要。
+
+## 5. 边界
 
 - 本分支目前**只到「综合 + Verilator 仿真」**，尚未上板（本机无板卡、无 TD）。
 - RiscvTpu 上 FPGA 需先把 RTL 转成 Verilog-2001（Yosys 的 SV 前端不支持其 `return` 式
