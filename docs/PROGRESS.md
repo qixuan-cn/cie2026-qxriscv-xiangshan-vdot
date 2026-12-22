@@ -189,6 +189,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-22 | 整理全量测试报告 `ar/33_详细测试报告_全量用例.md`：24 个套件（单元 3047、协同 3032、FU difftest 48×2、压力 1,050,000、spike 3032、GNU as、LLVM/Clang 五项、vdotlang 28 + tpu 7、算子库 50、emu 9、RiscvTpu 87 + 14 + 7、CI 3 job），逐项用例清单 + 失败修复记录 + 诚实边界 + 复跑入口 |
 | 2026-12-22 | vdotlang P3-1 落地（T3.41）：新增 `vdotlang/tpu.py`（tile 级 SPMD：`@tl.kernel(S)`、`program_id`/`num_programs`、`all_gather`/`all_reduce`、`dot`/int8 精确整数矩阵乘、`load`/`store`）；S 个 slice 用线程 + `threading.Barrier`；`tests/test_vdotlang_tpu.py` 7/7 PASS（含与 `RiscvTpu/tests/ref_tpu.py` `group_sum` 的整数契约交叉验证）；`scripts/vdotlang_check.sh` 增 tpu 项；文档 `docs/vdotlang.md` §9、README、PROGRESS 同步；过程 `ar/32` |
 | 2026-12-21 | vdotlang P3-2 落地（T3.40）：新增 `vdotlang/llvm.py`（IR → LLVM IR：`<vscale x 8 x i8>`、`llvm.riscv.vdot*` intrinsic、alloca 标量、br 循环、noinline vtype 包装）；`backend="llvm"` 接 llc→as→ld→spike，harness 复用汇编后端并加栈；测试 25→28 项（spike 28/28、ref 27/27、llvm 27/27）；`scripts/vdotlang_check.sh` 三后端；文档 `docs/vdotlang.md` §5.1–5.3/§7/§8 与 README、PROGRESS 同步；过程 `ar/31` |
 | 2026-12-21 | vdotlang P2-3 落地（T3.39）：`ol.range` 支持运行期边界（Scalar，动态形状）；IR `loop.imm` 可为 Scalar，活跃期把边界保到 loop 结束，生成 `blt cnt, bound, L`；解释器按运行期值迭代，`stats` 记 `dynamic_loops`；测试 23→25 项全 PASS；文档同步 |
