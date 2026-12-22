@@ -1,0 +1,11 @@
+=== 1) 形式化证明（时间归纳，induction length 自适应）===
+Induction step failed. Incrementing induction length.
+Induction step failed. Incrementing induction length.
+Induction step proven: SUCCESS!
+Time spent: 99% 1x sat (213 sec), 0% 5x opt_clean (0 sec), ...
+FORMAL VDot (induction): PASS
+
+=== 2) 变异测试（把参考模型改错，证明必须失败）===
+MUTATION: PASS（改错参考模型 → 证明失败，harness 非空真）
+
+FORMAL VDot: PASS

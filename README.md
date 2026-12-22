@@ -128,6 +128,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | **边界与压力测试**（2026-12-14 新增，2026-12-15 扩压） | `--select boundary/random`；NEMU 上边界 3 配置 PASS；随机压力 **1,050,000 条连续 vdot / 0 fail**（3 模式 × 350k，`scripts/random_stress.sh`） | [tests/difftest/fu/](tests/difftest/fu/README.md)、[12_random_stress_1m.log](docs/phase3/12_random_stress_1m.log) |
 | **算子库 GEMV/GEMM/QUANT/TERNARY**（2026-12-14 新增，2026-12-15 补 INT4/三值 GEMM） | 纯 C、裸机可用、无 libc/malloc；8 组自检 **50 项 OK** 在 NEMU 与香山 emu 上均 `RESULT: PASS`（dot8 / dot32 / GEMV / GEMM / 量化往返 / 三值 GEMV / INT4 GEMV / 三值 GEMM） | [lib/vdot_lib.h](lib/vdot_lib.h)、[lib/vdot_lib.c](lib/vdot_lib.c)、[lib/README.md](lib/README.md) |
 | **C intrinsic 与汇编宏**（2026-12-14 新增） | `#include <riscv_vdot.h>` 即可用 `vdot.vv`，**无需修改 binutils/LLVM**；实测 `vle8.v v1,(a0)` 零额外搬运；`vdot=00000078`、`vtdot=00000008` 在 NEMU 上 PASS | [include/riscv_vdot.h](include/riscv_vdot.h)、[include/vdot_macros.inc](include/vdot_macros.inc)、[examples/vdot_demo.c](examples/vdot_demo.c)、[docs/toolchain.md](docs/toolchain.md) |
+| **形式化验证（Yosys sat）**（2026-12-22 新增） | `formal/vdot_formal.v` + `scripts/formal_vdot.sh`：时间归纳证明（induction length 3，**无界**）——写回正确性（三模式）、valid/illegal 对齐、互斥、dirty、高位清零、vl=0 不写回，共 7 条性质；变异测试确认非空真 | `docs/phase4/10_formal_vdot.log`、[docs/formal_vdot.md](docs/formal_vdot.md)、[formal/vdot_formal.v](formal/vdot_formal.v) |
 | **Python 层 vdotlang**（2026-12-21 新增） | 仿 openTPU 的 `@ol.jit` kernel 语言：`from vdotlang import language as ol`，`ol.load`/`ol.store`/`ol.vdot`/`ol.vdot4x2`/`ol.vtdot`/`ol.relu`/`ol.sum`；**运行期循环 `ol.range` + 循环携带变量 `ol.local`**、tile 级 `ol.gemv`/`ol.matvec_i4`/`ol.matvec_ternary`、三个后端（**spike / NEMU / numpy 参考**）、指令计数 `res.stats`；`ol.quantize` 降级成 RVV FP（vfdiv/vfcvt/vnclip）、**批量回读**（HTIF syscall write，一行一次）、**动态形状**（`ol.range(Scalar)` 运行期边界）、**LLVM IR 后端**（`backend="llvm"`：IR → llc → as → ld → spike）、**tile 级 SPMD**（`vdotlang.tpu`：`program_id`/`all_gather`/`all_reduce`，映射到 RiscvTpu 的整数契约，与 `ref_tpu.group_sum` 交叉验证）；测试 **28/28 PASS**（spike）/27/27（ref）/27/27（llvm）/7/7（tpu），含黄金模型交叉验证 | [vdotlang/](vdotlang/language.py)、[tests/test_vdotlang.py](tests/test_vdotlang.py)、[examples/vdotlang_demo.py](examples/vdotlang_demo.py)、[docs/vdotlang.md](docs/vdotlang.md) |
 | 香山 emu 实测加速比 | INT8 **9.8×/11.8×**；INT4 **9.9×/12.0×**；三值 **9.9×/12.0×**（对标量/RVV，NITER=2000，单条指令在飞） | [perf_analysis.md](docs/phase3/perf_analysis.md) §6、[三模式报告](docs/phase3/11_perf_three_mode.md)、`docs/phase2/logs/xs_emu_perf_*.log` |
 | Xilinx 综合资源（2026-12-14 新增） | xc7：2013 cells / 8 DSP48E1 / 228 FDRE / ≈777 LC，`CHECK` 0 问题（频率仅估算，无 Vivado STA） | [08_yosys_synth_xilinx.log](docs/phase4/08_yosys_synth_xilinx.log)、[ar/14](ar/14_P5_FPGA论证报告.md) |
@@ -351,6 +352,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 ├── include/             # riscv_vdot.h（C intrinsic，内联汇编）+ vdot_macros.inc（汇编宏）
 ├── lib/                 # 算子库：vdot_lib.h/.c（13 个 API）+ test_vdot_lib.c（50 项自检）+ README
 ├── bench/               # bench_vdot.c（三模式 GEMV 基准）+ build.sh
+├── formal/              # vdot_formal.v：形式化平台（组合参考模型 + 3 拍对齐 + 性质 p1..p7）
 ├── examples/            # vdot_demo.c / start.S / link.ld / build.sh（NEMU 裸机演示）；vdotlang_demo.py（Python 层演示）
 ├── vdotlang/            # Python 层 kernel 语言（仿 openTPU language.py）：ir / language / compiler / runtime / llvm / tpu / kernels
 ├── .github/workflows/   # CI 门禁：单元回归 / 严格 lint / 汇编宏编码校验
@@ -437,6 +439,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
 | [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
 | [工具链使用指南](docs/toolchain.md) | 三条指令速查、C intrinsic 与汇编宏（零依赖路径）、编码器、LLVM/Clang/spike/binutils 补丁与验证状态（§6） |
+| [形式化验证](docs/formal_vdot.md) | Yosys sat 时间归纳证明：7 条性质（写回正确性/对齐/互斥/清零/vl=0）、诱导长度 3 无界、变异测试、未覆盖边界 |
 | [Python 层 vdotlang](docs/vdotlang.md) | `@ol.jit` kernel 语言：API 参考、指令映射、与 openTPU 的对照、执行流程、内置 kernel、限制与 TODO |
 | [答辩问答准备](docs/submission/答辩问答准备.md) | 19 组评委问答与统一口径（全部可回溯到仓库内证据，含「不得宣称」边界） |
 | [任务进度跟踪表](docs/PROGRESS.md) | 里程碑、官方交付对照、详细任务、阻塞项与变更记录（持续更新） |
