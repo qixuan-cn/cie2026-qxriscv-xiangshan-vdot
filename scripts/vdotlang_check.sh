@@ -17,7 +17,12 @@ echo "== vdotlang 测试（LLVM IR 后端：llc -> as -> ld -> spike）=="
 python3 tests/test_vdotlang.py --backend llvm
 rc3=$?
 
-if [ "$rc1" = 0 ] && [ "$rc2" = 0 ] && [ "$rc3" = 0 ]; then
+echo
+echo "== vdotlang.tpu（tile 级 SPMD，映射到 RiscvTpu 整数契约）=="
+python3 tests/test_vdotlang_tpu.py
+rc4=$?
+
+if [ "$rc1" = 0 ] && [ "$rc2" = 0 ] && [ "$rc3" = 0 ] && [ "$rc4" = 0 ]; then
   echo "VDOTLANG: PASS"
   exit 0
 fi

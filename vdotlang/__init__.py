@@ -13,11 +13,12 @@
 文档：docs/vdotlang.md
 """
 from . import language
+from . import tpu
 from .ir import Buffer, CompileError, Scalar, Vec
 from .language import Kernel, jit
 from .runtime import Result, interpret, run_kernel
 
 __all__ = [
-    "language", "Buffer", "CompileError", "Scalar", "Vec",
+    "language", "tpu", "Buffer", "CompileError", "Scalar", "Vec",
     "Kernel", "jit", "Result", "interpret", "run_kernel",
 ]

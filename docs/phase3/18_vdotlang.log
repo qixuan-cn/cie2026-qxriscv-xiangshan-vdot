@@ -91,4 +91,15 @@ vdotlang: 27/27 PASS (backend=ref)
 [PASS] backend=llvm（mlp）
 
 vdotlang: 27/27 PASS (backend=llvm)
+
+== vdotlang.tpu（tile 级 SPMD，映射到 RiscvTpu 整数契约）==
+[PASS] program_id/num_programs  ids=[np.int32(0), np.int32(1), np.int32(2), np.int32(3)]
+[PASS] all_gather
+[PASS] all_reduce
+[PASS] 分片 GEMV（S=4）  out=[ 10437 -11928 -21951  18007] exp=[ 10437 -11928 -21951  18007]
+[PASS] GEMV（S=1）
+[PASS] openTPU 风格 mlp（S=4）  out[0,:3]=[ 1279  -310 -1967] exp=[ 1279  -310 -1967]
+[PASS] 整数契约 == ref_tpu.group_sum（prec=0）  ref=-56182 ours=-56182
+
+vdotlang.tpu: 7/7 PASS
 VDOTLANG: PASS

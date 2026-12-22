@@ -413,3 +413,46 @@ python3 examples/vdotlang_demo.py              # 演示（6 段）
 3. ~~动态形状（运行期边界）~~ ✅（P2-3，2026-12-21）；stride / 多维形状仍未做；
 4. 映射到 RiscvTpu（`program_id` = tile 号，`all_gather`/`all_reduce` 走 NoC/L2）；
 5. ~~换后端到 LLVM IR~~ ✅（P3-2，2026-12-21）；后续：给 intrinsic 加 vl/policy 操作数（去掉包装函数）、LLVM 后端补 quantize。
+
+---
+
+## 9. tile 级 SPMD：映射到 RiscvTpu（P3-1）
+
+向量级（`vdotlang.language`）之上再加一层 **tile 级 SPMD**：`from vdotlang import tpu as tl`，
+对应 RiscvTpu 的 tile 阵列（V2：4 个 tile + NoC + L2）。
+
+```python
+from vdotlang import tpu as tl
+
+@tl.kernel(S=4)                       # S 个 slice = S 个 tile
+def mlp(h, gamma, w_gate, w_up, w_down, out):
+    pid = tl.program_id()             # tile 号 0..S-1
+    h  = tl.load(x)
+    xs = tl.quantize(rmsnorm(h.astype(np.float32), tl.load(gamma), 1e-5))[0]
+    g  = tl.dot(xs, w_gate)           # [M, F/S]
+    u  = tl.dot(xs, w_up)
+    a  = tl.all_gather(tl.relu(g) * u)         # [M, F]
+    C  = a.shape[1] // tl.num_programs()
+    y  = tl.all_reduce(tl.dot(a[:, pid*C:(pid+1)*C].astype(np.int8), w_down))
+    if pid == 0:
+        tl.store(out, h + y)
+```
+
+| 原语 | 语义 | 对应 RiscvTpu |
+|---|---|---|
+| `tl.program_id()` / `tl.num_programs()` | slice 编号 / slice 数 | tile 号 / tile 数 |
+| `tl.dot(a, w)` | a[M,K] int8 × w[N,K] int8 → [M,N] int32 | MXU prec=0 的整数域 |
+| `tl.all_gather(x)` | 各 slice 的 x 沿最后一维拼接 | 跨 tile 汇聚（V2 NoC/L2） |
+| `tl.all_reduce(x)` | 各 slice 的 x 求和 | 跨 tile 归约 |
+| `tl.load(t)` / `tl.store(out, v)` | tile 读写 | DRAM/TMEM 搬运 |
+| `tl.quantize` / `tl.rmsnorm` / `tl.silu` / `tl.relu` | host 侧数值 | 量化前端 / epilogue |
+
+**执行模型**：S 个 slice = S 个 Python 线程 + `threading.Barrier`；入参是长度 S 的 list 时按 slice 分片。
+
+**边界（诚实口径）**：`dot` 是 numpy 精确整数矩阵乘（模拟 MXU），`all_gather`/`all_reduce` 用共享内存
+（模拟 NoC/L2），**不是 Verilator RTL**；真 RTL 回归见 `RiscvTpu/tests/run_tpu_tests.py`。
+数值契约与 `RiscvTpu/tests/ref_tpu.py` 一致——测试里用 `ref_tpu.group_sum`（prec=0）做了交叉验证。
+
+```bash
+python3 tests/test_vdotlang_tpu.py     # 7/7 PASS
+```
