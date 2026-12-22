@@ -1,0 +1,15 @@
+# 安路 TD 管脚约束模板（vdot_anlogic_top）
+# 按实际板卡填 LOCATION；IOSTANDARD 按板子电平（常见 LVCMOS33）。
+# 语法为 Anlogic ADC（TD 工程里 .adc 文件）。
+
+set_pin_assignment { clk }      { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { reset }    { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { uart_tx }  { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { led[0] }   { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { led[1] }   { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { led[2] }   { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { led[3] }   { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+set_pin_assignment { done }     { LOCATION = "PLEASE_FILL"; IOSTANDARD = "LVCMOS33"; }
+
+# 时钟约束（50 MHz 晶振示例）
+create_clock -name clk -period 20.0 -waveform {0 10} [get_ports {clk}]

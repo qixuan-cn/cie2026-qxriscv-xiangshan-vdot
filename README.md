@@ -353,6 +353,8 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 ├── lib/                 # 算子库：vdot_lib.h/.c（13 个 API）+ test_vdot_lib.c（50 项自检）+ README
 ├── bench/               # bench_vdot.c（三模式 GEMV 基准）+ build.sh
 ├── formal/              # vdot_formal.v：形式化平台（组合参考模型 + 3 拍对齐 + 性质 p1..p7）
+├── fpga/anlogic/        # 安路低端 FPGA 实物验证（al_fpga 分支）：VDot 顶层 + ROM + UART + 自检
+
 ├── examples/            # vdot_demo.c / start.S / link.ld / build.sh（NEMU 裸机演示）；vdotlang_demo.py（Python 层演示）
 ├── vdotlang/            # Python 层 kernel 语言（仿 openTPU language.py）：ir / language / compiler / runtime / llvm / tpu / kernels
 ├── .github/workflows/   # CI 门禁：单元回归 / 严格 lint / 汇编宏编码校验
@@ -439,6 +441,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
 | [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
 | [工具链使用指南](docs/toolchain.md) | 三条指令速查、C intrinsic 与汇编宏（零依赖路径）、编码器、LLVM/Clang/spike/binutils 补丁与验证状态（§6） |
+| [安路 FPGA 实物验证](docs/fpga_anlogic.md) | **al_fpga 分支**：安路 EG4S20 低端 FPGA 可行性分析（资源/器件/工具链/LLM 规模）+ VDot 自检工程（Yosys synth_anlogic + Verilator） |
 | [形式化验证](docs/formal_vdot.md) | Yosys sat 时间归纳证明：7 条性质（写回正确性/对齐/互斥/清零/vl=0）、诱导长度 3 无界、变异测试、未覆盖边界 |
 | [Python 层 vdotlang](docs/vdotlang.md) | `@ol.jit` kernel 语言：API 参考、指令映射、与 openTPU 的对照、执行流程、内置 kernel、限制与 TODO |
 | [答辩问答准备](docs/submission/答辩问答准备.md) | 19 组评委问答与统一口径（全部可回溯到仓库内证据，含「不得宣称」边界） |
