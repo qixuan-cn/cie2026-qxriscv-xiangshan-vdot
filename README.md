@@ -643,7 +643,7 @@ build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-token
 
 ## 版本锁定
 
-**基线 tag**：`v2.0.0`（2026-12-16，覆盖 vdot 三模式 + 香山集成 + 工具链生态 + RiscvTpu V1/V1.5/V2.0 + VDOT-LLM）；历史 tag：`v1.5.0`（RiscvTpu V1.5）。
+**tag**：`v2.1.0`（2026-12-22，Python 层 vdotlang：四后端 + 运行期循环 + 动态形状 + quantize 降级 + 批量回读 + tile 级 SPMD）；`v2.0.0`（2026-12-16，vdot 三模式 + 香山集成 + 工具链生态 + RiscvTpu V1/V1.5/V2.0 + VDOT-LLM）；历史 `v1.5.0`（RiscvTpu V1.5）。
 
 | 组件 | 版本 / commit |
 |---|---|
