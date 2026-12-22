@@ -13,13 +13,13 @@
 `default_nettype none
 
 module vdot_anlogic_top #(
-    parameter integer DIV   = 434,   // CLK_HZ / BAUD（24MHz->208, 50MHz->434, 100MHz->868）
+    parameter integer DIV   = 87,    // CLK_HZ / BAUD（10MHz->87, 24MHz->208, 50MHz->434, 100MHz->868）
     parameter integer N_VEC = 24
 ) (
     input  wire       clk,
     input  wire       reset,        // 外部复位（可接按键；不接可悬空=0，内部有上电自动复位）
     output wire       uart_tx,
-    output wire [3:0] led,
+    output wire [2:0] led_rgb,   // RGB 状态灯：蓝=运行，白=通过，红=失败
     output wire       done
 );
 
@@ -99,7 +99,8 @@ module vdot_anlogic_top #(
   );
 
   assign done = (state == S_DONE);
-  assign led  = pass_cnt[3:0];
+  // RGB 状态灯：运行中=蓝(001)，通过=白(111)，失败=红(100)
+  assign led_rgb = (state == S_DONE) ? (all_ok ? 3'b111 : 3'b100) : 3'b001;
 
   integer k;
   always @(posedge clk) begin

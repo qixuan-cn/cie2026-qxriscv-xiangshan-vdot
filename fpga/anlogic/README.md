@@ -52,19 +52,34 @@ cd fpga/anlogic
 > 也可以只用 Yosys 出 EDIF 再交给 TD 做布局布线：`synth_anlogic.ys` 已产出
 > `build/anlogic/vdot_anlogic_top.edif`。
 
-## 4. 板级适配（EG4S20NG88 / PotataPie 4.3）
+## 4. 板级适配：PotatoPie V4.3（EG4S20NG88，已填好）
 
-| 项 | 做法 |
-|---|---|
-| 器件 | TD 选 EG4S20NG88（19,600 LUT4 / 29 DSP / 64 BRAM9K，TD 6.2.1 支持） |
-| 时钟 | DIV = CLK_HZ/115200：24 MHz→208、50 MHz→434、100 MHz→868 |
-| 复位 | **可不接**（顶层自带 256 拍上电自动复位）；接按键也可以 |
-| UART | 有 USB-UART 就接 uart_tx；没有就只看 LED |
-| LED | led[3:0] = 通过数低 4 位（24 → 4'b1000） |
-| 管脚 | 按原理图填 vdot_anlogic.adc |
+板卡资料见 ar/PotatoPie V4.0（原理图/例程/规格书）。
 
-只需要 7–8 个引脚：clk、reset（可省）、uart_tx、led[3:0]、done（可省）。
-Phase A（VDot 自检）**不需要 SDRAM**；Phase C 的小模型 LLM 才需要。
+| 设计端口 | 板卡引脚 | 说明 |
+|---|---|---|
+| clk | **P11** | 10 MHz 晶振 → DIV = 87（10e6/115200，误差 0.23%） |
+| reset | **P83**（KEY1） | 低有效按键；顶层有上电自动复位，可不接 |
+| uart_tx | **P3** | CH340 USB-UART，115200 8N1（板载 USB 口即虚拟串口） |
+| led_rgb[0..2] | **P67 / P68 / P8** | R/G/B：蓝=运行中，白=通过，红=失败 |
+| done | **P66** | GPIO_A[0] 排针 |
+
+- 约束：vdot_anlogic.adc（管脚）、vdot_anlogic.sdc（10 MHz 时钟）。
+- 板载资源：合封 **EM638325 2M×32 SDRAM（8 MB）**、SPI Flash（P82/P69/P80/P81）、
+  CH340 串口、RGB LED、KEY1；JTAG 为 P4/P5/P10/P12。
+- 只做 Phase A（VDot 自检）时用不到 SDRAM；Phase C 小模型 LLM 可以用它存权重。
+
+### TD 操作步骤
+
+1. 新建工程，器件选 **EG4S20NG88**（TD 6.x；例程用 5.6/6.2.1 均可）。
+2. 加入文件：../../rtl/verilog/VDot.v、vdot_rom.v、uart_tx.v、vdot_anlogic_top.v，
+   顶层 vdot_anlogic_top。
+3. 加约束：vdot_anlogic.adc、vdot_anlogic.sdc。
+4. 综合 → 布局布线 → 生成比特流 → Programmer 下载（JTAG）。
+5. 打开串口（115200 8N1），应看到 VDOT 24/24 OK；RGB LED 变白（通过）/ 红（失败）。
+
+> 也可以只用 Yosys 出 EDIF 再交给 TD：synth_anlogic.ys 已产出
+> build/anlogic/vdot_anlogic_top.edif。
 
 ## 5. 边界
 

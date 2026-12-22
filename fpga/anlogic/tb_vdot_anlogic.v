@@ -12,13 +12,13 @@ module tb_vdot_anlogic;
   reg  clk   = 1'b0;
   reg  reset = 1'b1;
   wire uart_tx;
-  wire [3:0] led;
+  wire [2:0] led_rgb;
   wire done;
 
   always #5 clk = ~clk;          // 100 MHz 仿真时钟（时间单位仅用于仿真）
 
   vdot_anlogic_top #(.DIV(DIV), .N_VEC(24)) dut (
-      .clk(clk), .reset(reset), .uart_tx(uart_tx), .led(led), .done(done)
+      .clk(clk), .reset(reset), .uart_tx(uart_tx), .led_rgb(led_rgb), .done(done)
   );
 
   // ------------------------------------------------------------ UART 接收
@@ -80,7 +80,7 @@ module tb_vdot_anlogic;
     reset = 1'b0;
     wait (done === 1'b1);
     repeat (DIV * 10 * 2) @(posedge clk);   // 等最后一个字符发完
-    $display("\n[tb] done=1  led=%0d  nchar=%0d  cycles=%0d", led, nchar, cycles);
+    $display("\n[tb] done=1  led_rgb=%03b  nchar=%0d  cycles=%0d", led_rgb, nchar, cycles);
     if (nchar >= 14) begin
       $display("[tb] TB_PASS");
     end else begin

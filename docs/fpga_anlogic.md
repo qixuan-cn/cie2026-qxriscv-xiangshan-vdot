@@ -27,21 +27,23 @@
 
 EAGLE 4（“猎鹰”）系列；另有更低端的 ELF（SALELF 2/3/5：1.5K–16K LUT，内置 4–16 Mb Flash，部分内置 64 Mb PSRAM）与 AL3（8.6K LUT）。
 
-### EG4S20NG88（PotataPie 4.3 板载，QFN88 封装）
+### PotatoPie V4.3 板卡（EG4S20NG88，QFN88）—— 板卡资料实测
 
-| 项 | 值 |
-|---|---|
-| 逻辑 | 19,600 LUT4 / 19,600 REG（与 EG4S20BG256/CG324 同一规模） |
-| DSP | 29 个 M18×18 |
-| BRAM | 64 × BRAM9K |
-| 封装 | QFN88（**用户 IO 比 BG256 少**，按板子原理图核对） |
-| 内置 SDRAM | 无（内置 SDRAM 只有 CG324 等型号） |
-| 工具 | 安路 TD 6.2.1 支持 |
+| 项 | 值 | 依据 |
+|---|---|---|
+| 器件 | **EG4S20NG88**（QFN88） | 工程 `.al` 文件 |
+| 逻辑 | 19,600 LUT4 / 19,600 REG / 64 BRAM9K / 29 DSP | 公开 TD 报告（VF-E20NG88） |
+| 时钟 | **10 MHz**，引脚 **P11**（`clkin`/`clk_ref`，周期 100 ns） | 例程 `test.sdc`、`potatoPieV4.adc` |
+| 复位按键 | **KEY1 = P83**（`rstn`） | `potatoPieV4.adc` |
+| 串口 | **CH340 USB-UART**：TX=P3、RX=P2（`uart1_tx`/`uart1_rx`） | `potatoPieV4.adc`、`USB转串口驱动` |
+| LED | **RGB 单灯**：R=P67、G=P68、B=P8 | `test.adc` |
+| SDRAM | **合封 EM638325：2M×32 = 8 MB**（64 Mbit，4 bank） | `规格书/EG4S20合封SDRAM的资料 EM638325_Rev-3.2.pdf` |
+| SPI Flash | 时钟 P82、片选 P69、MISO P80、MOSI P81 | `potatoPieV4.adc` |
+| JTAG | TCK P4、TDI P5、TDO P10、TMS P12 | `potatoPieV4.adc` |
+| 其他 | GPIO_A[0..7] = P66/P87/P67/P13/P14/P16/P39/P38；I2C P57/P62 | `potatoPieV4.adc` |
+| 例程 | LED/按键/蜂鸣器/OLED/SPI LCD/七段数码管/UART 回环/SDRAM/HDMI/LVDS/OV5640/... + **RISC-V（VexRiscv）例程** | `实验教程例程源码/` |
 
-> 依据：公开工程 Aurora-0110/fpga-multimedia-billboard 的 TD 报告
-> （LUT 17739/19600、REG 10676/19600、BRAM9K 61/64、DSP 17/29）与器件标题 VF-E20NG88 / EG4S20NG88。
-
-**结论：EG4S20NG88 可以跑本分支的 Phase A**（顶层 ≈ 4.0K LUT4 / 781 FF / 8 DSP，占 20% / 4% / 28%）。
+**结论：EG4S20NG88 可以跑本分支的 Phase A**（顶层 ≈ 3.3K LUT4 / 781 FF / 8 DSP，占 17% / 4% / 28%）。
 只做 VDot 自检时不需要 SDRAM；Phase C 的小模型 LLM 才需要。
 
 > **推荐器件**：`EG4S20CG324`（唯一内置 SDRAM 的型号，做 LLM 小模型演示时需要它）。
@@ -52,7 +54,7 @@ EAGLE 4（“猎鹰”）系列；另有更低端的 ELF（SALELF 2/3/5：1.5K�
 | 设计 | LUT 单元（AL_MAP_LUT1–6） | ≈ LUT4 等效 | 加法器 | FF（AL_MAP_SEQ） | DSP |
 |---|---|---|---|---|---|
 | `VDot` 模块 | 2257 | ≈ 3.75K | 486 | 356 | 8（TD 映射） |
-| `vdot_anlogic_top`（VDot + ROM + UART + FSM） | 2317 | ≈ 4.0K | 738 | 781 | 8 |
+| `vdot_anlogic_top`（VDot + ROM + UART + FSM） | 2449 | ≈ 3.3K | 738 | 781 | 8 |
 
 对照 EG4S20（19,600 LUT4 / 19,600 DFF / 29 DSP）：**LUT ≈ 20%、FF ≈ 4%、DSP ≈ 28%**，余量充足。
 （LUT4 等效按 LUT1–4 = 1、LUT5 = 2、LUT6 = 4 估算；Yosys 不做 DSP 推断，乘法器落在 LUT/加法器上，
@@ -125,20 +127,18 @@ cd fpga/anlogic && ../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
 权重带宽（8 MB SDRAM 约 100–400 MB/s）→ 1 MB 权重/token 约 2.5–10 ms/token；
 即 **几十到几百 token/s** 量级（仅量级估算，未实测）。
 
-## 7.5 板级适配清单（换板子只改这些）
+## 7.5 板级映射（PotatoPie V4.3，已填好）
 
-| 项 | 说明 |
-|---|---|
-| 器件 | TD 里选 EG4S20NG88（QFN88） |
-| 时钟 | 板载晶振频率 → DIV = CLK_HZ / 115200：24 MHz→208、50 MHz→434、100 MHz→868 |
-| 复位 | **可不接**：顶层自带上电自动复位（por_cnt 256 拍）；接按键也行 |
-| UART | 板上有 USB-UART（CH340/CP2102 等）就接 uart_tx；没有也能看 LED |
-| LED | led[3:0] = 通过数低 4 位（24 → 4'b1000） |
-| done | 完成后拉高（可接 LED 或忽略） |
-| 管脚 | 填 fpga/anlogic/vdot_anlogic.adc 的 LOCATION（按原理图） |
-| 约束 | 时钟周期按实际频率写 create_clock |
+| 设计端口 | 板卡引脚 | 说明 |
+|---|---|---|
+| `clk` | **P11** | 10 MHz 晶振；`DIV = 87`（10e6/115200，误差 0.23%） |
+| `reset` | **P83**（KEY1） | 低有效按键；顶层另有上电自动复位，可不接 |
+| `uart_tx` | **P3** | CH340 → USB 虚拟串口，115200 8N1 |
+| `led_rgb[0..2]` | **P67 / P68 / P8** | R / G / B：蓝=运行中，白=通过，红=失败 |
+| `done` | **P66** | GPIO_A[0] 排针 |
 
-需要的引脚一共 7–8 个：clk、reset（可省）、uart_tx、led[3:0]、done（可省）。
+约束文件：`fpga/anlogic/vdot_anlogic.adc`（管脚）+ `fpga/anlogic/vdot_anlogic.sdc`（时钟）。
+只需 7 个引脚。
 
 ## 8. 诚实边界
 
