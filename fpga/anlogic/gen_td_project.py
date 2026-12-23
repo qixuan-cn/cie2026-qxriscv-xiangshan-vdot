@@ -14,6 +14,7 @@
   vdot（默认）  vdot_anlogic_top：24 条向量自检（Phase A，已上板通过）
   mlp           vdot_mlp_top   ：2 层 MLP 推理（Phase C）
   console       vdot_console_top：交互式串口调试控制台（终端里喂向量调 vdot）
+  core          vdot_soc_top    ：Phase B 迷你 RISC-V 核执行 vdot 程序（取指-译码-执行）
 
 本脚本只做「生成副本 + 摆好工程」，不改仓库内任何源文件：
   - 从 rtl/verilog/VDot.v 生成 TD 版 VDot.sv（仅输入端口 logic→wire）
@@ -22,7 +23,7 @@
   - 把 build_td.tcl / download_td.tcl 里的工程名换成该变体的
 
 用法：
-  python3 fpga/anlogic/gen_td_project.py [--variant vdot|mlp|console] [输出目录]
+  python3 fpga/anlogic/gen_td_project.py [--variant vdot|mlp|console|core] [输出目录]
   # 默认输出 <repo>/build/td_anlogic（或 build/td_anlogic_mlp）
 
 随后（Windows，TD 5.6 为例）：
@@ -50,6 +51,17 @@ VARIANTS = {
             "build_td.tcl", "download_td.tcl", "capture_uart.py",
         ],
         "expect": "VDOT 24/24 OK",
+    },
+    "core": {
+        "al": "core_td.al",
+        "proj": "core_td",
+        "out": "td_anlogic_core",
+        "files": [
+            "vdot_prog_rom.v", "uart_tx.v", "vdot_core.v", "vdot_soc_top.v",
+            "vdot_anlogic.adc", "vdot_anlogic.sdc",
+            "build_td.tcl", "download_td.tcl", "capture_uart.py",
+        ],
+        "expect": "OK",
     },
     "console": {
         "al": "console_td.al",
@@ -135,7 +147,8 @@ def main():
     print(f"[3/4] {v['al']} Path 已指向 {out_dir.as_posix()}")
 
     # 4) 变体信息
-    tops = {"vdot": "vdot_anlogic_top", "mlp": "vdot_mlp_top", "console": "vdot_console_top"}
+    tops = {"vdot": "vdot_anlogic_top", "mlp": "vdot_mlp_top", "console": "vdot_console_top",
+          "core": "vdot_soc_top"}
     print(f"[4/4] variant={variant}  top={tops[variant]}  "
           f"proj={v['proj']}  期望串口: {v['expect']}")
 
