@@ -1,8 +1,34 @@
+VDOT FPGA self-test: 24 vectors (INT8/INT4/BNET)
+#01 INT8 exp=000000000008 got=000000000008 PASS
+#02 INT8 exp=000000020000 got=000000020000 PASS
+#03 INT8 exp=00000001f808 got=00000001f808 PASS
+#04 INT8 exp=0000fffe0400 got=0000fffe0400 PASS
+#05 INT8 exp=0000ffffbe95 got=0000ffffbe95 PASS
+#06 INT8 exp=000000001e9e got=000000001e9e PASS
+#07 INT8 exp=0000ffff8c64 got=0000ffff8c64 PASS
+#08 INT8 exp=0000000023b6 got=0000000023b6 PASS
+#09 INT4 exp=018800000188 got=018800000188 PASS
+#10 INT4 exp=020000000200 got=020000000200 PASS
+#11 INT4 exp=fe40fffffe40 got=fe40fffffe40 PASS
+#12 INT4 exp=fe40fffffe40 got=fe40fffffe40 PASS
+#13 INT4 exp=fffeffffff8c got=fffeffffff8c PASS
+#14 INT4 exp=0002ffffffc3 got=0002ffffffc3 PASS
+#15 INT4 exp=003300000021 got=003300000021 PASS
+#16 INT4 exp=001800000070 got=001800000070 PASS
+#17 BNET exp=03f8000003f8 got=03f8000003f8 PASS
+#18 BNET exp=040000000400 got=040000000400 PASS
+#19 BNET exp=000000000000 got=000000000000 PASS
+#20 BNET exp=000000000000 got=000000000000 PASS
+#21 BNET exp=ff7400000050 got=ff7400000050 PASS
+#22 BNET exp=ff6600000069 got=ff6600000069 PASS
+#23 BNET exp=ffe9000000cc got=ffe9000000cc PASS
+#24 BNET exp=ffd7ffffff92 got=ffd7ffffff92 PASS
+INT8 8/8  INT4 8/8  BNET 8/8
 VDOT 24/24 OK
 
-[tb] done=1  led_rgb=000  nchar=14  cycles=1042
+[tb] done=1  led_rgb=000  nchar=1244  cycles=52778
 [tb] TB_PASS
-- fpga/anlogic/tb_vdot_anlogic.v:89: Verilog $finish
-- S i m u l a t i o n   R e p o r t: Verilator 5.034 2025-02-24
-- Verilator: $finish at 10us; walltime 0.008 s; speed 1.005 ms/s
-- Verilator: cpu 0.010 s on 1 threads; alloced 505 MB
+- fpga/anlogic\tb_vdot_anlogic.v:94: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.048 2026-04-26
+- Verilator: $finish at 528us; walltime 0.029 s; speed 0.000 s/s
+- Verilator: cpu 0.000 s on 1 threads; allocated 4 MB

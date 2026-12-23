@@ -1,0 +1,11 @@
+MLP FFFF4714 FFFFC8C5 00005D49 FFFF55B1 FFFF4AFE FFFFCE82 FFFFC9A8 FFFF867E
+
+[tb] done=1 led_rgb=000 nchar=76 cycles=4065
+[tb] h_vec = 007f007e7f007f00007f7f007f004400
+[tb] y0=-47340 y1=-14139
+[tb] exp0=-47340 exp1=-14139
+[tb] TB_PASS
+- fpga/anlogic/tb_vdot_mlp.v:69: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.034 2025-02-24
+- Verilator: $finish at 41us; walltime 0.011 s; speed 3.227 ms/s
+- Verilator: cpu 0.013 s on 1 threads; alloced 505 MB

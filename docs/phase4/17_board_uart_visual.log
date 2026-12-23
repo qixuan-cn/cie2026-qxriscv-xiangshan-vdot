@@ -1,0 +1,66 @@
+================================================================================
+VDot Phase A 可视化自检上板证据（PotatoPie V4.3 / EG4S20NG88）
+日期：2026-12-23（本地时间）
+版本：al_fpga 分支，可视化升级版顶层（逐条 UART 打印 + LED 进度闪烁 + PACE_MS=200）
+工具：TD 5.6.4_Release_97.693；下载器：AL-Link Mini（cable 0）
+串口：板载 CH340 → COM8，115200 8N1；抓取：capture_uart.py（实时逐行 + 时间戳）
+================================================================================
+
+[1] 比特流（TD 全流程 2026-12-23 19:19:54 生成）
+    文件：build/td_anlogic/vdot_td_Runs/phy_1/vdot_td.bit（629635 字节）
+    SHA256：BACB738CDF1D5B69C5DD99B9E5BBC15801722CF3823CA4D5453F1D6EFEC9A83A
+    资源：1864 LUT(9.51%) / 930 REG(4.74%) / 13 DSP(44.83%) / 0 BRAM / 7 IO
+    时序：10 MHz 约束，最小周期 11.575 ns（≈86.4 MHz），setup/hold TNS=0
+    详见：18_td_visual_flow.log / 19_td_visual_phy_area.rpt / 20_td_visual_phy_timing.tsm
+    仿真对照：Verilator 5.048（MSYS2 MINGW64，OPT=-O2）TB_PASS，见 12_anlogic_tb.log
+
+[2] JTAG 下载（download_td.tcl，2026-12-23 19:24:22）
+    PRG-2014 : Chip validation success: EAGLE_S20_QFN88
+    === DOWNLOAD DONE ===
+    （下载完成后设计自动 POR→逐条自检→UART 实时打印，无需按键）
+
+[3] UART 实时抓取（COM8 / 115200 8N1，窗口 90 s；[xx.xx s] 为窗口内经过时间）
+--------------------------------------------------------------------------------
+[ 23.04s] VDOT FPGA self-test: 24 vectors (INT8/INT4/BNET)
+[ 23.04s] #01 INT8 exp=000000000008 got=000000000008 PASS
+[ 23.46s] #02 INT8 exp=000000020000 got=000000020000 PASS
+[ 23.46s] #03 INT8 exp=00000001f808 got=00000001f808 PASS
+[ 23.87s] #04 INT8 exp=0000fffe0400 got=0000fffe0400 PASS
+[ 23.87s] #05 INT8 exp=0000ffffbe95 got=0000ffffbe95 PASS
+[ 24.28s] #06 INT8 exp=000000001e9e got=000000001e9e PASS
+[ 24.28s] #07 INT8 exp=0000ffff8c64 got=0000ffff8c64 PASS
+[ 24.50s] #08 INT8 exp=0000000023b6 got=0000000023b6 PASS
+[ 25.33s] #09 INT4 exp=018800000188 got=018800000188 PASS
+[ 25.33s] #10 INT4 exp=020000000200 got=020000000200 PASS
+[ 25.33s] #11 INT4 exp=fe40fffffe40 got=fe40fffffe40 PASS
+[ 25.33s] #12 INT4 exp=fe40fffffe40 got=fe40fffffe40 PASS
+[ 26.16s] #13 INT4 exp=fffeffffff8c got=fffeffffff8c PASS
+[ 26.16s] #14 INT4 exp=0002ffffffc3 got=0002ffffffc3 PASS
+[ 26.16s] #15 INT4 exp=003300000021 got=003300000021 PASS
+[ 26.16s] #16 INT4 exp=001800000070 got=001800000070 PASS
+[ 26.36s] #17 BNET exp=03f8000003f8 got=03f8000003f8 PASS
+[ 26.78s] #18 BNET exp=040000000400 got=040000000400 PASS
+[ 26.78s] #19 BNET exp=000000000000 got=000000000000 PASS
+[ 27.41s] #20 BNET exp=000000000000 got=000000000000 PASS
+[ 27.41s] #21 BNET exp=ff7400000050 got=ff7400000050 PASS
+[ 27.41s] #22 BNET exp=ff6600000069 got=ff6600000069 PASS
+[ 27.62s] #23 BNET exp=ffe9000000cc got=ffe9000000cc PASS
+[ 27.82s] #24 BNET exp=ffd7ffffff92 got=ffd7ffffff92 PASS
+[ 28.03s] INT8 8/8  INT4 8/8  BNET 8/8
+[ 28.03s] VDOT 24/24 OK
+--------------------------------------------------------------------------------
+    共收到 1244 字节；逐条 FAIL 数 = 0
+    整轮耗时 ≈ 5.0 s（23.04s→28.03s），与 PACE_MS=200×24 设计一致
+    （时间戳按串口缓冲成批到达，单批内多行共享同一时间戳，属正常现象）
+    原始字节流：build/td_anlogic/uart_visual_raw.log（未入库，内容即上文文本）
+    >>> 判定：VDOT 24/24 OK —— 可视化自检上板通过 <<<
+
+[4] 备注
+    - 首轮下载（19:20:31）时 COM8 被用户串口工具占用，脚本自动重试等待；
+      释放后重新 JTAG 下载（19:24:22）触发自动重跑，抓到完整过程。
+    - KEY1 复位重跑（白→蓝闪→白）尚未单独目视确认（本轮只抓到下载触发的一轮）。
+
+================================================================================
+结论：可视化升级版在真实 EG4S20 硅片上逐条验证 24/24 全部通过，
+过程实时可见（串口逐行 + LED 逐条闪烁），不再是"一句结论"的黑盒。
+================================================================================

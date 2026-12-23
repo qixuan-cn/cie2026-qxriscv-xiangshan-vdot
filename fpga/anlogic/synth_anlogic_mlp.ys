@@ -1,0 +1,7 @@
+# 安路（Anlogic）FPGA 综合脚本：vdot_mlp_top（Phase C）
+# 用法（在 fpga/anlogic 下）：
+#   ../../.tools/yosys/usr/bin/yosys -s synth_anlogic_mlp.ys
+read_verilog -sv ../../rtl/verilog/VDot.v
+read_verilog -sv mlp_rom.v uart_tx.v vdot_mlp_top.v
+synth_anlogic -top vdot_mlp_top -json ../../build/anlogic/vdot_mlp_top.json
+stat
