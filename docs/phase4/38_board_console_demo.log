@@ -1,0 +1,52 @@
+================================================================================
+VDot Phase A+ 交互式串口控制台上板证据（PotatoPie V4.3 / EG4S20NG88）
+日期：2026-12-23；工具：TD 5.6.4；下载：AL-Link Mini；串口：CH340→COM8 115200 8N1
+================================================================================
+[1] 比特流（TD 2026-12-23 21:29:28）：console_td.bit 629635 字节
+    SHA256：1385C3B44868B9FEA35C4A323EB743EC557B175B3C4DE75B96735222E94B3760
+    资源：1910 LUT(9.74%) / 1499 REG / 12 DSP / 0 BRAM / 8 IO（含 uart_rx=P2）
+    时序：最小周期 15.771 ns（≈63.4 MHz），TNS=0
+    详见 35_td_console_flow.log / 36_td_console_phy_area.rpt / 37_td_console_phy_timing.tsm
+[2] JTAG 下载 21:30:40 校验通过（约 11 s）。控制台常驻，等待串口命令（不自动打印）。
+[3] 交互演示（console_send.py，黄金模型 tests/ref_vdot.py 比对）：
+    --demo：3 模式 × 8 条随机向量 = 24/24 PASS（下方逐条）
+    手动命令：H 帮助 / V 0 点积=0x78 / V 2 三值=0x3F8（双流）均 OK
+    >>> 判定：控制台实物交互通过——可在终端直接输入 vdot 演示指令 <<<
+[4] 用法（用户可自行交互）：
+    python fpga/anlogic/console_send.py --port COM8 --interactive
+    然后输入：V <m> <vs1:32hex> <vs2:32hex>  （m=0 vdot / 1 vdot4x2 / 2 vtdot）
+    或 H 看帮助；响应 R <vd:32hex> OK|IL
+================================================================================
+[PASS] m=0 #0 got=R 00000000000000000000000000003CBE OK exp=0000000000003cbe
+[PASS] m=0 #1 got=R 00000000000000000000000000001693 OK exp=0000000000001693
+[PASS] m=0 #2 got=R 000000000000000000000000FFFF989D OK exp=00000000ffff989d
+[PASS] m=0 #3 got=R 000000000000000000000000FFFFDA56 OK exp=00000000ffffda56
+[PASS] m=0 #4 got=R 000000000000000000000000000037D2 OK exp=00000000000037d2
+[PASS] m=0 #5 got=R 000000000000000000000000FFFFEE1E OK exp=00000000ffffee1e
+[PASS] m=0 #6 got=R 000000000000000000000000000031BE OK exp=00000000000031be
+[PASS] m=0 #7 got=R 000000000000000000000000FFFFE4B5 OK exp=00000000ffffe4b5
+[PASS] m=1 #0 got=R 000000000000000000000029FFFFFFF9 OK exp=00000029fffffff9
+[PASS] m=1 #1 got=R 000000000000000000000008FFFFFFD3 OK exp=00000008ffffffd3
+[PASS] m=1 #2 got=R 0000000000000000FFFFFFDA00000084 OK exp=ffffffda00000084
+[PASS] m=1 #3 got=R 00000000000000000000000600000038 OK exp=0000000600000038
+[PASS] m=1 #4 got=R 000000000000000000000017FFFFFFEA OK exp=00000017ffffffea
+[PASS] m=1 #5 got=R 000000000000000000000044FFFFFFBD OK exp=00000044ffffffbd
+[PASS] m=1 #6 got=R 0000000000000000FFFFFFEB000000A0 OK exp=ffffffeb000000a0
+[PASS] m=1 #7 got=R 000000000000000000000009FFFFFFC6 OK exp=00000009ffffffc6
+[PASS] m=2 #0 got=R 00000000000000000000003800000034 OK exp=0000003800000034
+[PASS] m=2 #1 got=R 0000000000000000FFFFFFCFFFFFFFF7 OK exp=ffffffcffffffff7
+[PASS] m=2 #2 got=R 0000000000000000FFFFFFFAFFFFFFC5 OK exp=fffffffaffffffc5
+[PASS] m=2 #3 got=R 0000000000000000000000680000000E OK exp=000000680000000e
+[PASS] m=2 #4 got=R 0000000000000000FFFFFF8DFFFFFF6B OK exp=ffffff8dffffff6b
+[PASS] m=2 #5 got=R 0000000000000000FFFFFFFBFFFFFF9C OK exp=fffffffbffffff9c
+[PASS] m=2 #6 got=R 0000000000000000FFFFFF9C0000007C OK exp=ffffff9c0000007c
+[PASS] m=2 #7 got=R 00000000000000000000004BFFFFFF4E OK exp=0000004bffffff4e
+
+console demo: 24/24 PASS
+=== H (help) ===
+V m <vs1:32hex> <vs2:32hex> | H
+=== V 0 x=1..8 w=8..1 (expect 0x78) ===
+R 00000000000000000000000000000078 OK
+=== V 2 vtdot all+1 a=127 (expect 1016=0x3f8) ===
+R 0000000000000000000003F8000003F8 OK
+

@@ -1,0 +1,64 @@
+================================================================================
+VDot Phase B 迷你 RISC-V 核上板证据（PotatoPie V4.3 / EG4S20NG88）
+日期：2026-12-23（本地时间）
+版本：al_fpga 分支 2b41900 + 上板调试修复（vdot_core.v 数据 RAM 256→16 字）
+工具：TD 5.6.4_Release_97.693；下载器：AL-Link Mini（cable 0）
+串口：板载 CH340 → COM8，115200 8N1；抓取：capture_uart.py（期望文本 "OK"）
+================================================================================
+
+[1] 上板调试：TD 首次综合失败 → 定位 → 修复（仿真看不出的坑）
+    首次 TD 全流程（td_flow.log，未修复版 DATA_WORDS=256）：
+      SYN-2581 : Mapping with K=5, #lut = 47479
+      #Total_luts             48370
+      #lut                    48370   out of  19600  246.79%
+      #reg                    10742   out of  19600   54.81%
+      PHY-9011 ERROR: Design's lut number = 47480, plus 345 existing slices,
+               exceeds the slice limit 9800.
+      RUN-8001 ERROR: wait_run: phy_1 finished but failed.
+    根因：1 KB 数据 RAM（256×32bit，异步读 + 字节写使能）未被 TD 推断成 RAM，
+      展开成 8192 个 FF + 每比特写使能译码（49671 AND / 12727 MUX）。
+      分层报告：VDot 本体仅 1313 LUT，vdot_core 吃掉 47437 LUT / 10702 FF。
+      （Yosys 估算 ≈12.5K LUT4 等效，TD 实际膨胀近 4 倍——两家工具 RAM 推断差异。）
+    修复（最小改动，fpga/anlogic/vdot_core.v）：
+      - DATA_WORDS 256→16（测试程序只用 0x1000/0x1010/0x1020 共 12 字，64 B 足够）
+      - RAM 索引参数化 ram_idx = maddr[RAM_AW+1:2]，窗口内回卷（已注释说明）
+      - ROM 地址位宽对齐 10bit→8bit（消除位宽不匹配警告）
+    仿真回归（Verilator 5.048，MSYS2 MINGW64，OPT=-O2）：
+      00000198 FFFFFFEC 00000003 / OK / done=1 led_rgb=000 nchar=31 —— 功能零影响。
+
+[2] 修复后比特流（TD 全流程 2026-12-23 20:59:32 生成，td_flow2.log）
+    文件：build/td_anlogic_core/core_td_Runs/phy_1/core_td.bit（629631 字节）
+    SHA256：5F1241697F004CCFB922104AF83E094FDC4BA88103F7B1F69137054B39F873BA
+    资源：16146 LUT(82.38%) / 3278 REG(16.72%) / 12 DSP(41.38%) / 0 BRAM / 7 IO
+    时序：10 MHz 约束，最小周期 21.314 ns（≈46.9 MHz），TNS=0
+    详见：27_td_core_flow.log / 28_td_core_phy_area.rpt / 29_td_core_phy_timing.tsm
+
+[3] JTAG 下载（download_td.tcl，2026-12-23 21:00:09）
+    PRG-2014 : Chip validation success: EAGLE_S20_QFN88
+    download 11.0 s，=== DOWNLOAD DONE ===
+    （下载完成后设计自动 POR → 核取指执行 62 字程序 → UART 打印，无需按键）
+
+[4] UART 实时抓取（COM8 / 115200 8N1，窗口 60 s；[xx.xx s] 为窗口内经过时间）
+--------------------------------------------------------------------------------
+[ 23.11s] 00000198 FFFFFFEC 00000003 
+[ 23.11s] OK
+--------------------------------------------------------------------------------
+    共收到 31 字节；与黄金模型逐位一致：
+      vdot.vv    = 0x00000198（408，8 对 int8 点积）
+      vdot4x2.vv = 0xFFFFFFEC（低字 −20，INT4 双流之 r0）
+      vtdot.vv   = 0x00000003（三值权重选择累加之 r0）
+    原始字节流：build/td_anlogic_core/uart_core_raw.log（内容即上文两行）
+    >>> 判定：OK —— Phase B 迷你核上板自检通过 <<<
+
+[5] 备注
+    - 程序执行链路全部真实：vle8.v 从 ROM 数据区取 x/w → 三条真编码 vdot 指令
+      （OP-V 0x57）发射进 VDot 流水 → vse8.v 写 RAM → lw 读回 → MMIO 写 UART
+      逐字节打印 → 写 halt。不是 Phase A 的"直接驱动 FU"。
+    - LED 预期白色（done=1，led_rgb=000）；本轮未单独目视确认，待用户核对。
+    - KEY1 复位重跑尚未单独验证；JTAG 配置易失，SPI Flash 常驻未烧。
+
+================================================================================
+结论：Phase B 在真实 EG4S20 硅片上完成「取指 → 译码 → 执行 vdot」全链路，
+输出与黄金模型逐位一致。期间发现并修复 TD RAM 推断差异导致的资源爆炸
+（47480→16146 LUT），修复经仿真回归 + TD 全流程 + 实物三重验证。
+================================================================================

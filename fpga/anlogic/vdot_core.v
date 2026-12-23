@@ -8,8 +8,13 @@
 //   * RVV 子集（真指令编码）：vdot.vv / vdot4x2.vv / vtdot.vv（OP-V 0x57，funct3=000，vm=1，
 //     funct6 = 111111 / 111110 / 111101）；vle8.v（0x07）/ vse8.v（0x27）
 //   * 向量寄存器 v0..v7（128 bit），标量寄存器 x0..x31
-//   * 存储器映射：0x0000_0000+ 程序 ROM；0x0000_1000+ 数据 RAM（1 KB）；
+//   * 存储器映射：0x0000_0000+ 程序 ROM；0x0000_1000+ 数据 RAM（64 B）；
 //                 0x1000_0000 UART TX（写低 8 位发一个字节）；0x1000_0004 halt
+//
+// 上板修复（2026-12-23）：DATA_WORDS 256→16。TD 5.6.4 把带字节使能的异步读
+//   RAM 展开成 FF 阵列（8192 FF + 每比特写使能译码 → 全片 47K LUT，超 9800
+//   slice 上限）。测试程序只用 0x1000/0x1010/0x1020 共 12 字，16 字足够；
+//   地址窗口仍为 0x1000..0x1FFF，超出 64 B 的地址按 64 B 回卷（别名）。
 //
 // 微架构：多周期（FETCH → EXEC → {LOAD, STORE, VISSUE, VWAIT, VLD, VST} → FETCH）。
 //=============================================================================
@@ -17,7 +22,7 @@
 
 module vdot_core #(
     parameter integer PROG_WORDS = 256,
-    parameter integer DATA_WORDS = 256
+    parameter integer DATA_WORDS = 16     // 64 B；改大时同步改 RAM_AW（见上板修复注）
 ) (
     input  wire        clk,
     input  wire        reset,
@@ -25,7 +30,21 @@ module vdot_core #(
     output reg  [7:0]  uart_data,
     input  wire        uart_busy,
     output reg         halted,
-    output wire [31:0] dbg_pc
+    output wire [31:0] dbg_pc,
+    // ---- 指令退休 trace（可视化自检用；顶层打印每条指令）----
+    input  wire        trace_stall,   // 顶层打印期间 hold 在 FETCH
+    output wire        tr_valid,      // 一条指令退休（单拍脉冲）
+    output wire [31:0] tr_pc,
+    output wire [31:0] tr_ir,
+    output wire [4:0]  tr_tag,        // 助记符类别（见顶层 tagstr）
+    output wire [2:0]  tr_kind,       // 附加信息类型
+    output wire [4:0]  tr_rd,
+    output wire [31:0] tr_wb,         // 标量写回值
+    output wire [2:0]  tr_vd,
+    output wire [63:0] tr_vval,       // 向量结果/加载值低 64 位
+    output wire [31:0] tr_addr,
+    output wire [31:0] tr_wdata,
+    output wire        tr_taken       // 分支是否跳转
 );
 
   // ---------------------------------------------------------------- 状态
@@ -41,6 +60,7 @@ module vdot_core #(
   reg [31:0] wdata;
   reg [1:0]  wsize;      // 0 = byte, 1 = word
   reg        wsign;      // load 符号扩展
+  reg [31:0] vbase;      // vle8/vse8 基址（trace 显示用）
 
   // ---------------------------------------------------------------- 寄存器堆
   reg [31:0]  x [0:31];
@@ -73,9 +93,12 @@ module vdot_core #(
   wire is_io  = (maddr[31:24] == 8'h10);
   wire is_ram = !is_io && (maddr[15:12] == 4'h1);
 
-  vdot_prog_rom u_rom (.addr(maddr[11:2]), .data(rom_word));
+  localparam integer RAM_AW = 4;                 // log2(DATA_WORDS)
+  wire [RAM_AW-1:0] ram_idx = maddr[RAM_AW+1:2]; // 字索引（64 B 窗口内回卷）
 
-  wire [31:0] ram_rdata = ram[maddr[11:2]];
+  vdot_prog_rom u_rom (.addr(maddr[9:2]), .data(rom_word));
+
+  wire [31:0] ram_rdata = ram[ram_idx];
   wire [31:0] mem_rdata = is_ram ? ram_rdata : rom_word;
 
   // ---------------------------------------------------------------- ALU
@@ -150,6 +173,7 @@ module vdot_core #(
       wdata      <= 32'd0;
       wsize      <= 2'd0;
       wsign      <= 1'b0;
+      vbase      <= 32'd0;
       uart_start <= 1'b0;
       uart_data  <= 8'd0;
       halted     <= 1'b0;
@@ -160,8 +184,10 @@ module vdot_core #(
       case (state)
         // ------------------------------------------------------ 取指
         S_FETCH: begin
-          ir    <= rom_word;
-          state <= S_EXEC;
+          if (!trace_stall) begin
+            ir    <= rom_word;
+            state <= S_EXEC;
+          end
         end
         // ------------------------------------------------------ 译码/执行
         S_EXEC: begin
@@ -208,11 +234,13 @@ module vdot_core #(
             end
             7'h07: begin                                   // vle8.v
               addr  <= a_val;
+              vbase <= a_val;
               wcnt  <= 3'd0;
               state <= S_VLD;
             end
             7'h27: begin                                   // vse8.v
               addr  <= a_val;
+              vbase <= a_val;
               wcnt  <= 3'd0;
               state <= S_VST;
             end
@@ -252,13 +280,13 @@ module vdot_core #(
             end
           end else if (is_ram) begin
             if (wsize == 2'd1) begin
-              ram[maddr[11:2]] <= wdata;
+              ram[ram_idx] <= wdata;
             end else begin
               case (maddr[1:0])
-                2'd0: ram[maddr[11:2]][7:0]   <= wdata[7:0];
-                2'd1: ram[maddr[11:2]][15:8]  <= wdata[7:0];
-                2'd2: ram[maddr[11:2]][23:16] <= wdata[7:0];
-                default: ram[maddr[11:2]][31:24] <= wdata[7:0];
+                2'd0: ram[ram_idx][7:0]   <= wdata[7:0];
+                2'd1: ram[ram_idx][15:8]  <= wdata[7:0];
+                2'd2: ram[ram_idx][23:16] <= wdata[7:0];
+                default: ram[ram_idx][31:24] <= wdata[7:0];
               endcase
             end
             pc <= pc + 32'd4; state <= S_FETCH;
@@ -299,10 +327,10 @@ module vdot_core #(
         // ------------------------------------------------------ vse8.v（4 个字）
         S_VST: begin
           case (wcnt)
-            3'd0: ram[maddr[11:2]] <= v[vd_i][31:0];
-            3'd1: ram[maddr[11:2]] <= v[vd_i][63:32];
-            3'd2: ram[maddr[11:2]] <= v[vd_i][95:64];
-            default: ram[maddr[11:2]] <= v[vd_i][127:96];
+            3'd0: ram[ram_idx] <= v[vd_i][31:0];
+            3'd1: ram[ram_idx] <= v[vd_i][63:32];
+            3'd2: ram[ram_idx] <= v[vd_i][95:64];
+            default: ram[ram_idx] <= v[vd_i][127:96];
           endcase
           if (wcnt == 3'd3) begin
             pc <= pc + 32'd4; state <= S_FETCH;
@@ -318,5 +346,66 @@ module vdot_core #(
       endcase
     end
   end
+
+  // ---------------------------------------------------------------- 退休 trace
+  // 退休 = 本拍之后回到 FETCH（或进 HALT）。STORE 到 UART 且 busy 时不算（还在等）。
+  wire exec_simple = (state == S_EXEC) &&
+                     (opcode != 7'h03) && (opcode != 7'h23) &&
+                     (opcode != 7'h57) && (opcode != 7'h07) && (opcode != 7'h27);
+  wire store_uart_wait = (state == S_STORE) && is_io && (maddr[7:2] == 6'd0) && uart_busy;
+
+  assign tr_valid = exec_simple
+                 || (state == S_LOAD)
+                 || ((state == S_STORE) && !store_uart_wait)
+                 || ((state == S_VWAIT) && (wcnt == 3'd2))
+                 || (((state == S_VLD) || (state == S_VST)) && (wcnt == 3'd3));
+
+  assign tr_pc = pc;
+  assign tr_ir = ir;
+
+  wire tr_halt = ((state == S_EXEC) && (opcode == 7'h73)) ||
+                 ((state == S_STORE) && is_io && (maddr[7:2] != 6'd0));
+
+  // tag: 0 LUI 1 AUIPC 2 JAL 3 JALR 4 BRANCH 5 OP-IMM 6 OP 7 LOAD 8 STORE
+  //      9 VLE8 10 VSE8 11 VDOT 12 VDOT4 13 VTDOT 14 HALT 15 UNK
+  assign tr_tag = tr_halt               ? 5'd14 :
+                  (state == S_VLD)      ? 5'd9  :
+                  (state == S_VST)      ? 5'd10 :
+                  (state == S_VWAIT)    ? (5'd11 + {3'b0, vmode}) :
+                  (state == S_LOAD)     ? 5'd7  :
+                  (state == S_STORE)    ? 5'd8  :
+                  (opcode == 7'h37)     ? 5'd0  :
+                  (opcode == 7'h17)     ? 5'd1  :
+                  (opcode == 7'h6F)     ? 5'd2  :
+                  (opcode == 7'h67)     ? 5'd3  :
+                  (opcode == 7'h63)     ? 5'd4  :
+                  (opcode == 7'h13)     ? 5'd5  :
+                  (opcode == 7'h33)     ? 5'd6  : 5'd15;
+
+  // kind: 0 无附加 1 标量写回 xNN=val 2 向量结果 vN=16hex 3 向量访存 vN @addr
+  //       4 分支 taken/next 5 存储 @addr=wdata 6 UART TX=HH
+  wire scalar_wb = (tr_tag <= 5'd3) || (tr_tag == 5'd5) ||
+                   (tr_tag == 5'd6) || (tr_tag == 5'd7);
+  assign tr_kind = tr_halt                                ? 3'd0 :
+                   (state == S_VWAIT)                     ? 3'd2 :
+                   ((state == S_VLD) || (state == S_VST)) ? 3'd3 :
+                   (state == S_STORE)                     ? (is_io ? 3'd6 : 3'd5) :
+                   ((state == S_EXEC) && (opcode == 7'h63)) ? 3'd4 :
+                   (scalar_wb && (rd != 5'd0))            ? 3'd1 : 3'd0;
+
+  wire [31:0] load_val = (wsize == 2'd1) ? mem_rdata :
+                         (wsign ? {{24{mem_rdata[7]}}, mem_rdata[7:0]}
+                                : {24'd0, mem_rdata[7:0]});
+  assign tr_wb = (opcode == 7'h37) ? imm_u :
+                 (opcode == 7'h17) ? (pc + imm_u) :
+                 ((opcode == 7'h6F) || (opcode == 7'h67)) ? (pc + 32'd4) :
+                 (state == S_LOAD) ? load_val : alu_res;
+
+  assign tr_rd    = rd;
+  assign tr_vd    = vd_i;
+  assign tr_vval  = (state == S_VWAIT) ? out_vd[63:0] : v[vd_i][63:0];
+  assign tr_addr  = ((state == S_VLD) || (state == S_VST)) ? vbase : maddr;
+  assign tr_wdata = wdata;
+  assign tr_taken = br_take;
 endmodule
 `default_nettype wire

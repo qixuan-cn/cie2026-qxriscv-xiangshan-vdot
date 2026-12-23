@@ -1,0 +1,255 @@
+eagle_s20
+13 783 23 661 12230 69961030 0 0
+78.686 0.439 vdot_soc_top eagle_s20 EG4S20NG88 Detail NA 7 1
+clock: clk
+13 69961030 12230 2
+Setup check
+23 3
+Endpoint: u_core/x[0]_b1[619]_syn_16
+23 78.686000 55226 3
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/x[0]_b1[619]_syn_16
+u_core/pc_b1[29]_syn_5408.clk
+u_core/x[0]_b1[619]_syn_16
+25 78.686000 103.541000 24.855000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[1]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[75]_syn_20.a[0]
+u_core/x[0]_b1[75]_syn_2 u_core/x[0]_b1[75]_syn_25.a[1]
+u_core/x[0]_b1[75]_syn_6 u_core/x[0]_b1[75]_syn_22.a[1]
+u_core/x[0]_b1[75]_syn_8 u_core/x[0]_b1[619]_syn_16.d[0]
+
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/x[0]_b1[619]_syn_16
+u_core/pc_b1[29]_syn_5408.clk
+u_core/x[0]_b1[619]_syn_16
+95 78.686000 103.541000 24.855000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[0]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[75]_syn_20.a[0]
+u_core/x[0]_b1[75]_syn_2 u_core/x[0]_b1[75]_syn_25.a[1]
+u_core/x[0]_b1[75]_syn_6 u_core/x[0]_b1[75]_syn_22.a[1]
+u_core/x[0]_b1[75]_syn_8 u_core/x[0]_b1[619]_syn_16.d[0]
+
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/x[0]_b1[619]_syn_16
+u_core/pc_b1[29]_syn_5408.clk
+u_core/x[0]_b1[619]_syn_16
+165 78.686000 103.541000 24.855000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[1]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[75]_syn_20.a[0]
+u_core/x[0]_b1[75]_syn_2 u_core/x[0]_b1[75]_syn_25.a[1]
+u_core/x[0]_b1[75]_syn_6 u_core/x[0]_b1[75]_syn_22.a[0]
+u_core/x[0]_b1[75]_syn_8 u_core/x[0]_b1[619]_syn_16.d[0]
+
+
+Endpoint: u_core/reg9_syn_5428
+235 79.304000 14535 3
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/reg9_syn_5428
+u_core/pc_b1[29]_syn_5408.clk
+u_core/reg9_syn_5428
+237 79.304000 103.541000 24.237000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[1]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[747]_syn_20.a[0]
+u_core/x[0]_b1[11]_syn_2 u_core/x[0]_b1[11]_syn_24.a[1]
+u_core/x[0]_b1[11]_syn_5 u_core/x[0]_b1[11]_syn_28.a[1]
+u_core/x[0]_b1[11]_syn_9 u_core/reg9_syn_5428.d[1]
+
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/reg9_syn_5428
+u_core/pc_b1[29]_syn_5408.clk
+u_core/reg9_syn_5428
+307 79.304000 103.541000 24.237000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[0]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[747]_syn_20.a[0]
+u_core/x[0]_b1[11]_syn_2 u_core/x[0]_b1[11]_syn_24.a[1]
+u_core/x[0]_b1[11]_syn_5 u_core/x[0]_b1[11]_syn_28.a[1]
+u_core/x[0]_b1[11]_syn_9 u_core/reg9_syn_5428.d[1]
+
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/reg9_syn_5428
+u_core/pc_b1[29]_syn_5408.clk
+u_core/reg9_syn_5428
+377 79.304000 103.541000 24.237000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[1]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[0]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[747]_syn_20.a[0]
+u_core/x[0]_b1[11]_syn_2 u_core/x[0]_b1[11]_syn_24.a[1]
+u_core/x[0]_b1[11]_syn_5 u_core/x[0]_b1[11]_syn_28.a[1]
+u_core/x[0]_b1[11]_syn_9 u_core/reg9_syn_5428.d[1]
+
+
+Endpoint: u_core/x[0]_b1[459]_syn_19
+447 79.366000 14532 3
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/x[0]_b1[459]_syn_19
+u_core/pc_b1[29]_syn_5408.clk
+u_core/x[0]_b1[459]_syn_19
+449 79.366000 103.541000 24.175000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[1]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[427]_syn_19.a[1]
+u_core/sel0_syn_2052[427] u_core/x[0]_b1[427]_syn_24.a[0]
+u_core/x[0]_b1[427]_syn_5 u_core/x[0]_b1[427]_syn_22.d[1]
+u_core/x[0]_b1[427]_syn_7 u_core/x[0]_b1[459]_syn_19.a[0]
+
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/x[0]_b1[459]_syn_19
+u_core/pc_b1[29]_syn_5408.clk
+u_core/x[0]_b1[459]_syn_19
+519 79.366000 103.541000 24.175000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[0]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[1]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[427]_syn_19.a[1]
+u_core/sel0_syn_2052[427] u_core/x[0]_b1[427]_syn_24.a[0]
+u_core/x[0]_b1[427]_syn_5 u_core/x[0]_b1[427]_syn_22.d[1]
+u_core/x[0]_b1[427]_syn_7 u_core/x[0]_b1[459]_syn_19.a[0]
+
+Timing path: u_core/pc_b1[29]_syn_5408.clk->u_core/x[0]_b1[459]_syn_19
+u_core/pc_b1[29]_syn_5408.clk
+u_core/x[0]_b1[459]_syn_19
+589 79.366000 103.541000 24.175000 17 17
+u_core/ir[16]_dup_14 u_core/x[0]_b1[805]_syn_21.c[0]
+u_core/pc_b1[29]_syn_2359 u_core/pc_b1[29]_syn_6579.b[1]
+u_core/pc_b1[29]_syn_113 u_core/pc_b1[29]_syn_6117.a[1]
+u_core/pc_b1[29]_syn_1145 u_core/pc_b1[29]_syn_6866.a[1]
+u_core/pc_b1[29]_syn_1150 u_core/pc_b1[29]_syn_7523.d[0]
+u_core/a_val[14] u_core/x[0]_b1[965]_syn_164.c[0]
+u_core/alu_res_b14_n114 u_core/x[0]_b1[963]_syn_248.d[1]
+u_core/alu_res_b14_n84 u_core/x[0]_b1[969]_syn_163.b[0]
+u_core/x[0]_b1[963]_syn_54 u_core/x[0]_b1[977]_syn_102.b[0]
+u_core/x[0]_b1[971]_syn_26 u_core/x[0]_b1[971]_syn_98.a[0]
+u_core/x[0]_b1[971]_syn_28 u_core/x[0]_b1[971]_syn_92.a[1]
+u_core/x[0]_b1[971]_syn_30 u_core/x[0]_b1[988]_syn_112.a[0]
+u_core/alu_res_b[11] u_core/x[0]_b1[971]_syn_110.d[1]
+u_core/x[0]_b1[971]_syn_33 u_core/x[0]_b1[427]_syn_19.a[1]
+u_core/sel0_syn_2052[427] u_core/x[0]_b1[427]_syn_24.a[0]
+u_core/x[0]_b1[427]_syn_5 u_core/x[0]_b1[427]_syn_22.d[1]
+u_core/x[0]_b1[427]_syn_7 u_core/x[0]_b1[459]_syn_19.a[0]
+
+
+
+Hold check
+659 3
+Endpoint: u_core/v[0]_b1[658]_syn_12
+661 0.439000 1 1
+Timing path: u_core/v[0]_b1[786]_syn_14.clk->u_core/v[0]_b1[658]_syn_12
+u_core/v[0]_b1[786]_syn_14.clk
+u_core/v[0]_b1[658]_syn_12
+663 0.439000 3.040000 3.479000 0 1
+u_core/u_dut/s1_mode[0] u_core/v[0]_b1[658]_syn_12.mi[0]
+
+
+Endpoint: u_tx/reg2_syn_56
+701 0.439000 1 1
+Timing path: u_core/halted_n1_syn_14.clk->u_tx/reg2_syn_56
+u_core/halted_n1_syn_14.clk
+u_tx/reg2_syn_56
+703 0.439000 3.040000 3.479000 0 1
+u_core/uart_data[7] u_tx/reg2_syn_56.mi[0]
+
+
+Endpoint: u_tx/reg2_syn_59
+741 0.445000 1 1
+Timing path: u_core/ramread0_syn_34215.clk->u_tx/reg2_syn_59
+u_core/ramread0_syn_34215.clk
+u_tx/reg2_syn_59
+743 0.445000 3.024000 3.469000 0 1
+u_core/uart_data[2] u_tx/reg2_syn_59.mi[1]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (10.0MHz)                                 21.314ns      46.918MHz        0.480ns      2632        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+

@@ -1,0 +1,67 @@
+standard
+***Report Model: vdot_console_top Device: EG4S20NG88***
+
+IO Statistics
+#IO                         8
+  #input                    3
+  #output                   5
+  #inout                    0
+
+Utilization Statistics
+#lut                     1910   out of  19600    9.74%
+#reg                     1499   out of  19600    7.65%
+#le                      2227
+  #lut only               728   out of   2227   32.69%
+  #reg only               317   out of   2227   14.23%
+  #lut&reg               1182   out of   2227   53.08%
+#dsp                       12   out of     29   41.38%
+#bram                       0   out of     64    0.00%
+  #bram9k                   0
+  #fifo9k                   0
+#bram32k                    0   out of     16    0.00%
+#pad                        8   out of     67   11.94%
+  #ireg                     1
+  #oreg                     1
+  #treg                     0
+#pll                        0   out of      4    0.00%
+#gclk                       0   out of     16    0.00%
+
+Clock Resource Statistics
+Index     ClockNet     Type               DriverType         Driver          Fanout
+#1        clk_dup_1    GCLK               io                 clk_syn_2.di    972
+
+
+Detailed IO Report
+
+     Name       Direction    Location    IOStandard    DriveStrength    PullType    PackReg  
+     clk          INPUT        P11        LVCMOS33          N/A           NONE       NONE    
+   reset_n        INPUT        P83        LVCMOS33          N/A          PULLUP      NONE    
+   uart_rx        INPUT         P2        LVCMOS33          N/A          PULLUP      IREG    
+     done        OUTPUT        P66        LVCMOS33           8            NONE       NONE    
+  led_rgb[2]     OUTPUT         P8        LVCMOS33           8            NONE       NONE    
+  led_rgb[1]     OUTPUT        P68        LVCMOS33           8            NONE       NONE    
+  led_rgb[0]     OUTPUT        P67        LVCMOS33           8            NONE       NONE    
+   uart_tx       OUTPUT         P3        LVCMOS33           8            NONE       OREG    
+
+Report Hierarchy Area:
++--------------------------------------------------------------------------------+
+|Instance |Module           |le     |lut     |ripple  |seq     |bram    |dsp     |
++--------------------------------------------------------------------------------+
+|top      |vdot_console_top |2227   |1664    |246     |1501    |0       |12      |
+|  u_dut  |VDot             |701    |446     |180     |385     |0       |12      |
+|  u_rx   |uart_rx          |61     |55      |5       |31      |0       |0       |
+|  u_tx   |uart_tx          |55     |50      |5       |27      |0       |0       |
++--------------------------------------------------------------------------------+
+
+
+DataNet Average Fanout:
+
+   Index     Fanout    Nets  
+    #1         1       2804  
+    #2         2       105   
+    #3         3       135   
+    #4         4        86   
+    #5        5-10     231   
+    #6       11-50     169   
+    #7       51-100     12   
+  Average     2.74           
