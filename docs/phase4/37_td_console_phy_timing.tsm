@@ -1,0 +1,243 @@
+eagle_s20
+13 759 23 637 6332 6927900 0 0
+84.229 0.314 vdot_console_top eagle_s20 EG4S20NG88 Detail NA 7 1
+clock: clk
+13 6927900 6332 2
+Setup check
+23 3
+Endpoint: reg2_syn_147
+23 84.229000 24336 3
+Timing path: pst_b1[2]_syn_1432.clk->reg2_syn_147
+pst_b1[2]_syn_1432.clk
+reg2_syn_147
+25 84.229000 103.541000 19.312000 15 16
+idx[0]_dup_9 reg3_syn_4639.c[0]
+pst_b1[2]_syn_45 reg3_syn_4498.c[1]
+mux60_syn_2306 reg3_syn_4498.b[0]
+pst_b1[2]_syn_48 reg3_syn_5039.c[0]
+mux60_syn_2279 reg3_syn_4781.a[1]
+pst_b1[2]_syn_66 reg3_syn_4311.b[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[2]_syn_1420.d[1]
+pst_b1[2]_syn_837 pst_b1[0]_syn_37.a[0]
+idx_b1[6]_syn_4 reg13_syn_405.a[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_147.mi[0]
+
+Timing path: reg2_syn_119.clk->reg2_syn_147
+reg2_syn_119.clk
+reg2_syn_147
+93 84.394000 103.541000 19.147000 15 16
+idx[0]_dup_4 reg3_syn_4872.a[0]
+pst_b1[2]_syn_74 reg3_syn_4293.a[0]
+pst_b1[2]_syn_76 reg3_syn_4545.a[0]
+pst_b1[2]_syn_78 reg3_syn_4626.a[0]
+mux60_syn_2284 reg2_syn_131.a[0]
+mux60_syn_2274 reg3_syn_4311.c[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[2]_syn_1420.d[1]
+pst_b1[2]_syn_837 pst_b1[0]_syn_37.a[0]
+idx_b1[6]_syn_4 reg13_syn_405.a[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_147.mi[0]
+
+Timing path: pst_b1[2]_syn_1432.clk->reg2_syn_147
+pst_b1[2]_syn_1432.clk
+reg2_syn_147
+161 84.421000 103.541000 19.120000 14 15
+idx[0]_dup_9 reg3_syn_4639.c[0]
+pst_b1[2]_syn_45 reg3_syn_4498.c[1]
+mux60_syn_2306 reg3_syn_4498.b[0]
+pst_b1[2]_syn_48 reg3_syn_5039.c[0]
+mux60_syn_2279 reg3_syn_4781.a[1]
+pst_b1[2]_syn_66 reg3_syn_4311.b[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[1]_syn_12.a[0]
+idx_b1[6]_syn_6 reg13_syn_405.b[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_147.mi[0]
+
+
+Endpoint: reg2_syn_155
+227 84.335000 24336 3
+Timing path: pst_b1[2]_syn_1432.clk->reg2_syn_155
+pst_b1[2]_syn_1432.clk
+reg2_syn_155
+229 84.335000 103.541000 19.206000 15 16
+idx[0]_dup_9 reg3_syn_4639.c[0]
+pst_b1[2]_syn_45 reg3_syn_4498.c[1]
+mux60_syn_2306 reg3_syn_4498.b[0]
+pst_b1[2]_syn_48 reg3_syn_5039.c[0]
+mux60_syn_2279 reg3_syn_4781.a[1]
+pst_b1[2]_syn_66 reg3_syn_4311.b[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[2]_syn_1420.d[1]
+pst_b1[2]_syn_837 pst_b1[0]_syn_37.a[0]
+idx_b1[6]_syn_4 reg13_syn_405.a[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_155.mi[0]
+
+Timing path: reg2_syn_119.clk->reg2_syn_155
+reg2_syn_119.clk
+reg2_syn_155
+297 84.500000 103.541000 19.041000 15 16
+idx[0]_dup_4 reg3_syn_4872.a[0]
+pst_b1[2]_syn_74 reg3_syn_4293.a[0]
+pst_b1[2]_syn_76 reg3_syn_4545.a[0]
+pst_b1[2]_syn_78 reg3_syn_4626.a[0]
+mux60_syn_2284 reg2_syn_131.a[0]
+mux60_syn_2274 reg3_syn_4311.c[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[2]_syn_1420.d[1]
+pst_b1[2]_syn_837 pst_b1[0]_syn_37.a[0]
+idx_b1[6]_syn_4 reg13_syn_405.a[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_155.mi[0]
+
+Timing path: pst_b1[2]_syn_1432.clk->reg2_syn_155
+pst_b1[2]_syn_1432.clk
+reg2_syn_155
+365 84.527000 103.541000 19.014000 14 15
+idx[0]_dup_9 reg3_syn_4639.c[0]
+pst_b1[2]_syn_45 reg3_syn_4498.c[1]
+mux60_syn_2306 reg3_syn_4498.b[0]
+pst_b1[2]_syn_48 reg3_syn_5039.c[0]
+mux60_syn_2279 reg3_syn_4781.a[1]
+pst_b1[2]_syn_66 reg3_syn_4311.b[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[1]_syn_12.a[0]
+idx_b1[6]_syn_6 reg13_syn_405.b[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_155.mi[0]
+
+
+Endpoint: reg2_syn_135
+431 84.394000 24336 3
+Timing path: pst_b1[2]_syn_1432.clk->reg2_syn_135
+pst_b1[2]_syn_1432.clk
+reg2_syn_135
+433 84.394000 103.541000 19.147000 15 16
+idx[0]_dup_9 reg3_syn_4639.c[0]
+pst_b1[2]_syn_45 reg3_syn_4498.c[1]
+mux60_syn_2306 reg3_syn_4498.b[0]
+pst_b1[2]_syn_48 reg3_syn_5039.c[0]
+mux60_syn_2279 reg3_syn_4781.a[1]
+pst_b1[2]_syn_66 reg3_syn_4311.b[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[2]_syn_1420.d[1]
+pst_b1[2]_syn_837 pst_b1[0]_syn_37.a[0]
+idx_b1[6]_syn_4 reg13_syn_405.a[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_135.mi[0]
+
+Timing path: reg2_syn_119.clk->reg2_syn_135
+reg2_syn_119.clk
+reg2_syn_135
+501 84.559000 103.541000 18.982000 15 16
+idx[0]_dup_4 reg3_syn_4872.a[0]
+pst_b1[2]_syn_74 reg3_syn_4293.a[0]
+pst_b1[2]_syn_76 reg3_syn_4545.a[0]
+pst_b1[2]_syn_78 reg3_syn_4626.a[0]
+mux60_syn_2284 reg2_syn_131.a[0]
+mux60_syn_2274 reg3_syn_4311.c[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[2]_syn_1420.d[1]
+pst_b1[2]_syn_837 pst_b1[0]_syn_37.a[0]
+idx_b1[6]_syn_4 reg13_syn_405.a[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_135.mi[0]
+
+Timing path: pst_b1[2]_syn_1432.clk->reg2_syn_135
+pst_b1[2]_syn_1432.clk
+reg2_syn_135
+569 84.586000 103.541000 18.955000 14 15
+idx[0]_dup_9 reg3_syn_4639.c[0]
+pst_b1[2]_syn_45 reg3_syn_4498.c[1]
+mux60_syn_2306 reg3_syn_4498.b[0]
+pst_b1[2]_syn_48 reg3_syn_5039.c[0]
+mux60_syn_2279 reg3_syn_4781.a[1]
+pst_b1[2]_syn_66 reg3_syn_4311.b[1]
+err_r_b12[5] pst_b1[2]_syn_1432.d[1]
+pst_b1[2]_syn_223 pst_b1[2]_syn_1432.d[0]
+pst_b1[2]_syn_817 u_dut/reg4_syn_640.d[1]
+pst_b1[2]_syn_819 u_dut/reg4_syn_689.d[1]
+mux151_syn_15 pst_b1[2]_syn_1434.d[1]
+pst_b1[2]_syn_835 pst_b1[1]_syn_12.a[0]
+idx_b1[6]_syn_6 reg13_syn_405.b[1]
+idx_b1[1]_syn_2 pst_b1[2]_syn_1420.a[0]
+idx_b1[1] reg2_syn_135.mi[0]
+
+
+
+Hold check
+635 3
+Endpoint: reg12_syn_653
+637 0.314000 1 1
+Timing path: reg12_syn_668.clk->reg12_syn_653
+reg12_syn_668.clk
+reg12_syn_653
+639 0.314000 3.040000 3.354000 0 1
+vs1_r[109] reg12_syn_653.mi[1]
+
+
+Endpoint: reg12_syn_621
+677 0.322000 1 1
+Timing path: reg12_syn_730.clk->reg12_syn_621
+reg12_syn_730.clk
+reg12_syn_621
+679 0.322000 3.040000 3.362000 0 1
+vs1_r[12] reg12_syn_621.mi[1]
+
+
+Endpoint: u_dut/s1_dual9[8][0]_syn_111
+717 0.323000 1 1
+Timing path: u_rx/reg3_syn_77.clk->u_dut/s1_dual9[8][0]_syn_111
+u_rx/reg3_syn_77.clk
+u_dut/s1_dual9[8][0]_syn_111
+719 0.323000 3.040000 3.363000 0 1
+u_rx/sh[4] u_dut/s1_dual9[8][0]_syn_111.mi[1]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (10.0MHz)                                 15.771ns      63.408MHz        0.480ns       972        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+

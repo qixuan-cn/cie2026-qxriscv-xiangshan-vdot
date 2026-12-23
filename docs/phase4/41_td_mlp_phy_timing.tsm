@@ -1,0 +1,212 @@
+eagle_s20
+13 801 23 527 2138 540598 0 0
+86.209 0.405 vdot_mlp_top eagle_s20 EG4S20NG88 Detail NA 7 1
+clock: clk
+13 540598 2138 2
+Setup check
+23 3
+Endpoint: u_dut/mult0_syn_2
+23 86.209000 14927 3
+Timing path: reg9_syn_24.clk->u_dut/mult0_syn_2
+reg9_syn_24.clk
+u_dut/mult0_syn_2
+25 86.209000 103.297000 17.088000 10 10
+state[2] u_dut/in_vs2[59]_syn_550.c[1]
+u_dut/in_vs2[59]_syn_4 grp_b1[1]_syn_60.d[0]
+u_dut/in_vs2[59]_syn_18 u_dut/in_vs2[59]_syn_406.b[1]
+u_dut/in_vs2[59]_syn_78 u_dut/in_vs2[30]_syn_54.d[1]
+u_dut/in_vs2[30]_syn_2 u_dut/in_vs2[25]_syn_71.a[0]
+u_dut/in_vs2[10]_syn_4 u_dut/in_vs2[53]_syn_108.a[0]
+u_dut/in_vs2[10]_syn_6 u_dut/in_vs2[10]_syn_66.a[1]
+u_dut/in_vs2[10]_syn_10 u_dut/in_vs2[53]_syn_95.a[0]
+u_dut/in_vs2[10]_syn_15 u_dut/in_vs2[10]_syn_71.a[0]
+u_dut/in_vs2[10] u_dut/mult0_syn_2.b[11]
+
+Timing path: reg9_syn_24.clk->u_dut/mult0_syn_2
+reg9_syn_24.clk
+u_dut/mult0_syn_2
+81 86.209000 103.297000 17.088000 10 10
+state[2] u_dut/in_vs2[59]_syn_550.c[1]
+u_dut/in_vs2[59]_syn_4 grp_b1[1]_syn_60.d[0]
+u_dut/in_vs2[59]_syn_18 u_dut/in_vs2[59]_syn_406.b[0]
+u_dut/in_vs2[59]_syn_78 u_dut/in_vs2[30]_syn_54.d[1]
+u_dut/in_vs2[30]_syn_2 u_dut/in_vs2[25]_syn_71.a[0]
+u_dut/in_vs2[10]_syn_4 u_dut/in_vs2[53]_syn_108.a[0]
+u_dut/in_vs2[10]_syn_6 u_dut/in_vs2[10]_syn_66.a[1]
+u_dut/in_vs2[10]_syn_10 u_dut/in_vs2[53]_syn_95.a[0]
+u_dut/in_vs2[10]_syn_15 u_dut/in_vs2[10]_syn_71.a[0]
+u_dut/in_vs2[10] u_dut/mult0_syn_2.b[11]
+
+Timing path: grp_b1[1]_syn_58.clk->u_dut/mult0_syn_2
+grp_b1[1]_syn_58.clk
+u_dut/mult0_syn_2
+137 86.287000 103.297000 17.010000 9 9
+row[0] u_dut/in_vs2[59]_syn_544.d[1]
+u_dut/in_vs2[59]_syn_6 row_b1[2]_syn_17.d[0]
+add0_syn_21 u_dut/in_vs2[59]_syn_548.d[0]
+u_dut/in_vs2[59]_syn_9 u_dut/in_vs2[59]_syn_487.a[0]
+u_dut/in_vs2[59]_syn_160 u_dut/in_vs2[59]_syn_468.d[1]
+u_dut/in_vs2[59]_syn_174 u_dut/in_vs2[9]_syn_44.a[1]
+u_dut/in_vs2[9]_syn_2 u_dut/in_vs2[9]_syn_48.a[1]
+u_dut/in_vs2[9]_syn_8 u_dut/in_vs2[3]_syn_47.a[0]
+u_dut/in_vs2[9] u_dut/mult0_syn_2.b[10]
+
+
+Endpoint: u_dut/mult3_syn_2
+191 86.231000 15284 3
+Timing path: grp_b1[1]_syn_58.clk->u_dut/mult3_syn_2
+grp_b1[1]_syn_58.clk
+u_dut/mult3_syn_2
+193 86.231000 103.297000 17.066000 10 10
+row[0] u_dut/in_vs2[59]_syn_544.d[1]
+u_dut/in_vs2[59]_syn_6 row_b1[2]_syn_17.d[0]
+add0_syn_21 u_dut/in_vs2[59]_syn_548.d[0]
+u_dut/in_vs2[59]_syn_9 u_dut/in_vs2[61]_syn_47.a[0]
+u_dut/in_vs2[59]_syn_31 u_dut/in_vs2[59]_syn_531.d[1]
+u_dut/in_vs2[59]_syn_34 u_dut/in_vs2[25]_syn_73.b[1]
+u_dut/in_vs2[25]_syn_2 u_dut/in_vs2[25]_syn_71.a[1]
+u_dut/in_vs2[25]_syn_8 u_dut/in_vs2[25]_syn_75.a[1]
+u_dut/in_vs2[25]_syn_16 u_dut/in_vs2[25]_syn_61.a[1]
+u_dut/in_vs2[25] u_dut/mult3_syn_2.b[1]
+
+Timing path: grp_b1[1]_syn_58.clk->u_dut/mult3_syn_2
+grp_b1[1]_syn_58.clk
+u_dut/mult3_syn_2
+249 86.231000 103.297000 17.066000 10 10
+row[0] u_dut/in_vs2[59]_syn_544.d[1]
+u_dut/in_vs2[59]_syn_6 row_b1[2]_syn_17.d[0]
+add0_syn_21 u_dut/in_vs2[59]_syn_548.d[0]
+u_dut/in_vs2[59]_syn_9 u_dut/in_vs2[61]_syn_47.a[0]
+u_dut/in_vs2[59]_syn_31 u_dut/in_vs2[59]_syn_531.d[1]
+u_dut/in_vs2[59]_syn_34 u_dut/in_vs2[25]_syn_73.b[1]
+u_dut/in_vs2[25]_syn_2 u_dut/in_vs2[25]_syn_71.a[1]
+u_dut/in_vs2[25]_syn_8 u_dut/in_vs2[25]_syn_75.a[1]
+u_dut/in_vs2[25]_syn_16 u_dut/in_vs2[25]_syn_61.a[0]
+u_dut/in_vs2[25] u_dut/mult3_syn_2.b[1]
+
+Timing path: reg9_syn_24.clk->u_dut/mult3_syn_2
+reg9_syn_24.clk
+u_dut/mult3_syn_2
+305 86.260000 103.297000 17.037000 10 10
+state[2] u_dut/in_vs2[59]_syn_550.c[1]
+u_dut/in_vs2[59]_syn_4 grp_b1[1]_syn_60.d[0]
+u_dut/in_vs2[59]_syn_18 u_dut/in_vs2[59]_syn_398.b[1]
+u_dut/in_vs2[59]_syn_80 u_dut/in_vs2[53]_syn_110.c[0]
+u_dut/in_vs2[53]_syn_4 u_dut/in_vs2[51]_syn_47.a[0]
+u_dut/in_vs2[31]_syn_10 u_dut/in_vs2[31]_syn_71.a[1]
+u_dut/in_vs2[31]_syn_12 u_dut/in_vs2[31]_syn_84.a[1]
+u_dut/in_vs2[31]_syn_18 u_dut/in_vs2[31]_syn_87.d[1]
+rom_data[95] u_dut/in_vs2[54]_syn_55.a[0]
+u_dut/in_vs2[31] u_dut/mult3_syn_2.b[7]
+
+
+Endpoint: u_dut/mult2_syn_2
+361 86.515000 13750 3
+Timing path: grp_b1[1]_syn_58.clk->u_dut/mult2_syn_2
+grp_b1[1]_syn_58.clk
+u_dut/mult2_syn_2
+363 86.515000 103.297000 16.782000 9 9
+row[0] u_dut/in_vs2[59]_syn_544.d[1]
+u_dut/in_vs2[59]_syn_6 row_b1[2]_syn_17.d[0]
+add0_syn_21 u_dut/in_vs2[59]_syn_548.d[0]
+u_dut/in_vs2[59]_syn_9 u_dut/in_vs2[59]_syn_487.a[0]
+u_dut/in_vs2[59]_syn_160 u_dut/in_vs2[8]_syn_43.d[0]
+u_dut/in_vs2[59]_syn_168 u_dut/in_vs2[40]_syn_47.a[1]
+u_dut/in_vs2[40]_syn_6 u_dut/in_vs2[40]_syn_49.a[1]
+u_dut/in_vs2[40]_syn_10 u_dut/in_vs2[40]_syn_53.a[1]
+u_dut/in_vs2[40] u_dut/mult2_syn_2.b[9]
+
+Timing path: grp_b1[1]_syn_58.clk->u_dut/mult2_syn_2
+grp_b1[1]_syn_58.clk
+u_dut/mult2_syn_2
+417 86.515000 103.297000 16.782000 9 9
+row[0] u_dut/in_vs2[59]_syn_544.d[1]
+u_dut/in_vs2[59]_syn_6 row_b1[2]_syn_17.d[0]
+add0_syn_21 u_dut/in_vs2[59]_syn_548.d[0]
+u_dut/in_vs2[59]_syn_9 u_dut/in_vs2[59]_syn_487.a[0]
+u_dut/in_vs2[59]_syn_160 u_dut/in_vs2[8]_syn_43.d[0]
+u_dut/in_vs2[59]_syn_168 u_dut/in_vs2[40]_syn_47.a[0]
+u_dut/in_vs2[40]_syn_6 u_dut/in_vs2[40]_syn_49.a[1]
+u_dut/in_vs2[40]_syn_10 u_dut/in_vs2[40]_syn_53.a[1]
+u_dut/in_vs2[40] u_dut/mult2_syn_2.b[9]
+
+Timing path: grp_b1[1]_syn_58.clk->u_dut/mult2_syn_2
+grp_b1[1]_syn_58.clk
+u_dut/mult2_syn_2
+471 86.515000 103.297000 16.782000 9 9
+row[0] u_dut/in_vs2[59]_syn_544.d[1]
+u_dut/in_vs2[59]_syn_6 row_b1[2]_syn_17.d[0]
+add0_syn_21 u_dut/in_vs2[59]_syn_548.d[0]
+u_dut/in_vs2[59]_syn_9 u_dut/in_vs2[59]_syn_487.a[0]
+u_dut/in_vs2[59]_syn_160 u_dut/in_vs2[8]_syn_43.d[0]
+u_dut/in_vs2[59]_syn_168 u_dut/in_vs2[40]_syn_47.a[0]
+u_dut/in_vs2[40]_syn_6 u_dut/in_vs2[40]_syn_49.a[0]
+u_dut/in_vs2[40]_syn_10 u_dut/in_vs2[40]_syn_53.a[1]
+u_dut/in_vs2[40] u_dut/mult2_syn_2.b[9]
+
+
+
+Hold check
+525 3
+Endpoint: u_dut/reg1_syn_212
+527 0.405000 1 1
+Timing path: u_dut/reg8_syn_123.clk->u_dut/reg1_syn_212
+u_dut/reg8_syn_123.clk
+u_dut/reg1_syn_212
+529 0.405000 3.103000 3.508000 0 1
+u_dut/s2_sum8[6] u_dut/reg1_syn_212.mi[1]
+
+
+Endpoint: reg8_syn_33
+567 0.435000 19 3
+Timing path: reg9_syn_24.clk->reg8_syn_33
+reg9_syn_24.clk
+reg8_syn_33
+569 0.435000 3.010000 3.445000 1 1
+state[1] reg8_syn_33.d[1]
+
+Timing path: reg9_syn_21.clk->reg8_syn_33
+reg9_syn_21.clk
+reg8_syn_33
+607 0.504000 3.010000 3.514000 1 1
+state[0] reg8_syn_33.c[1]
+
+Timing path: reg9_syn_24.clk->reg8_syn_33
+reg9_syn_24.clk
+reg8_syn_33
+645 0.697000 3.010000 3.707000 1 1
+state[2] reg8_syn_33.e[1]
+
+
+Endpoint: reg8_syn_33
+683 0.435000 20 3
+Timing path: reg9_syn_24.clk->reg8_syn_33
+reg9_syn_24.clk
+reg8_syn_33
+685 0.435000 3.010000 3.445000 1 1
+state[1] reg8_syn_33.d[0]
+
+Timing path: reg9_syn_21.clk->reg8_syn_33
+reg9_syn_21.clk
+reg8_syn_33
+723 0.504000 3.010000 3.514000 1 1
+state[0] reg8_syn_33.c[0]
+
+Timing path: reg8_syn_33.clk->reg8_syn_33
+reg8_syn_33.clk
+reg8_syn_33
+761 0.783000 3.010000 3.793000 1 1
+row[2]_syn_8 reg8_syn_33.b[0]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (10.0MHz)                                 13.791ns      72.511MHz        0.480ns       356        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+

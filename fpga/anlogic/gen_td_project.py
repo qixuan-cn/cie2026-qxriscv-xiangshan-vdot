@@ -48,7 +48,7 @@ VARIANTS = {
         "files": [
             "vdot_rom.v", "uart_tx.v", "vdot_anlogic_top.v",
             "vdot_anlogic.adc", "vdot_anlogic.sdc",
-            "build_td.tcl", "download_td.tcl", "capture_uart.py",
+            "build_td.tcl", "download_td.tcl", "flash_td.tcl", "capture_uart.py",
         ],
         "expect": "VDOT 24/24 OK",
     },
@@ -59,7 +59,7 @@ VARIANTS = {
         "files": [
             "vdot_prog_rom.v", "uart_tx.v", "vdot_core.v", "vdot_soc_top.v",
             "vdot_anlogic.adc", "vdot_anlogic.sdc",
-            "build_td.tcl", "download_td.tcl", "capture_uart.py",
+            "build_td.tcl", "download_td.tcl", "flash_td.tcl", "capture_uart.py",
         ],
         "expect": "OK",
     },
@@ -70,7 +70,7 @@ VARIANTS = {
         "files": [
             "uart_rx.v", "uart_tx.v", "vdot_console_top.v",
             "vdot_console.adc", "vdot_anlogic.sdc",
-            "build_td.tcl", "download_td.tcl", "capture_uart.py", "console_send.py",
+            "build_td.tcl", "download_td.tcl", "flash_td.tcl", "capture_uart.py", "console_send.py",
         ],
         "expect": "R ",
     },
@@ -81,7 +81,7 @@ VARIANTS = {
         "files": [
             "mlp_rom.v", "uart_tx.v", "vdot_mlp_top.v",
             "vdot_anlogic.adc", "vdot_anlogic.sdc",
-            "build_td.tcl", "download_td.tcl", "capture_uart.py",
+            "build_td.tcl", "download_td.tcl", "flash_td.tcl", "capture_uart.py",
         ],
         "expect": "MLP ",
     },

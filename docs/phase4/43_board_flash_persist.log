@@ -1,0 +1,53 @@
+================================================================================
+VDot Phase B 可视化核 SPI Flash 常驻烧录证据（PotatoPie V4.3 / EG4S20NG88）
+日期：2026-12-23（本地时间）；工具：TD 5.6.4_Release_97.693；下载器：AL-Link Mini
+================================================================================
+
+[1] 板载 SPI Flash 识别（只读探测，probe_flash_id.tcl）
+    get_flash_manufacturer -cable 0：
+      Manufacturer ID     : 85
+      Interface type      : 60
+      Density and Feature : 15
+    → JEDEC 85 60 15 = Puya P25Q16H（2 MB，16 Mbit）
+    read_flash -start_addr 0 -length 256：出厂镜像在地址 0
+      （FF×32 + CC 55 AA 33 同步字 + 芯片/封装标识 "L5S"…）
+    JTAG→SPI 桥链路可用（EG4 的 SPI_PROGRAM JTAG 指令）。
+
+[2] 烧录命令链路调研（TD 5.6.4 实测）
+    GUI 的 "PROGRAM FLASH" 模式对应 Tcl：
+      download -bit <file.bit> -mode PROGRAM_SPI -sec 64 -cable 0
+    内部展开：bit_to_vec -chip EAGLE_S20_QFN88 -m PROGRAM_SPI -freq 2
+              → program_spi -cable 0 -spd 6（擦除+写入）
+    回读校验（GUI "VERIFY FLASH"）对应：
+      download -mode verify_spi -bit <file.bit> -cable 0
+    安全性验证：无效 mode / 缺失 bit 文件均在碰硬件前报错；
+    探测前后两次 read_flash 头部逐字节一致（未误擦）。
+    脚本固化：fpga/anlogic/flash_td.tcl（已纳入 gen_td_project.py 全部 4 变体）
+
+[3] 烧录执行（2026-12-23 21:45:14，flash_program.log → 44_td_flash_program.log）
+    镜像：core_td_Runs/phy_1/core_td.bit（Phase B 可视化核，629631 B ASCII，
+          SHA256 F1E591EEDE5F570BCDA2D2628A46407F960D4B2529A31830FEA125C09B92EE25）
+    PRG-1001 : SPI Flash ID is: 85
+    program_spi -cable 0 -spd 6：69.5 s，无 ERROR/CRITICAL
+    === FLASH PROGRAM DONE ===
+
+[4] TD 原生回读校验（probe_verify.log → 45_td_flash_verify.log）
+    download -mode verify_spi -bit core_td.bit -cable 0
+    → bit_to_vec -m verify_spi 生成比对向量 → program -cable 0 -spd 4
+      执行 11.4 s，无任何错误（失配会报 Error-9506/9507/9519）
+    >>> Flash 内容与比特流逐位一致 <<<
+
+[5] 上电自动运行验证（✅ 通过，2026-12-23 22:04–22:09）
+    用户拔插板卡供电 USB 断电重上电 → FPGA 从 Flash MSPI 启动自动运行：
+      - 目视：蓝灯逐条闪烁 ≈9.5 s → 白灯；终端出现 #001..#111 逐条 trace（用户确认）；
+      - KEY1 重跑再一轮；capture_uart.py（断电自动重连版）抓到 12436 字节：
+        273 条 trace + 结果块 00000198 FFFFFFEC 00000003 / OK，FAIL=0；
+      - 与 JTAG 下载版抓取（uart_core_visual_raw.log）**逐字节完全一致**。
+    烧录后无任何 JTAG 下载 → 运行镜像只能来自 Flash。
+    证据：47_board_flash_boot_uart.log（抓取全文）、
+          48_board_flash_boot_compare.log（逐字节比对报告）。
+
+================================================================================
+结论：Phase B 可视化核已常驻板载 P25Q16H Flash（地址 0），TD 回读校验通过；
+掉电不丢，上电自动逐条 trace 直播 + KEY1 重跑均经实物确认，输出与 JTAG 版逐字节一致。
+================================================================================

@@ -18,7 +18,7 @@
 | **精简版 RiscvTpu tile 引擎** | ⚠️ 可行但需裁剪 | MXU 8 列 → 128 MAC 需 128 DSP（EG4S20 只有 29）；TMEM+ACT 1536 Kbit > eRAM 1088 Kbit |
 | **完整 RiscvTpu V1 / V1.5 / V2** | ❌ 不可行 | DSP / eRAM / IO 都不够，V1.5 的 DMA/L2/PCIe 外壳更大 |
 | **LLM：Qwen2.5-0.5B** | ❌ 不可行 | 权重 943 MiB；低端 FPGA 无外部 DDR，片上 eRAM 1 Mbit、内置 SDRAM 8 MB |
-| **LLM：≤8 MB 权重的小模型** | ✅ 可行（基础演示） | EG4S20CG324 内置 2M×32 SDRAM（8 MB）或 SPI Flash 存权重 |
+| **LLM：≤8 MB 权重的小模型** | ✅ 可行，**2 层 int8 MLP 已上板通过**（2026-12-23） | EG4S20CG324 内置 2M×32 SDRAM（8 MB）或 SPI Flash 存权重；MLP 权重在 ROM，TD 1912 LUT（§7.12） |
 
 ## 2. 候选器件（安路官网选型表）
 
@@ -84,7 +84,7 @@ TD 会映射到 M18×18。）
 | 综合 | Yosys 0.52 `synth_anlogic` | ✅ 本机已跑通（VDot 与顶层） |
 | 布局布线 + 比特流 | 安路 TD（TangDynasty，厂商 EDA） | ✅ **本机 TD 5.6.4 已跑通全流程**（综合→P&R→时序→比特流，见 §7.6） |
 | 仿真 | Verilator 5.034 | ✅ 自检平台已跑通（UART 打印 `VDOT 24/24 OK`） |
-| 下载 | TD Programmer / 板载 USB-JTAG | ✅ **AL-Link JTAG 已下载实物**（`download_td.tcl`）；SPI Flash 常驻未烧 |
+| 下载 | TD Programmer / 板载 USB-JTAG | ✅ **AL-Link JTAG 已下载实物**（`download_td.tcl`）；✅ **SPI Flash 常驻已烧**（`flash_td.tcl`：PROGRAM_SPI + verify_spi 回读校验，上电自动运行，§7.11） |
 
 **已知限制**：Yosys 的 SystemVerilog 前端**不能**解析 RiscvTpu 的 RTL
 （`return` 式 function、`4'(...)` 等，见 `RiscvTpu/docs/06` D15）→ 上 FPGA 前需要
@@ -96,15 +96,24 @@ TD 会映射到 M18×18。）
 fpga/anlogic/
 ├── gen_rom.py            测试向量生成（黄金模型 tests/ref_vdot.py）
 ├── vdot_rom.v            24 条向量 ROM（生成物）
-├── uart_tx.v             8N1 UART 发送器
-├── vdot_anlogic_top.v    顶层：VDot + ROM + UART + 自检 FSM
-├── tb_vdot_anlogic.v     Verilator 自检（收 UART，期望 "VDOT 24/24 OK"）
+├── uart_tx.v / uart_rx.v 8N1 UART 发送/接收器
+├── vdot_anlogic_top.v    Phase A 顶层：VDot + ROM + UART + 可视化自检 FSM
+├── tb_vdot_anlogic.v     Verilator 自检（期望 "VDOT 24/24 OK"）
+├── vdot_console_top.v    A+ 交互控制台（V/H 命令 → R vd OK/IL）
+├── tb_vdot_console.v / console_send.py   控制台仿真自检 / 主机侧发命令+--demo
+├── vdot_core.v           Phase B 迷你 RISC-V 核（RV32I 子集 + vdot 三指令 + vle8/vse8）
+├── vdot_soc_top.v        Phase B 顶层（POR + 核 + 退休 trace FSM + 64B FIFO + UART + LED）
+├── vdot_core_prog.S / build_core_prog.py / vdot_prog_rom.v   汇编程序→ROM
+├── tb_vdot_core.v        Phase B 仿真自检（273 条 trace + 结果块）
+├── gen_mlp_rom.py / mlp_rom.v / vdot_mlp_top.v / tb_vdot_mlp.v   Phase C MLP
 ├── synth_anlogic.ys      Yosys 综合脚本（JSON/EDIF + 资源报告）
-├── vdot_anlogic.adc      管脚约束（PotatoPie V4.3 已填好）
-├── vdot_anlogic.sdc      时钟约束（10 MHz）
-├── gen_td_project.py     生成 TD 工程副本（VDot.sv + program_b=gpio 工程）
+├── vdot_anlogic.adc / vdot_console.adc / *.sdc   管脚/时钟约束
+├── gen_td_project.py     生成 TD 工程副本（--variant vdot|core|console|mlp）
 ├── build_td.tcl          TD 全流程脚本（综合→P&R→比特流，TD 5.6.4 实测）
-└── vdot_td.al            TD 工程模板（含 program_b=gpio 器件设置）
+├── download_td.tcl       JTAG 下载（易失）
+├── flash_td.tcl          SPI Flash 常驻烧录 + 回读校验（掉电不丢）
+├── capture_uart.py       串口实时抓取（占用重试 + 断电自动重连）
+└── vdot_td.al / core_td.al / console_td.al / mlp_td.al   TD 工程模板
 ```
 
 顶层行为：复位后逐条发 24 条向量（三模式 + 边界），等 3 拍取 `out_vd` 与 ROM 期望值比较，
@@ -139,17 +148,28 @@ python capture_uart.py        # -> VDOT 24/24 OK
 `17_board_uart_visual.log`（可视化版逐条 UART 全文）、`18_td_visual_flow.log` /
 `19_td_visual_phy_area.rpt` / `20_td_visual_phy_timing.tsm`（可视化版 TD 实测）；
 `21~24`（MLP / 控制台 Yosys 综合 + 仿真）、`25_anlogic_core_synth.log` /
-`26_anlogic_core_tb.log`（Phase B 综合 + 仿真）、`27_td_core_flow.log` /
+`26_anlogic_core_tb.log`（Phase B 综合 + 仿真，26 为可视化版 TB_PASS）、`27_td_core_flow.log` /
 `28_td_core_phy_area.rpt` / `29_td_core_phy_timing.tsm`（Phase B TD 实测，修复后）、
-`30_board_core_uart.log`（Phase B 上板下载 + UART + RAM 推断修复记录）。
+`30_board_core_uart.log`（Phase B 上板下载 + UART + RAM 推断修复记录）、
+`31_board_core_visual_uart.log`（Phase B 可视化版板上 273 条 trace 全文）、
+`32~34_td_core_visual_*`（可视化版 TD）、`35~37_td_console_*`（A+ TD）、
+`38_board_console_demo.log`（A+ 实物交互 24/24 + 手动命令）、`39~41_td_mlp_*`（C TD）、
+`42_board_mlp_uart.log`（C 板上 76 字节与黄金模型一致）、
+`43_board_flash_persist.log`（SPI Flash 常驻总述）、`44_td_flash_program.log`（烧录）、
+`45_td_flash_verify.log`（回读校验）、`46_td_flash_id_readback.log`（Flash 识别）、
+`47_board_flash_boot_uart.log`（Flash 上电自动运行抓取全文）、
+`48_board_flash_boot_compare.log`（与 JTAG 版逐字节比对：12436 B 完全一致）。
 
 ## 7. 后续路线（`al_fpga` 分支）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **A** | VDot FU 独立实物验证（UART 自检） | ✅ **已上板通过**（白灯 + 串口 `VDOT 24/24 OK`；可视化版逐条 24/24 PASS 实时抓取，2026-12-23） |
-| **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 需先转 Verilog-2001 |
-| **C** | 小模型 LLM 演示（≤8 MB 权重，SDRAM/SPI Flash 存权重，vdot GEMV） | ⏳ |
+| **A+** | 交互式串口调试控制台（终端喂向量调 vdot） | ✅ **已上板通过**（`--demo` 24/24 PASS + H/V 手动命令，§7.9） |
+| **B** | 迷你 RISC-V 核 + vdot（取指-译码-执行，可视化 trace 直播） | ✅ **已上板通过 + SPI Flash 常驻**（273 条 trace 直播，上电自动运行，§7.10/7.11） |
+| **B′** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 需先转 Verilog-2001 |
+| **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动） | ✅ **已上板通过**（8 输出与黄金模型逐位一致，§7.12） |
+| **C′** | 更大权重（≤8 MB，合封 SDRAM/SPI Flash，vdot GEMV） | ⏳ |
 
 **吞吐粗估（EG4S20，50 MHz）**：VDot INT8 = 8 MAC/cycle → 400 MMAC/s；
 1M 参数模型每 token 1M MAC → 约 2.5 ms/token（算力侧）；
@@ -254,7 +274,7 @@ Yosys `synth_anlogic` ≈ 2.4K LUT 单元（≈3.3K LUT4）/ 738 adder / 781 FF�
 - 证据：`docs/phase4/16_board_bringup.log`（下载日志 + UART 抓取 + LED 观察）。
 - 上板脚本已固化：`fpga/anlogic/download_td.tcl`（JTAG 下载）、`capture_uart.py`（串口抓取）。
 - 两处极性修复经实物验证正确。**Phase A 闭环**：RTL→TD→比特流→JTAG→实物自检。
-- 注：JTAG 配置易失（断电丢失）；烧 SPI Flash 常驻尚未做。
+- 注：JTAG 配置易失（断电丢失）；常驻烧 SPI Flash 已完成（§7.11）。
 
 ### 可视化升级版上板实测（2026-12-23，✅ 通过）
 
@@ -297,6 +317,16 @@ Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder /
 
 **上板**：`gen_td_project.py --variant console`（`vdot_console.adc` 多一个 `uart_rx = P2`）。
 
+**上板实测（2026-12-23，✅ 通过）**：TD 5.6.4 全流程 **1910 LUT(9.74%) / 1499 REG /
+12 DSP / 0 BRAM**，最小周期 **15.771 ns（≈63.4 MHz）**，TNS=0；21:30:40 JTAG 下载后：
+
+- `console_send.py --demo`（种子 20261223，3 模式 × 8 条）：**24/24 PASS**；
+- 手动命令实物交互：`H` 帮助 / `V 0 …` → `R …0078 OK`（0x78）/ `V 2 …` → `R …03F8 OK`（0x3F8）。
+- 证据：`35_td_console_flow.log` / `36_td_console_phy_area.rpt` / `37_td_console_phy_timing.tsm` /
+  `38_board_console_demo.log`。比特流 SHA256 `1385C3B4…E94B3760`。
+- **这就是「输入演示指令」的入口**：`python console_send.py --port COM8 --interactive`
+  逐行输入 `V <m> <vs1:32hex> <vs2:32hex>`，板子实时回 `R <vd:32hex> OK|IL`。
+
 ## 7.10 Phase B：迷你 RISC-V 核（取指-译码-执行 vdot，2026-12-23）
 
 | 项 | 内容 |
@@ -304,9 +334,9 @@ Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder /
 | 核 | `vdot_core.v`：RV32I 子集 + RVV 子集（vdot 三指令、vle8/vse8），x0..x31 + v0..v7 |
 | 顶层 | `vdot_soc_top.v`（POR + 核 + UART + LED） |
 | 程序 | `vdot_core_prog.S`（62 字，patched binutils `-march=rv32iv`）→ `build_core_prog.py` → `vdot_prog_rom.v` |
-| 实测 | Verilator：`00000198 FFFFFFEC 00000003` + `OK`，与黄金模型一致 |
-| 资源 | Yosys ≈8.9K LUT 单元（≈12.5K LUT4 等效）；**TD 实测 16146 LUT(82.4%) / 3278 FF / 12 DSP**（修复后，见下） |
-| 上板 | ✅ **已上板通过（2026-12-23 21:00）**：JTAG 下载后串口 31 字节 `00000198 FFFFFFEC 00000003` + `OK`，与黄金模型逐位一致（证据 `30_board_core_uart.log`） |
+| 实测 | Verilator：273 条指令 trace + 结果块 `00000198 FFFFFFEC 00000003` + `OK`，与黄金模型一致（TB_PASS） |
+| 资源 | Yosys ≈8.9K LUT 单元（≈12.5K LUT4 等效）；**TD 实测：修复版 16146 LUT → 可视化版 17611 LUT(89.85%) / 3791 FF / 12 DSP** |
+| 上板 | ✅ **可视化版已上板通过（2026-12-23 21:28）**：JTAG 下载后逐条 trace 直播 ≈9.5 s + 结果块 31 字节与旧版逐位一致（证据 `31_board_core_visual_uart.log`）；**已烧 SPI Flash 常驻，上电自动直播**（§7.11） |
 
 **上板调试（TD 与 Yosys 的 RAM 推断差异）**：首次 TD 综合报 `PHY-9011`——
 47480 LUT 超 slice 上限 9800（Yosys 估算仅 ≈12.5K）。根因：1 KB 数据 RAM
@@ -316,17 +346,63 @@ Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder /
 证据：`27_td_core_flow.log` / `28_td_core_phy_area.rpt` / `29_td_core_phy_timing.tsm` /
 `30_board_core_uart.log`（含首次失败报错与修复记录）。
 
-**意义**：vdot 从“FU 自检”走到“真的作为指令被取指-译码-执行”，且已在实物硅片上验证。
+**可视化升级（2026-12-23，✅ 实物通过）**：针对「只有结果值、过程黑盒」的反馈，
+核每退休一条指令就经 UART 打印 `#NNN PC=<8hex> I=<8hex> <助记符> [附加段]`
+（标量写回 / 向量结果 / 访存 / 分支走向 / UART 写）；`PACE_MS=30` 每条间隔 30 ms，
+整轮 273 条 ≈9.5 s，蓝灯逐条闪、结束白灯。程序自身输出经 **64B FIFO** 缓存，
+trace 结束后原样发出（尾部 31 字节与旧版逐位一致，不交错）。
+TD 实测 **17611 LUT(89.85%) / 3791 FF / 12 DSP**，最小周期 **28.805 ns（≈34.7 MHz）**，TNS=0；
+COM8 抓到 **12436 字节 / 273 条 trace（#001→#111）**，FAIL=0。
+证据：`26_anlogic_core_tb.log`（仿真）、`31_board_core_visual_uart.log`（板上全文）、
+`32~34_td_core_visual_*`（TD）。比特流 SHA256 `F1E591EE…9B92EE25`。
+
+**意义**：vdot 从“FU 自检”走到“真的作为指令被取指-译码-执行”，且已在实物硅片上验证；
+可视化版让**每一条指令的执行过程**在串口终端里全程直播。
+
+## 7.11 SPI Flash 常驻（2026-12-23，✅ 已烧录 + 回读校验 + 上电自动运行）
+
+JTAG 下载易失；用 `flash_td.tcl` 把比特流烧进板载 SPI Flash，掉电不丢、上电自动运行：
+
+| 项 | 实测（TD 5.6.4 + AL-Link Mini） |
+|---|---|
+| 板载 Flash | **Puya P25Q16H**（`get_flash_manufacturer` → JEDEC ID `85 60 15`，2 MB） |
+| 烧录命令 | `download -bit <file.bit> -mode PROGRAM_SPI -sec 64 -cable 0`（= GUI 的 PROGRAM FLASH；内部 `bit_to_vec -m PROGRAM_SPI` → `program_spi -spd 6`） |
+| 烧录镜像 | Phase B 可视化核 `core_td.bit`（SHA256 `F1E591EE…9B92EE25`），21:45:14 起 69.5 s 无错误 |
+| 回读校验 | `download -mode verify_spi -bit <file.bit>`（= GUI 的 VERIFY FLASH）11.4 s 逐位比对通过 |
+| 上电验证 | 拔插 USB 断电重上电 → **自动从 Flash 加载、逐条 trace 直播**（蓝闪→白，用户目视确认）；UART 抓到 **12436 字节与 JTAG 版逐字节一致**，KEY1 重跑再一轮 |
+
+- 烧录前只读探测确认 Flash 头部出厂镜像未被误擦；无效 mode/缺失 bit 均在碰硬件前报错。
+- 地址 0 只放一个镜像；换镜像重跑 `flash_td.tcl`（先擦后写）。
+- 证据：`43_board_flash_persist.log`（总述）、`44_td_flash_program.log`、`45_td_flash_verify.log`、
+  `46_td_flash_id_readback.log`、`47_board_flash_boot_uart.log`（上电抓取全文）、
+  `48_board_flash_boot_compare.log`（与 JTAG 版逐字节比对：12436 B 完全一致）。
+
+## 7.12 Phase C：2 层 int8 MLP 推理（2026-12-23，✅ 上板通过）
+
+`vdot_mlp_top.v`：层1 16×8 次 `vdot.vv`（int8×int8→int32）→ ReLU+重量化 →
+层2 8×2 次 `vdot.vv`；权重/输入/期望全在 ROM（`gen_mlp_rom.py`，78 字），无需 SDRAM。
+
+| 证据 | 结果 |
+|---|---|
+| 仿真 | Verilator TB_PASS：`MLP <8×8hex>` 与黄金模型（numpy int32）逐位一致 |
+| TD | **1912 LUT(9.76%) / 12 DSP / 0 BRAM**；最小周期 **13.791 ns（≈72.5 MHz）**，TNS=0 |
+| JTAG | 21:34:01 下载校验通过，自动 POR → 自动跑一遍推理 |
+| UART | COM8 抓到 **76 字节** `MLP FFFF4714 FFFFC8C5 00005D49 FFFF55B1 FFFF4AFE FFFFCE82 FFFFC9A8 FFFF867E`，y = -47340 -14139 23881 -43599 -46338 -12670 -13912 -31106，白灯 |
+
+证据：`39~41_td_mlp_*`（TD）、`42_board_mlp_uart.log`（板上抓取 + 头部说明）。
+比特流 SHA256 `1E53DA19DDB1CF9544CC7D3C81ED7374AC24A5A14D106D2A301C766CF29628B4`。
 
 ## 8. 诚实边界
 
 - **已上板验证通过**（2026-12-23，PotatoPie V4.3）：Phase A 白灯 + 串口 `VDOT 24/24 OK`
   （证据 `16_board_bringup.log`）；可视化升级版逐条 24/24 PASS 实时抓取
-  （证据 `17_board_uart_visual.log`）；**Phase B 迷你核**取指-译码-执行 vdot，
-  串口 `00000198 FFFFFFEC 00000003` + `OK`（证据 `30_board_core_uart.log`）。
-  此前「本机无板卡」的边界已解除。
-- KEY1 复位重跑（白→蓝→白）尚未单独目视确认；JTAG 配置易失，SPI Flash 常驻未烧。
-- 资源/时序已有 **TD 实测**（§7.6）；Yosys 数字仅作对照估算。
+  （证据 `17_board_uart_visual.log`）；**A+ 交互控制台** `--demo` 24/24 + 手动命令
+  （证据 `38_board_console_demo.log`）；**Phase B 迷你核可视化版** 273 条 trace 直播 +
+  结果块（证据 `31_board_core_visual_uart.log`）；**Phase C MLP** 8 输出与黄金模型一致
+  （证据 `42_board_mlp_uart.log`）。此前「本机无板卡」的边界已解除。
+- **已常驻**：Phase B 可视化核烧入板载 P25Q16H SPI Flash，TD 回读校验通过；
+  断电重上电自动运行 + KEY1 重跑均经实物确认（§7.11，证据 43~48）。
+- 资源/时序已有 **TD 实测**（§7.6/7.9/7.10/7.12，A/A+/B/C 全部）；Yosys 数字仅作对照估算。
 - 器件参数来自安路官网选型表（2026-12-22 抓取），以官方最新手册为准。
 - LLM 只有 ≤8 MB 权重的小模型可行；Qwen2.5-0.5B 不行。
 - 吞吐是量级估算，不是实测。

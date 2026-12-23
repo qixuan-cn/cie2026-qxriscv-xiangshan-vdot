@@ -1,0 +1,18 @@
+================================================================================
+VDot Phase C（2 层 int8 MLP 推理）上板证据（PotatoPie V4.3 / EG4S20NG88）
+日期：2026-12-23；工具：TD 5.6.4_Release_97.693；下载：AL-Link Mini；串口：CH340 COM8 115200 8N1
+================================================================================
+[1] 比特流：mlp_td.bit（build/td_anlogic_mlp/mlp_td_Runs/phy_1/）
+    SHA256：1E53DA19DDB1CF9544CC7D3C81ED7374AC24A5A14D106D2A301C766CF29628B4
+    资源：1912 LUT(9.76%) / 12 DSP / 0 BRAM；时序：最小周期 13.791 ns（≈72.5 MHz），TNS=0
+    见 39_td_mlp_flow.log / 40_td_mlp_phy_area.rpt / 41_td_mlp_phy_timing.tsm
+[2] JTAG 下载：21:34:01 校验通过，约 11 s 后自动 POR → 自动跑一遍 MLP 推理
+[3] UART 抓取：76 字节，单行 `MLP <8×8hex>`（下方原始输出）
+    黄金模型（tests/ref_vdot.py + numpy int32）期望：
+      y = -47340 -14139 23881 -43599 -46338 -12670 -13912 -31106
+      = FFFF4714 FFFFC8C5 00005D49 FFFF55B1 FFFF4AFE FFFFCE82 FFFFC9A8 FFFF867E
+    >>> 判定：板上输出与黄金模型逐位一致，白灯（led_rgb=000 低有效全亮=白）<<<
+[4] 结构：层1 16×8 次 vdot.vv（int8×int8→int32）→ ReLU+重量化 → 层2 8×2 次 vdot.vv
+    权重/输入/期望全部在 ROM（gen_mlp_rom.py 生成，78 字），无需 SDRAM。
+================================================================================
+MLP FFFF4714 FFFFC8C5 00005D49 FFFF55B1 FFFF4AFE FFFFCE82 FFFFC9A8 FFFF867E

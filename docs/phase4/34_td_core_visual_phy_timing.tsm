@@ -1,0 +1,290 @@
+eagle_s20
+13 931 23 695 14312 89952696 0 0
+71.195 0.183 vdot_soc_top eagle_s20 EG4S20NG88 Detail NA 7 1
+clock: clk
+13 89952696 14312 2
+Setup check
+23 3
+Endpoint: linebuf_b1[80]_syn_182
+23 71.195000 110344 3
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[80]_syn_182
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[80]_syn_182
+25 71.195000 103.469000 32.274000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[78]_syn_521.c[0]
+linebuf_b1[81]_syn_1645 linebuf_b1[81]_syn_4837.d[1]
+u_core/alu_res_b14_n10 linebuf_b1[81]_syn_4777.d[1]
+u_core/alu_res_b14[5] linebuf_b1[81]_syn_4098.a[0]
+linebuf_b1[81]_syn_1651 linebuf_b1[81]_syn_4173.a[1]
+linebuf_b1[81]_syn_1653 linebuf_b1[81]_syn_4199.a[1]
+linebuf_b1[81]_syn_1655 linebuf_b1[81]_syn_4046.a[1]
+linebuf_b1[81]_syn_1657 linebuf_b1[80]_syn_180.a[0]
+tr_wb[5] linebuf_b1[81]_syn_5229.d[0]
+lt7_syn_22 linebuf_b1[83]_syn_35.d[0]
+extra_b39[6] linebuf_b1[80]_syn_262.b[0]
+extra_b39[0] linebuf_b1[82]_syn_26.a[0]
+linebuf_b1[80]_syn_73 linebuf_b1[80]_syn_182.a[1]
+linebuf_b1[80]_syn_75 linebuf_b1[80]_syn_182.a[0]
+
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[80]_syn_182
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[80]_syn_182
+99 71.195000 103.469000 32.274000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[78]_syn_521.c[0]
+linebuf_b1[81]_syn_1645 linebuf_b1[81]_syn_4837.d[1]
+u_core/alu_res_b14_n10 linebuf_b1[81]_syn_4777.d[1]
+u_core/alu_res_b14[5] linebuf_b1[81]_syn_4098.a[0]
+linebuf_b1[81]_syn_1651 linebuf_b1[81]_syn_4173.a[1]
+linebuf_b1[81]_syn_1653 linebuf_b1[81]_syn_4199.a[1]
+linebuf_b1[81]_syn_1655 linebuf_b1[81]_syn_4046.a[0]
+linebuf_b1[81]_syn_1657 linebuf_b1[80]_syn_180.a[0]
+tr_wb[5] linebuf_b1[81]_syn_5229.d[0]
+lt7_syn_22 linebuf_b1[83]_syn_35.d[0]
+extra_b39[6] linebuf_b1[80]_syn_262.b[0]
+extra_b39[0] linebuf_b1[82]_syn_26.a[0]
+linebuf_b1[80]_syn_73 linebuf_b1[80]_syn_182.a[1]
+linebuf_b1[80]_syn_75 linebuf_b1[80]_syn_182.a[0]
+
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[80]_syn_182
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[80]_syn_182
+173 71.195000 103.469000 32.274000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[78]_syn_521.c[0]
+linebuf_b1[81]_syn_1645 linebuf_b1[81]_syn_4837.d[1]
+u_core/alu_res_b14_n10 linebuf_b1[81]_syn_4777.d[1]
+u_core/alu_res_b14[5] linebuf_b1[81]_syn_4098.a[0]
+linebuf_b1[81]_syn_1651 linebuf_b1[81]_syn_4173.a[1]
+linebuf_b1[81]_syn_1653 linebuf_b1[81]_syn_4199.a[0]
+linebuf_b1[81]_syn_1655 linebuf_b1[81]_syn_4046.a[0]
+linebuf_b1[81]_syn_1657 linebuf_b1[80]_syn_180.a[0]
+tr_wb[5] linebuf_b1[81]_syn_5229.d[0]
+lt7_syn_22 linebuf_b1[83]_syn_35.d[0]
+extra_b39[6] linebuf_b1[80]_syn_262.b[0]
+extra_b39[0] linebuf_b1[82]_syn_26.a[0]
+linebuf_b1[80]_syn_73 linebuf_b1[80]_syn_182.a[1]
+linebuf_b1[80]_syn_75 linebuf_b1[80]_syn_182.a[0]
+
+
+Endpoint: linebuf_b1[75]_syn_32
+247 71.830000 80389 3
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[75]_syn_32
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[75]_syn_32
+249 71.830000 103.469000 31.639000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[80]_syn_200.e[0]
+u_core/alu_res_b14_n61 linebuf_b1[78]_syn_511.b[1]
+linebuf_b1[78]_syn_146 linebuf_b1[78]_syn_498.b[1]
+u_core/alu_res_b14[2] linebuf_b1[81]_syn_4052.a[0]
+linebuf_b1[78]_syn_149 linebuf_b1[78]_syn_402.a[1]
+linebuf_b1[78]_syn_151 linebuf_b1[78]_syn_447.a[1]
+linebuf_b1[78]_syn_153 u_core/addr_b1[22]_syn_18.a[0]
+linebuf_b1[78]_syn_155 linebuf_b1[78]_syn_414.a[1]
+tr_wb[2] linebuf_b1[78]_syn_546.c[1]
+lt8_syn_22 linebuf_b1[78]_syn_544.d[1]
+extra_b40[6] linebuf_b1[74]_syn_41.a[0]
+linebuf_b1[72]_syn_59 linebuf_b1[72]_syn_155.d[1]
+linebuf_b1[72]_syn_61 linebuf_b1[72]_syn_152.a[1]
+linebuf_b1[72]_syn_65 linebuf_b1[75]_syn_32.a[0]
+
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[75]_syn_32
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[75]_syn_32
+323 71.830000 103.469000 31.639000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[80]_syn_200.e[0]
+u_core/alu_res_b14_n61 linebuf_b1[78]_syn_511.b[1]
+linebuf_b1[78]_syn_146 linebuf_b1[78]_syn_498.b[1]
+u_core/alu_res_b14[2] linebuf_b1[81]_syn_4052.a[0]
+linebuf_b1[78]_syn_149 linebuf_b1[78]_syn_402.a[1]
+linebuf_b1[78]_syn_151 linebuf_b1[78]_syn_447.a[0]
+linebuf_b1[78]_syn_153 u_core/addr_b1[22]_syn_18.a[0]
+linebuf_b1[78]_syn_155 linebuf_b1[78]_syn_414.a[1]
+tr_wb[2] linebuf_b1[78]_syn_546.c[1]
+lt8_syn_22 linebuf_b1[78]_syn_544.d[1]
+extra_b40[6] linebuf_b1[74]_syn_41.a[0]
+linebuf_b1[72]_syn_59 linebuf_b1[72]_syn_155.d[1]
+linebuf_b1[72]_syn_61 linebuf_b1[72]_syn_152.a[1]
+linebuf_b1[72]_syn_65 linebuf_b1[75]_syn_32.a[0]
+
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[75]_syn_32
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[75]_syn_32
+397 72.294000 103.469000 31.175000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[78]_syn_404.c[1]
+linebuf_b1[78]_syn_142 linebuf_b1[78]_syn_511.d[1]
+linebuf_b1[78]_syn_146 linebuf_b1[78]_syn_498.b[1]
+u_core/alu_res_b14[2] linebuf_b1[81]_syn_4052.a[0]
+linebuf_b1[78]_syn_149 linebuf_b1[78]_syn_402.a[1]
+linebuf_b1[78]_syn_151 linebuf_b1[78]_syn_447.a[1]
+linebuf_b1[78]_syn_153 u_core/addr_b1[22]_syn_18.a[0]
+linebuf_b1[78]_syn_155 linebuf_b1[78]_syn_414.a[1]
+tr_wb[2] linebuf_b1[78]_syn_546.c[1]
+lt8_syn_22 linebuf_b1[78]_syn_544.d[1]
+extra_b40[6] linebuf_b1[74]_syn_41.a[0]
+linebuf_b1[72]_syn_59 linebuf_b1[72]_syn_155.d[1]
+linebuf_b1[72]_syn_61 linebuf_b1[72]_syn_152.a[1]
+linebuf_b1[72]_syn_65 linebuf_b1[75]_syn_32.a[0]
+
+
+Endpoint: linebuf_b1[124]_syn_837
+471 72.301000 111102 3
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[124]_syn_837
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[124]_syn_837
+473 72.301000 103.469000 31.168000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[80]_syn_200.e[0]
+u_core/alu_res_b14_n61 linebuf_b1[78]_syn_511.b[1]
+linebuf_b1[78]_syn_146 linebuf_b1[78]_syn_498.b[1]
+u_core/alu_res_b14[2] linebuf_b1[81]_syn_4052.a[0]
+linebuf_b1[78]_syn_149 linebuf_b1[78]_syn_402.a[1]
+linebuf_b1[78]_syn_151 linebuf_b1[78]_syn_447.a[1]
+linebuf_b1[78]_syn_153 u_core/addr_b1[22]_syn_18.a[0]
+linebuf_b1[78]_syn_155 linebuf_b1[78]_syn_414.a[1]
+tr_wb[2] _al_n1_syn_2969.b[1]
+_al_n1_syn_1692 _al_n1_syn_2971.fci
+extra_b81[3] linebuf_b1[78]_syn_544.a[0]
+linebuf_b1[75]_syn_8 linebuf_b1[72]_syn_155.a[0]
+linebuf_b1[75]_syn_12 linebuf_b1[74]_syn_39.a[0]
+linebuf_b1[75]_syn_14 linebuf_b1[124]_syn_837.a[0]
+
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[124]_syn_837
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[124]_syn_837
+547 72.301000 103.469000 31.168000 19 19
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[80]_syn_200.e[0]
+u_core/alu_res_b14_n61 linebuf_b1[78]_syn_511.b[1]
+linebuf_b1[78]_syn_146 linebuf_b1[78]_syn_498.b[1]
+u_core/alu_res_b14[2] linebuf_b1[81]_syn_4052.a[0]
+linebuf_b1[78]_syn_149 linebuf_b1[78]_syn_402.a[1]
+linebuf_b1[78]_syn_151 linebuf_b1[78]_syn_447.a[0]
+linebuf_b1[78]_syn_153 u_core/addr_b1[22]_syn_18.a[0]
+linebuf_b1[78]_syn_155 linebuf_b1[78]_syn_414.a[1]
+tr_wb[2] _al_n1_syn_2969.b[1]
+_al_n1_syn_1692 _al_n1_syn_2971.fci
+extra_b81[3] linebuf_b1[78]_syn_544.a[0]
+linebuf_b1[75]_syn_8 linebuf_b1[72]_syn_155.a[0]
+linebuf_b1[75]_syn_12 linebuf_b1[74]_syn_39.a[0]
+linebuf_b1[75]_syn_14 linebuf_b1[124]_syn_837.a[0]
+
+Timing path: u_core/x[0]_b1[165]_syn_20.clk->linebuf_b1[124]_syn_837
+u_core/x[0]_b1[165]_syn_20.clk
+linebuf_b1[124]_syn_837
+621 72.692000 103.469000 30.777000 18 18
+u_core/ir[20]_dup_13 linebuf_b1[81]_syn_4315.a[0]
+linebuf_b1[81]_syn_233 u_core/reg1_syn_685.b[1]
+linebuf_b1[81]_syn_235 linebuf_b1[81]_syn_5037.a[1]
+linebuf_b1[81]_syn_244 u_core/x[0]_b1[772]_syn_23.b[0]
+u_core/b_val[2] u_core/u_dut/reg4_syn_846.d[0]
+u_core/alu_b[2] linebuf_b1[80]_syn_200.e[0]
+u_core/alu_res_b14_n61 linebuf_b1[78]_syn_511.b[1]
+linebuf_b1[78]_syn_146 linebuf_b1[78]_syn_498.b[1]
+u_core/alu_res_b14[2] linebuf_b1[81]_syn_4052.a[0]
+linebuf_b1[78]_syn_149 linebuf_b1[78]_syn_402.a[1]
+linebuf_b1[78]_syn_151 linebuf_b1[78]_syn_447.a[1]
+linebuf_b1[78]_syn_153 u_core/addr_b1[22]_syn_18.a[0]
+linebuf_b1[78]_syn_155 linebuf_b1[78]_syn_414.a[1]
+tr_wb[2] linebuf_b1[78]_syn_546.c[1]
+lt8_syn_22 linebuf_b1[78]_syn_544.b[0]
+linebuf_b1[75]_syn_8 linebuf_b1[72]_syn_155.a[0]
+linebuf_b1[75]_syn_12 linebuf_b1[74]_syn_39.a[0]
+linebuf_b1[75]_syn_14 linebuf_b1[124]_syn_837.a[0]
+
+
+
+Hold check
+693 3
+Endpoint: ramread0_syn_224
+695 0.183000 2 2
+Timing path: _al_n1_syn_2790.clk->ramread0_syn_224
+_al_n1_syn_2790.clk
+ramread0_syn_224
+697 0.183000 3.092000 3.275000 1 1
+u_core/uart_data[5] ramread0_syn_224.b[1]
+
+Timing path: reg6_syn_64.clk->ramread0_syn_224
+reg6_syn_64.clk
+ramread0_syn_224
+735 0.507000 3.092000 3.599000 1 1
+pf_wp[1] ramread0_syn_224.b[0]
+
+
+Endpoint: ramread0_syn_168
+773 0.183000 2 2
+Timing path: _al_n1_syn_2790.clk->ramread0_syn_168
+_al_n1_syn_2790.clk
+ramread0_syn_168
+775 0.183000 3.092000 3.275000 1 1
+u_core/uart_data[5] ramread0_syn_168.b[1]
+
+Timing path: reg6_syn_64.clk->ramread0_syn_168
+reg6_syn_64.clk
+ramread0_syn_168
+813 0.507000 3.092000 3.599000 1 1
+pf_wp[1] ramread0_syn_168.b[0]
+
+
+Endpoint: ramread0_syn_238
+851 0.207000 2 2
+Timing path: reg6_syn_64.clk->ramread0_syn_238
+reg6_syn_64.clk
+ramread0_syn_238
+853 0.207000 3.092000 3.299000 1 1
+pf_wp[1] ramread0_syn_238.b[0]
+
+Timing path: _al_n1_syn_2766.clk->ramread0_syn_238
+_al_n1_syn_2766.clk
+ramread0_syn_238
+891 0.406000 3.092000 3.498000 1 1
+u_core/uart_data[1] ramread0_syn_238.b[1]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (10.0MHz)                                 28.805ns      34.716MHz        0.480ns      3074        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+
