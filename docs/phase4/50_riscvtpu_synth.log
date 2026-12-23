@@ -1,0 +1,31 @@
+== sv2v (tpu_csr) ==
+   1260 行 Verilog-2001
+== yosys synth -top tpu_csr ==
+3.25. Printing statistics.
+   Number of cells:               4022
+     $_ANDNOT_                    1442
+     $_AND_                        139
+     $_DFFE_PN0P_                  369
+     $_DFF_PN0_                     96
+     $_MUX_                        224
+     $_NAND_                       240
+     $_NOR_                         66
+     $_NOT_                         55
+     $_ORNOT_                      113
+     $_OR_                         774
+     $_XNOR_                       156
+     $_XOR_                        348
+4. Printing statistics.
+   Number of cells:               4022
+     $_ANDNOT_                    1442
+     $_AND_                        139
+     $_DFFE_PN0P_                  369
+     $_DFF_PN0_                     96
+     $_MUX_                        224
+     $_NAND_                       240
+     $_NOR_                         66
+     $_NOT_                         55
+     $_ORNOT_                      113
+     $_OR_                         774
+     $_XNOR_                       156
+     $_XOR_                        348

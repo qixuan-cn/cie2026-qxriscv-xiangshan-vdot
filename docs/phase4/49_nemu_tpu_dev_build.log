@@ -1,0 +1,5 @@
+Makefile:40: You have set CONFIG_FLASH_IMG_PATH option, but the specified path '""' does not exist!
++ CC src/device/device.c
++ CC src/device/tpu.c
++ CC src/device/tpu_ref_model.c
++ g++ /home/dbqxxs/xsriscv/cieriscv/.tools/nemu/build/riscv64-nemu-interpreter

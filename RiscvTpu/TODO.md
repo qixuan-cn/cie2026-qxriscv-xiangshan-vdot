@@ -14,10 +14,11 @@
 | # | 事项 | 入口 | 状态 |
 |---|---|---|---|
 | 1 | T3a：emu 内挂载 TPU 设备并跑裸机驱动 | `patches/xiangshan-tpu-device.md` | 待决策后执行 |
-| 2 | NEMU：启用 `CONFIG_TPU_DEV=y` 完整构建并验证插件链接（当前只做 `-fsyntax-only`） | `.tools/nemu` + `patches/nemu-tpu-device.patch` | 未做 |
+| 2 | NEMU：启用 `CONFIG_TPU_DEV=y` 完整构建并验证插件链接 | `.tools/nemu` + `patches/nemu-tpu-device.patch` | **已完成（2026-12-23）**：`conf --syncconfig` 生成 auto.conf（`CONFIG_TPU_DEV=y`/`TPU_MMIO=0x40000000`），`tpu.c`+`tpu_ref_model.c` 编译链接成功；日志 `docs/phase4/49_nemu_tpu_dev_build.log` |
 | 3 | T3b：接 RTL 整机 difftest | 依赖 07 文 D8/D9 的 AXI-Lite/AXI master 壳 | 阻塞 |
 | 4 | D3（T1b）：程序级 FU difftest（连续 vdot 程序） | `tests/difftest/fu/`（含 fu_prog.py / run_fu_difftest.py / README） | **已完成**（2026-12-14）：3 配置 × 16 用例 ref/NEMU/emu 三层对拍 PASS；UART 基址按平台参数化；发现并记录 chain=4 背靠背写回竞争与 64 用例长循环两个香山集成边界 |
 | 5 | T4 可选：bank 冲突 / 双通道 DRAM 建模，用 `STALL_MEM` 出带宽与利用率结论 | `sim/tpu_mem_model.sv` | 未开始 |
+| 6 | **D15**：门级综合（sv2v → Yosys） | `scripts/synth.sh` | **部分**（2026-12-23）：装 sv2v v0.0.12，RTL 转换成功；`tpu_csr` 综合 4022 单元（4.4 s）；含 `tpu_mxu` 时 Yosys `read_verilog`/`proc` >5 min 跑不完（需长跑或商业工具） |
 
 ## 回归基线（改动前必须全绿）
 
