@@ -10,7 +10,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **A** | VDot 三模式自检（24 条向量，逐条 UART 打印 + LED 进度闪烁） | ✅ **上板通过**：`VDOT 24/24 OK`，RGB 白灯 |
-| **B** | **迷你 RISC-V 核 + vdot**（取指-译码-执行，真 vdot 编码，跑汇编程序） | 🔧 Verilator 仿真通过（程序输出与黄金模型一致），待上板 |
+| **B** | **迷你 RISC-V 核 + vdot**（取指-译码-执行，真 vdot 编码，跑汇编程序） | ✅ Verilator + TD + **实物上板通过**（串口 `00000198 FFFFFFEC 00000003 / OK`，证据 `docs/phase4/30_board_core_uart.log`） |
 | **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | 🔧 Verilator 仿真通过，待上板 |
 | **A+** | **交互式串口调试控制台**（终端里喂向量调 vdot：`V m vs1 vs2` → `R vd OK`） | 🔧 Verilator 仿真通过（3 模式 + H），待上板 |
 
@@ -157,7 +157,7 @@ Phase A/A+ 是“直接驱动 FU 的向量级调用”。Phase B 加一个**真�
 | 指令集 | RV32I 子集（LUI/AUIPC/JAL/JALR/BEQ..BGEU/LB,LBU,LW/SB,SW/ADDI..SLTU/EBREAK）+ RVV 子集 |
 | 向量指令 | **vdot.vv / vdot4x2.vv / vtdot.vv**（OP-V 0x57，funct3=000，vm=1，funct6=111111/111110/111101）+ **vle8.v**(0x07) / **vse8.v**(0x27) |
 | 寄存器 | x0..x31（32 bit）+ v0..v7（128 bit） |
-| 存储 | 0x0000_0000+ 程序 ROM（256 字）；0x0000_1000+ 数据 RAM（1 KB）；0x1000_0000 UART TX；0x1000_0004 halt |
+| 存储 | 0x0000_0000+ 程序 ROM（256 字）；0x0000_1000+ 数据 RAM（**64 B / 16 字**，上板修复后）；0x1000_0000 UART TX；0x1000_0004 halt |
 | 微架构 | 多周期：FETCH → EXEC → {LOAD, STORE, VISSUE, VWAIT(3), VLD, VST} → FETCH |
 
 测试程序 `vdot_core_prog.S`（62 字，patched binutils 汇编 `-march=rv32iv`）：
@@ -178,6 +178,28 @@ verilator --binary --timing -Wno-fatal -MAKEFLAGS "OPT=-O2" \
 输出与黄金模型一致（vdot=0x198，vdot4x2=0xFFFFFFEC，vtdot=3）。
 Yosys `synth_anlogic`：≈8.9K LUT 单元（≈12.5K LUT4 等效）/ 907 adder / 2600 FF ≈ EG4S20 的 64% LUT。
 上板：`gen_td_project.py --variant core`。
+
+### Phase B 上板实测（2026-12-23，✅ 通过）+ 一个 TD 专属坑
+
+**TD 首次综合失败**：`PHY-9011` 47480 LUT 超 slice 上限 9800（Yosys 估算才 ≈12.5K）。
+根因：1 KB 数据 RAM（异步读 + 字节写使能）**没被 TD 推断成 RAM**，展开成
+8192 FF + 每比特写使能译码（49671 AND / 12727 MUX）。VDot 本体仅 1313 LUT，正常。
+
+**最小修复**（`vdot_core.v`）：`DATA_WORDS` 256→16（程序只用 0x1000/0x1010/0x1020
+共 12 字）+ RAM 索引参数化 + ROM 地址位宽对齐。仿真回归输出不变。
+
+| 项 | 修复后 TD 实测 |
+|---|---|
+| 资源 | **16146 LUT（82.4%）/ 3278 FF / 12 DSP / 0 BRAM** |
+| 时序 | 最小周期 21.314 ns（≈46.9 MHz），TNS=0 |
+| JTAG | 21:00:09 下载校验通过（约 11 s），自动 POR 执行程序 |
+| UART | COM8 抓到 **31 字节**：`00000198 FFFFFFEC 00000003` + `OK`，与黄金模型逐位一致 |
+
+- 比特流 SHA256：`5F124169…9F873BA`（完整值见证据文件）。
+- 证据：`docs/phase4/27_td_core_flow.log` / `28_td_core_phy_area.rpt` /
+  `29_td_core_phy_timing.tsm` / `30_board_core_uart.log`（含首次失败与修复记录）。
+- 教训：**Yosys 估算不能替代 TD 实测**——两家工具 RAM 推断策略不同，
+  带字节使能的异步读 RAM 在 TD 里可能直接 FF 化。上板前必须跑一遍 TD 全流程。
 
 ## 3. 板级适配：PotatoPie V4.3（EG4S20NG88）
 

@@ -8,8 +8,13 @@
 //   * RVV 子集（真指令编码）：vdot.vv / vdot4x2.vv / vtdot.vv（OP-V 0x57，funct3=000，vm=1，
 //     funct6 = 111111 / 111110 / 111101）；vle8.v（0x07）/ vse8.v（0x27）
 //   * 向量寄存器 v0..v7（128 bit），标量寄存器 x0..x31
-//   * 存储器映射：0x0000_0000+ 程序 ROM；0x0000_1000+ 数据 RAM（1 KB）；
+//   * 存储器映射：0x0000_0000+ 程序 ROM；0x0000_1000+ 数据 RAM（64 B）；
 //                 0x1000_0000 UART TX（写低 8 位发一个字节）；0x1000_0004 halt
+//
+// 上板修复（2026-12-23）：DATA_WORDS 256→16。TD 5.6.4 把带字节使能的异步读
+//   RAM 展开成 FF 阵列（8192 FF + 每比特写使能译码 → 全片 47K LUT，超 9800
+//   slice 上限）。测试程序只用 0x1000/0x1010/0x1020 共 12 字，16 字足够；
+//   地址窗口仍为 0x1000..0x1FFF，超出 64 B 的地址按 64 B 回卷（别名）。
 //
 // 微架构：多周期（FETCH → EXEC → {LOAD, STORE, VISSUE, VWAIT, VLD, VST} → FETCH）。
 //=============================================================================
@@ -17,7 +22,7 @@
 
 module vdot_core #(
     parameter integer PROG_WORDS = 256,
-    parameter integer DATA_WORDS = 256
+    parameter integer DATA_WORDS = 16     // 64 B；改大时同步改 RAM_AW（见上板修复注）
 ) (
     input  wire        clk,
     input  wire        reset,
@@ -73,9 +78,12 @@ module vdot_core #(
   wire is_io  = (maddr[31:24] == 8'h10);
   wire is_ram = !is_io && (maddr[15:12] == 4'h1);
 
-  vdot_prog_rom u_rom (.addr(maddr[11:2]), .data(rom_word));
+  localparam integer RAM_AW = 4;                 // log2(DATA_WORDS)
+  wire [RAM_AW-1:0] ram_idx = maddr[RAM_AW+1:2]; // 字索引（64 B 窗口内回卷）
 
-  wire [31:0] ram_rdata = ram[maddr[11:2]];
+  vdot_prog_rom u_rom (.addr(maddr[9:2]), .data(rom_word));
+
+  wire [31:0] ram_rdata = ram[ram_idx];
   wire [31:0] mem_rdata = is_ram ? ram_rdata : rom_word;
 
   // ---------------------------------------------------------------- ALU
@@ -252,13 +260,13 @@ module vdot_core #(
             end
           end else if (is_ram) begin
             if (wsize == 2'd1) begin
-              ram[maddr[11:2]] <= wdata;
+              ram[ram_idx] <= wdata;
             end else begin
               case (maddr[1:0])
-                2'd0: ram[maddr[11:2]][7:0]   <= wdata[7:0];
-                2'd1: ram[maddr[11:2]][15:8]  <= wdata[7:0];
-                2'd2: ram[maddr[11:2]][23:16] <= wdata[7:0];
-                default: ram[maddr[11:2]][31:24] <= wdata[7:0];
+                2'd0: ram[ram_idx][7:0]   <= wdata[7:0];
+                2'd1: ram[ram_idx][15:8]  <= wdata[7:0];
+                2'd2: ram[ram_idx][23:16] <= wdata[7:0];
+                default: ram[ram_idx][31:24] <= wdata[7:0];
               endcase
             end
             pc <= pc + 32'd4; state <= S_FETCH;
@@ -299,10 +307,10 @@ module vdot_core #(
         // ------------------------------------------------------ vse8.v（4 个字）
         S_VST: begin
           case (wcnt)
-            3'd0: ram[maddr[11:2]] <= v[vd_i][31:0];
-            3'd1: ram[maddr[11:2]] <= v[vd_i][63:32];
-            3'd2: ram[maddr[11:2]] <= v[vd_i][95:64];
-            default: ram[maddr[11:2]] <= v[vd_i][127:96];
+            3'd0: ram[ram_idx] <= v[vd_i][31:0];
+            3'd1: ram[ram_idx] <= v[vd_i][63:32];
+            3'd2: ram[ram_idx] <= v[vd_i][95:64];
+            default: ram[ram_idx] <= v[vd_i][127:96];
           endcase
           if (wcnt == 3'd3) begin
             pc <= pc + 32'd4; state <= S_FETCH;

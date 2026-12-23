@@ -1,0 +1,66 @@
+standard
+***Report Model: vdot_soc_top Device: EG4S20NG88***
+
+IO Statistics
+#IO                         7
+  #input                    2
+  #output                   5
+  #inout                    0
+
+Utilization Statistics
+#lut                    16146   out of  19600   82.38%
+#reg                     3278   out of  19600   16.72%
+#le                     16189
+  #lut only             12911   out of  16189   79.75%
+  #reg only                43   out of  16189    0.27%
+  #lut&reg               3235   out of  16189   19.98%
+#dsp                       12   out of     29   41.38%
+#bram                       0   out of     64    0.00%
+  #bram9k                   0
+  #fifo9k                   0
+#bram32k                    0   out of     16    0.00%
+#pad                        7   out of     67   10.45%
+  #ireg                     0
+  #oreg                     2
+  #treg                     0
+#pll                        0   out of      4    0.00%
+#gclk                       0   out of     16    0.00%
+
+Clock Resource Statistics
+Index     ClockNet     Type               DriverType         Driver          Fanout
+#1        clk_dup_1    GCLK               io                 clk_syn_2.di    2632
+
+
+Detailed IO Report
+
+     Name       Direction    Location    IOStandard    DriveStrength    PullType    PackReg  
+     clk          INPUT        P11        LVCMOS33          N/A           NONE       NONE    
+   reset_n        INPUT        P83        LVCMOS33          N/A          PULLUP      NONE    
+     done        OUTPUT        P66        LVCMOS33           8            NONE       OREG    
+  led_rgb[2]     OUTPUT         P8        LVCMOS33           8            NONE       NONE    
+  led_rgb[1]     OUTPUT        P68        LVCMOS33           8            NONE       NONE    
+  led_rgb[0]     OUTPUT        P67        LVCMOS33           8            NONE       NONE    
+   uart_tx       OUTPUT         P3        LVCMOS33           8            NONE       OREG    
+
+Report Hierarchy Area:
++-----------------------------------------------------------------------------+
+|Instance  |Module       |le     |lut     |ripple  |seq     |bram    |dsp     |
++-----------------------------------------------------------------------------+
+|top       |vdot_soc_top |16189  |15801   |345     |3280    |0       |12      |
+|  u_core  |vdot_core    |16105  |15735   |327     |3238    |0       |12      |
+|    u_dut |VDot         |1989   |1737    |210     |408     |0       |12      |
+|  u_tx    |uart_tx      |54     |49      |5       |31      |0       |0       |
++-----------------------------------------------------------------------------+
+
+
+DataNet Average Fanout:
+
+   Index     Fanout    Nets   
+    #1         1       10083  
+    #2         2       1746   
+    #3         3        608   
+    #4         4        179   
+    #5        5-10     1882   
+    #6       11-50     1143   
+    #7       51-100     116   
+  Average     4.26            

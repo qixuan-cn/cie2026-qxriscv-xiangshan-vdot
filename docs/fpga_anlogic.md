@@ -137,7 +137,11 @@ python capture_uart.py        # -> VDOT 24/24 OK
 `docs/phase4/13_td_56_flow.log`（TD 全流程）、`14_td_56_phy_area.rpt`（TD 面积）、
 `15_td_56_phy_timing.tsm`（TD 时序摘要）、`16_board_bringup.log`（上板下载 + UART 抓取 + LED）、
 `17_board_uart_visual.log`（可视化版逐条 UART 全文）、`18_td_visual_flow.log` /
-`19_td_visual_phy_area.rpt` / `20_td_visual_phy_timing.tsm`（可视化版 TD 实测）。
+`19_td_visual_phy_area.rpt` / `20_td_visual_phy_timing.tsm`（可视化版 TD 实测）；
+`21~24`（MLP / 控制台 Yosys 综合 + 仿真）、`25_anlogic_core_synth.log` /
+`26_anlogic_core_tb.log`（Phase B 综合 + 仿真）、`27_td_core_flow.log` /
+`28_td_core_phy_area.rpt` / `29_td_core_phy_timing.tsm`（Phase B TD 实测，修复后）、
+`30_board_core_uart.log`（Phase B 上板下载 + UART + RAM 推断修复记录）。
 
 ## 7. 后续路线（`al_fpga` 分支）
 
@@ -301,16 +305,26 @@ Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder /
 | 顶层 | `vdot_soc_top.v`（POR + 核 + UART + LED） |
 | 程序 | `vdot_core_prog.S`（62 字，patched binutils `-march=rv32iv`）→ `build_core_prog.py` → `vdot_prog_rom.v` |
 | 实测 | Verilator：`00000198 FFFFFFEC 00000003` + `OK`，与黄金模型一致 |
-| 资源 | Yosys ≈8.9K LUT 单元（≈12.5K LUT4 等效）/ 907 adder / 2600 FF ≈ 64% EG4S20 LUT |
-| 上板 | `gen_td_project.py --variant core` |
+| 资源 | Yosys ≈8.9K LUT 单元（≈12.5K LUT4 等效）；**TD 实测 16146 LUT(82.4%) / 3278 FF / 12 DSP**（修复后，见下） |
+| 上板 | ✅ **已上板通过（2026-12-23 21:00）**：JTAG 下载后串口 31 字节 `00000198 FFFFFFEC 00000003` + `OK`，与黄金模型逐位一致（证据 `30_board_core_uart.log`） |
 
-**意义**：vdot 从“FU 自检”走到“真的作为指令被取指-译码-执行”。
+**上板调试（TD 与 Yosys 的 RAM 推断差异）**：首次 TD 综合报 `PHY-9011`——
+47480 LUT 超 slice 上限 9800（Yosys 估算仅 ≈12.5K）。根因：1 KB 数据 RAM
+（异步读 + 字节写使能）被 TD 展开成 8192 FF + 写使能译码，而非推断成 RAM。
+最小修复：`DATA_WORDS` 256→16（程序只用 12 字）+ 索引参数化 + ROM 地址位宽对齐；
+仿真回归输出不变，TD 重跑 16146 LUT / 最小周期 21.314 ns（≈46.9 MHz）/ TNS=0。
+证据：`27_td_core_flow.log` / `28_td_core_phy_area.rpt` / `29_td_core_phy_timing.tsm` /
+`30_board_core_uart.log`（含首次失败报错与修复记录）。
+
+**意义**：vdot 从“FU 自检”走到“真的作为指令被取指-译码-执行”，且已在实物硅片上验证。
 
 ## 8. 诚实边界
 
-- **已上板验证通过**（2026-12-23，PotatoPie V4.3）：白灯 + 串口 `VDOT 24/24 OK`
+- **已上板验证通过**（2026-12-23，PotatoPie V4.3）：Phase A 白灯 + 串口 `VDOT 24/24 OK`
   （证据 `16_board_bringup.log`）；可视化升级版逐条 24/24 PASS 实时抓取
-  （证据 `17_board_uart_visual.log`）。此前「本机无板卡」的边界已解除。
+  （证据 `17_board_uart_visual.log`）；**Phase B 迷你核**取指-译码-执行 vdot，
+  串口 `00000198 FFFFFFEC 00000003` + `OK`（证据 `30_board_core_uart.log`）。
+  此前「本机无板卡」的边界已解除。
 - KEY1 复位重跑（白→蓝→白）尚未单独目视确认；JTAG 配置易失，SPI Flash 常驻未烧。
 - 资源/时序已有 **TD 实测**（§7.6）；Yosys 数字仅作对照估算。
 - 器件参数来自安路官网选型表（2026-12-22 抓取），以官方最新手册为准。
