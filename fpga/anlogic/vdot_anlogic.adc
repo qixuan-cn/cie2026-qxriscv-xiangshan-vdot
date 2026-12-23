@@ -1,0 +1,16 @@
+# PotatoPie V4.3（安路 EG4S20NG88，QFN88）管脚约束 —— vdot_anlogic_top
+# 来源：板卡资料 ar/PotatoPie V4.0（入门教程 test.adc、RISC-V 例程 potatoPieV4.adc）
+#
+#   clk      P11  板载 10 MHz 晶振
+#   reset_n  P83  KEY1（低有效按键，按下=0；本设计内部还有上电自动复位，可不接）
+#   uart_tx  P3   CH340 USB-UART（板载，115200 8N1）
+#   led_rgb  P67(R) / P68(G) / P8(B)  RGB 状态灯
+#   done     P66  GPIO_A[0]（排针，可接示波器/LED）
+
+set_pin_assignment { clk }       { LOCATION = P11; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment { reset_n }   { LOCATION = P83; IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }
+set_pin_assignment { uart_tx }   { LOCATION = P3;  IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { led_rgb[0] } { LOCATION = P67; IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { led_rgb[1] } { LOCATION = P68; IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { led_rgb[2] } { LOCATION = P8;  IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { done }      { LOCATION = P66; IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }

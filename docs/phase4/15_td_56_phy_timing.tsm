@@ -1,0 +1,183 @@
+eagle_s20
+13 691 23 493 2212 197522 0 0
+90.384 0.314 vdot_anlogic_top eagle_s20 EG4S20NG88 Detail NA 7 1
+clock: clk
+13 197522 2212 2
+Setup check
+23 3
+Endpoint: msg[0]_b5[2]_syn_10
+23 90.384000 359 3
+Timing path: reg6_syn_58.clk->msg[0]_b5[2]_syn_10
+reg6_syn_58.clk
+msg[0]_b5[2]_syn_10
+25 90.384000 103.541000 13.157000 7 7
+pass_cnt[5] lt0_syn_40.b[0]
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[2] reg5_syn_164.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] msg[0]_b5[2]_syn_10.c[0]
+
+Timing path: reg6_syn_55.clk->msg[0]_b5[2]_syn_10
+reg6_syn_55.clk
+msg[0]_b5[2]_syn_10
+75 90.435000 103.541000 13.106000 8 8
+pass_cnt[3] lt0_syn_37.b[0]
+lt0_syn_10 lt0_syn_40.fci
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[2] reg5_syn_164.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] msg[0]_b5[2]_syn_10.c[0]
+
+Timing path: reg6_syn_58.clk->msg[0]_b5[2]_syn_10
+reg6_syn_58.clk
+msg[0]_b5[2]_syn_10
+127 90.499000 103.541000 13.042000 8 8
+pass_cnt[5] lt0_syn_40.b[0]
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[1] reg5_syn_161.b[1]
+pass_cnt[1]_syn_41 reg5_syn_164.fci
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] msg[0]_b5[2]_syn_10.c[0]
+
+
+Endpoint: reg5_syn_184
+179 90.432000 263 3
+Timing path: reg6_syn_58.clk->reg5_syn_184
+reg6_syn_58.clk
+reg5_syn_184
+181 90.432000 103.541000 13.109000 7 7
+pass_cnt[5] lt0_syn_40.b[0]
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[2] reg5_syn_164.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] reg5_syn_184.b[0]
+
+Timing path: reg6_syn_55.clk->reg5_syn_184
+reg6_syn_55.clk
+reg5_syn_184
+231 90.483000 103.541000 13.058000 8 8
+pass_cnt[3] lt0_syn_37.b[0]
+lt0_syn_10 lt0_syn_40.fci
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[2] reg5_syn_164.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] reg5_syn_184.b[0]
+
+Timing path: reg6_syn_58.clk->reg5_syn_184
+reg6_syn_58.clk
+reg5_syn_184
+283 90.547000 103.541000 12.994000 8 8
+pass_cnt[5] lt0_syn_40.b[0]
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[1] reg5_syn_161.b[1]
+pass_cnt[1]_syn_41 reg5_syn_164.fci
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] reg5_syn_184.b[0]
+
+
+Endpoint: reg5_syn_184
+335 90.452000 168 3
+Timing path: reg6_syn_58.clk->reg5_syn_184
+reg6_syn_58.clk
+reg5_syn_184
+337 90.452000 103.541000 13.089000 7 7
+pass_cnt[5] lt0_syn_40.b[0]
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[2] reg5_syn_164.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] reg5_syn_184.d[1]
+
+Timing path: reg6_syn_55.clk->reg5_syn_184
+reg6_syn_55.clk
+reg5_syn_184
+387 90.503000 103.541000 13.038000 8 8
+pass_cnt[3] lt0_syn_37.b[0]
+lt0_syn_10 lt0_syn_40.fci
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[2] reg5_syn_164.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] reg5_syn_184.d[1]
+
+Timing path: reg6_syn_58.clk->reg5_syn_184
+reg6_syn_58.clk
+reg5_syn_184
+439 90.567000 103.541000 12.974000 8 8
+pass_cnt[5] lt0_syn_40.b[0]
+lt0_syn_14 reg5_syn_159.fci
+pass_tens_n1 reg5_syn_187.c[0]
+pass_tens[0] mult0_syn_3.a[0]
+pass_ones_b[1] reg5_syn_161.b[1]
+pass_cnt[1]_syn_41 reg5_syn_164.fci
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_69.fci
+pass_cnt[1]_syn_2[4] reg5_syn_184.d[1]
+
+
+
+Hold check
+491 3
+Endpoint: u_dut/reg5_syn_17
+493 0.314000 1 1
+Timing path: u_dut/reg1_syn_290.clk->u_dut/reg5_syn_17
+u_dut/reg1_syn_290.clk
+u_dut/reg5_syn_17
+495 0.314000 3.040000 3.354000 0 1
+u_dut/s1_mode[0] u_dut/reg5_syn_17.mi[1]
+
+
+Endpoint: u_dut/reg7_syn_66
+533 0.430000 1 1
+Timing path: u_dut/s2_write_reg_syn_8.clk->u_dut/reg7_syn_66
+u_dut/s2_write_reg_syn_8.clk
+u_dut/reg7_syn_66
+535 0.430000 3.040000 3.470000 0 1
+u_dut/s2_write u_dut/reg7_syn_66.mi[0]
+
+
+Endpoint: u_dut/reg1_syn_303
+573 0.460000 3 3
+Timing path: u_dut/reg7_syn_66.clk->u_dut/reg1_syn_303
+u_dut/reg7_syn_66.clk
+u_dut/reg1_syn_303
+575 0.460000 3.040000 3.500000 1 1
+u_dut/s2_r1[3] u_dut/reg1_syn_303.c[1]
+
+Timing path: u_dut/reg5_syn_15.clk->u_dut/reg1_syn_303
+u_dut/reg5_syn_15.clk
+u_dut/reg1_syn_303
+613 0.821000 3.040000 3.861000 1 1
+u_dut/s2_mode[1] u_dut/reg1_syn_303.b[1]
+
+Timing path: u_dut/reg5_syn_17.clk->u_dut/reg1_syn_303
+u_dut/reg5_syn_17.clk
+u_dut/reg1_syn_303
+651 0.877000 3.040000 3.917000 1 1
+u_dut/s2_mode[0] u_dut/reg1_syn_303.d[1]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (10.0MHz)                                  9.616ns     103.993MHz        0.480ns       361        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+

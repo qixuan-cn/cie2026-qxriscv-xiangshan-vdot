@@ -1,0 +1,66 @@
+standard
+***Report Model: vdot_anlogic_top Device: EG4S20NG88***
+
+IO Statistics
+#IO                         7
+  #input                    2
+  #output                   5
+  #inout                    0
+
+Utilization Statistics
+#lut                     1121   out of  19600    5.72%
+#reg                      594   out of  19600    3.03%
+#le                      1232
+  #lut only               638   out of   1232   51.79%
+  #reg only               111   out of   1232    9.01%
+  #lut&reg                483   out of   1232   39.20%
+#dsp                       13   out of     29   44.83%
+#bram                       0   out of     64    0.00%
+  #bram9k                   0
+  #fifo9k                   0
+#bram32k                    0   out of     16    0.00%
+#pad                        7   out of     67   10.45%
+  #ireg                     0
+  #oreg                     1
+  #treg                     0
+#pll                        0   out of      4    0.00%
+#gclk                       0   out of     16    0.00%
+
+Clock Resource Statistics
+Index     ClockNet     Type               DriverType         Driver          Fanout
+#1        clk_dup_1    GCLK               io                 clk_syn_2.di    361
+
+
+Detailed IO Report
+
+     Name       Direction    Location    IOStandard    DriveStrength    PullType    PackReg  
+     clk          INPUT        P11        LVCMOS33          N/A           NONE       NONE    
+    reset         INPUT        P83        LVCMOS33          N/A          PULLUP      NONE    
+     done        OUTPUT        P66        LVCMOS33           8            NONE       NONE    
+  led_rgb[2]     OUTPUT         P8        LVCMOS33           8            NONE       NONE    
+  led_rgb[1]     OUTPUT        P68        LVCMOS33           8            NONE       NONE    
+  led_rgb[0]     OUTPUT        P67        LVCMOS33           8            NONE       NONE    
+   uart_tx       OUTPUT         P3        LVCMOS33           8            NONE       OREG    
+
+Report Hierarchy Area:
++--------------------------------------------------------------------------------+
+|Instance |Module           |le     |lut     |ripple  |seq     |bram    |dsp     |
++--------------------------------------------------------------------------------+
+|top      |vdot_anlogic_top |1232   |905     |216     |595     |0       |13      |
+|  u_dut  |VDot             |812    |526     |183     |357     |0       |12      |
+|  u_rom  |vdot_rom         |28     |28      |0       |2       |0       |0       |
+|  u_uart |uart_tx          |58     |52      |5       |30      |0       |0       |
++--------------------------------------------------------------------------------+
+
+
+DataNet Average Fanout:
+
+   Index     Fanout    Nets  
+    #1         1       1443  
+    #2         2       193   
+    #3         3        37   
+    #4         4        51   
+    #5        5-10     101   
+    #6       11-50      76   
+    #7       51-100     1    
+  Average     2.58           
