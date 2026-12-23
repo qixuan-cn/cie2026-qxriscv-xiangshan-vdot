@@ -3,6 +3,8 @@
 > 分支：`al_fpga`（从 `main` 的 `ff3bc2a` 拉出，2026-12-22）。
 > 器件参数来源：安路科技官网选型表（`anlogic.com/product/fpga/saleagle`，2026-12-22 抓取）。
 > 资源数字来源：Yosys 0.52 `synth_anlogic`（本机实跑，日志 `docs/phase4/11_anlogic_synth.log`）。
+> **TD 实测来源：本机 TD 5.6.4_Release_97.693 全流程实跑（2026-12-23），
+> 日志 `docs/phase4/13_td_56_flow.log`、面积 `14_td_56_phy_area.rpt`、时序 `15_td_56_phy_timing.tsm`。**
 
 ## 1. 结论
 
@@ -10,7 +12,7 @@
 
 | 目标 | 结论 | 依据 |
 |---|---|---|
-| **VDot FU 独立实物验证** | ✅ **可行** | 全顶层 ≈ 4.0K LUT4 / 781 FF / 8 DSP，占 EG4S20 的 20% / 4% / 28% |
+| **VDot FU 独立实物验证** | ✅ **可行，TD 已跑通比特流** | TD 5.6.4 实测：1121 LUT / 594 FF / 13 DSP，占 EG4S20 的 5.7% / 3% / 45%；只差上板 |
 | **精简版 RiscvTpu tile 引擎** | ⚠️ 可行但需裁剪 | MXU 8 列 → 128 MAC 需 128 DSP（EG4S20 只有 29）；TMEM+ACT 1536 Kbit > eRAM 1088 Kbit |
 | **完整 RiscvTpu V1 / V1.5 / V2** | ❌ 不可行 | DSP / eRAM / IO 都不够，V1.5 的 DMA/L2/PCIe 外壳更大 |
 | **LLM：Qwen2.5-0.5B** | ❌ 不可行 | 权重 943 MiB；低端 FPGA 无外部 DDR，片上 eRAM 1 Mbit、内置 SDRAM 8 MB |
@@ -43,8 +45,13 @@ EAGLE 4（“猎鹰”）系列；另有更低端的 ELF（SALELF 2/3/5：1.5K�
 | 其他 | GPIO_A[0..7] = P66/P87/P67/P13/P14/P16/P39/P38；I2C P57/P62 | `potatoPieV4.adc` |
 | 例程 | LED/按键/蜂鸣器/OLED/SPI LCD/七段数码管/UART 回环/SDRAM/HDMI/LVDS/OV5640/... + **RISC-V（VexRiscv）例程** | `实验教程例程源码/` |
 
-**结论：EG4S20NG88 可以跑本分支的 Phase A**（顶层 ≈ 3.3K LUT4 / 781 FF / 8 DSP，占 17% / 4% / 28%）。
+**结论：EG4S20NG88 可以跑本分支的 Phase A**（Yosys 估算 ≈ 3.3K LUT4 / 781 FF / 8 DSP；
+**TD 5.6.4 实测仅 1121 LUT / 594 FF / 13 DSP，见 §7.6**）。
 只做 VDot 自检时不需要 SDRAM；Phase C 的小模型 LLM 才需要。
+
+> 注：表中 JTAG 管脚（P4/P5/P10/P12）来自板卡例程 ADC 注释；TD 5.6.4 器件表里
+> QFN88 的 JTAG 专用脚是 TDI/TMS/TCK/TDO = P25/P22/P26/P21。本工程 ADC 未约束 JTAG，
+> 下载走 TD Programmer 默认 JTAG 即可，不受影响。
 
 > **推荐器件**：`EG4S20CG324`（唯一内置 SDRAM 的型号，做 LLM 小模型演示时需要它）。
 > 如果只做 VDot FU 验证，`EG4X15BG256` 也够。
@@ -73,9 +80,9 @@ TD 会映射到 M18×18。）
 | 环节 | 工具 | 状态 |
 |---|---|---|
 | 综合 | Yosys 0.52 `synth_anlogic` | ✅ 本机已跑通（VDot 与顶层） |
-| 布局布线 + 比特流 | 安路 TD（TangDynasty，厂商 EDA） | ⚠️ 本机未安装，需用户装（Windows/Linux 版） |
+| 布局布线 + 比特流 | 安路 TD（TangDynasty，厂商 EDA） | ✅ **本机 TD 5.6.4 已跑通全流程**（综合→P&R→时序→比特流，见 §7.6） |
 | 仿真 | Verilator 5.034 | ✅ 自检平台已跑通（UART 打印 `VDOT 24/24 OK`） |
-| 下载 | TD Programmer / 板载 USB-JTAG | — |
+| 下载 | TD Programmer / 板载 USB-JTAG | ⏳ 比特流已生成，待上板 |
 
 **已知限制**：Yosys 的 SystemVerilog 前端**不能**解析 RiscvTpu 的 RTL
 （`return` 式 function、`4'(...)` 等，见 `RiscvTpu/docs/06` D15）→ 上 FPGA 前需要
@@ -91,7 +98,11 @@ fpga/anlogic/
 ├── vdot_anlogic_top.v    顶层：VDot + ROM + UART + 自检 FSM
 ├── tb_vdot_anlogic.v     Verilator 自检（收 UART，期望 "VDOT 24/24 OK"）
 ├── synth_anlogic.ys      Yosys 综合脚本（JSON/EDIF + 资源报告）
-└── vdot_anlogic.adc      管脚约束模板
+├── vdot_anlogic.adc      管脚约束（PotatoPie V4.3 已填好）
+├── vdot_anlogic.sdc      时钟约束（10 MHz）
+├── gen_td_project.py     生成 TD 工程副本（VDot.sv + program_b=gpio 工程）
+├── build_td.tcl          TD 全流程脚本（综合→P&R→比特流，TD 5.6.4 实测）
+└── vdot_td.al            TD 工程模板（含 program_b=gpio 器件设置）
 ```
 
 顶层行为：复位后逐条发 24 条向量（三模式 + 边界），等 3 拍取 `out_vd` 与 ROM 期望值比较，
@@ -110,15 +121,21 @@ python3 fpga/anlogic/gen_rom.py
 ./build/anlogic_tb/Vtb        # -> VDOT 24/24 OK
 # 3) 安路综合（Yosys）
 cd fpga/anlogic && ../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
+# 4) 安路 TD 全流程（需本机装 TD 5.6；Windows）
+python3 fpga/anlogic/gen_td_project.py
+cd build/td_anlogic
+"C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" build_td.tcl
 ```
 
-日志：`docs/phase4/11_anlogic_synth.log`（综合）、`docs/phase4/12_anlogic_tb.log`（仿真）。
+日志：`docs/phase4/11_anlogic_synth.log`（Yosys 综合）、`docs/phase4/12_anlogic_tb.log`（仿真）、
+`docs/phase4/13_td_56_flow.log`（TD 全流程）、`14_td_56_phy_area.rpt`（TD 面积）、
+`15_td_56_phy_timing.tsm`（TD 时序摘要）。
 
 ## 7. 后续路线（`al_fpga` 分支）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **A** | VDot FU 独立实物验证（UART 自检） | ✅ 综合 + 仿真通过，等上板 |
+| **A** | VDot FU 独立实物验证（UART 自检） | ✅ 综合 + 仿真 + **TD 比特流**通过，等上板 |
 | **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 需先转 Verilog-2001 |
 | **C** | 小模型 LLM 演示（≤8 MB 权重，SDRAM/SPI Flash 存权重，vdot GEMV） | ⏳ |
 
@@ -140,10 +157,53 @@ cd fpga/anlogic && ../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
 约束文件：`fpga/anlogic/vdot_anlogic.adc`（管脚）+ `fpga/anlogic/vdot_anlogic.sdc`（时钟）。
 只需 7 个引脚。
 
+## 7.6 TD 5.6.4 实测（2026-12-23，本机跑通全流程）
+
+用本机 **TD 5.6.4_Release_97.693**（与板卡例程同版本）把 Phase A 工程实际跑通了
+**综合 → 布局布线 → 时序分析 → 比特流**。结论：**不能「零改动」直接综合，但差得很近**，
+需要 3 处修正（都已固化进 `gen_td_project.py` / `vdot_td.al`，只改构建副本、不动仓库源文件）：
+
+| # | 问题 | 现象 | 修正 |
+|---|---|---|---|
+| 1 | `VDot.v` 是 SystemVerilog | TD 默认按 Verilog-2000 解析，`signed` 数组 / `+:` / `for(int)` 报语法错 | 副本改名 `VDot.sv`，按 `System_Verilog` 分组加入 |
+| 2 | TD 的 SV 前端限制 | `` `default_nettype none `` 下 `input logic` 报 "net type must be explicitly specified" | 输入端口 `input logic` → `input wire`（仅端口声明，语义不变） |
+| 3 | ADC 管脚冲突 | `led_rgb[0]` 的 **P67 默认是 PROGRAM_B 专用引脚**，`read_adc` 报 USR-8027 | 工程 Device_Settings 设 `program_b=gpio`（与板卡例程 `test.al` 一致） |
+
+其余文件（`vdot_rom.v` / `uart_tx.v` / `vdot_anlogic_top.v` / `.sdc`）都是干净 Verilog-2001，
+TD 直接接受；10 MHz 约束、7 个管脚全部通过。
+
+**实测资源 / 时序（EG4S20NG88，布局布线后）**：
+
+| 资源 | 用量 | 占比 |
+|---|---|---|
+| LUT | 1121 / 19600 | **5.7%** |
+| REG | 594 / 19600 | 3.0% |
+| DSP | 13 / 29 | 44.8%（VDot 占 12） |
+| BRAM | 0 | 0% |
+| IO | 7 / 67 | 10.4% |
+
+- 时序：10 MHz 约束下最差 setup 路径 **9.62 ns**（在顶层消息格式化逻辑，不在 VDot 内），
+  TNS=0，工具报最小周期 9.616 ns（≈104 MHz），余量巨大。
+- 比特流已生成：`build/td_anlogic/vdot_td_Runs/phy_1/vdot_td.bit`（约 615 KB）。
+- 资源比 Yosys 估算（≈3.3K LUT4 等效）小很多：TD 把乘法器映射进了 DSP。
+
+**复跑**：`python3 fpga/anlogic/gen_td_project.py` → `cd build/td_anlogic` →
+`td_commands_prompt.exe build_td.tcl`（详见 `fpga/anlogic/README.md` §4）。
+
+**TD 5.6.4 脚本化的坑**（`build_td.tcl` 头部有详注）：
+- `open_project` 用相对路径（绝对路径报 "does not exist"）；必须 cd 到工程目录。
+- `launch_runs` 前先 `import_device`，否则生成的 run 脚本器件参数为空、综合失败。
+- **不要用 `reset_runs`**：会让 run 结束后产物（db/报告）被清理，只剩比特流。
+- run 已完成时直接 `launch_runs` 报 "Runs need to be reset first"；在 `open_project`
+  **之前**删除 `vdot_td_Runs` 目录即可让 TD 按全新工程重跑且保留全部产物。
+- TD 里封装名是 **QFN88**（`import_device eagle_s20.db -package QFN88`）；NG88 是订购型号。
+- 「Yosys 出 EDIF 交给 TD」在 TD 5.6 不成立：TD 吃门级 **Verilog 网表**，不是 EDIF。
+
 ## 8. 诚实边界
 
-- **尚未上板**：本机没有安路板卡、未装 TD，目前只做到「综合 + Verilator 仿真通过」。
-- 资源数字是 Yosys 估算（不含 TD 的优化/打包），最终以 TD 报告为准。
+- **尚未上板**：本机没有安路板卡，目前做到「Yosys 综合 + Verilator 仿真 + TD 5.6.4
+  综合/布局布线/比特流」；串口 `VDOT 24/24 OK` 与 LED 行为仍需实物确认。
+- 资源/时序已有 **TD 实测**（§7.6）；Yosys 数字仅作对照估算。
 - 器件参数来自安路官网选型表（2026-12-22 抓取），以官方最新手册为准。
 - LLM 只有 ≤8 MB 权重的小模型可行；Qwen2.5-0.5B 不行。
 - 吞吐是量级估算，不是实测。
