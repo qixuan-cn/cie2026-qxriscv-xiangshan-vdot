@@ -195,6 +195,9 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-23 | **`al_fpga` 再次合入 `main`**（merge `512e5cc`）：Phase B 可视化逐条 trace 直播、A+ 控制台 / C MLP / B 迷你核 全部上板通过、SPI Flash 常驻（Puya P25Q16H，上电自动运行，与 JTAG 版逐字节一致）；证据 `docs/phase4/26..48` |
+| 2026-12-23 | 安路 FPGA 上板：**Phase A 通过**（串口 `VDOT 24/24 OK` + RGB 白灯，TD 1864 LUT 9.5%）；审视修了两个极性错误（KEY1 低有效 `reset_n`、RGB 共阳低电平点亮）；**A+** 交互式串口控制台（`V m vs1 vs2` → `R vd OK/IL`，实物 24/24 PASS）；**C** 2 层 MLP 推理上板（76 B 与黄金模型逐位一致）；**B** 迷你 RISC-V 核上板（`00000198 FFFFFFEC 00000003 / OK`，修复 TD RAM 推断爆炸：DATA_WORDS 256→16）；**SPI Flash 常驻**（`flash_td.tcl`，断电重上电自动运行） |
+| 2026-12-22 | 拉 `al_fpga` 分支做安路低端 FPGA 实物验证（T3.43）：可行性分析 `docs/fpga_anlogic.md`（EG4S20 选型/资源/工具链/LLM 规模）、板卡 PotatoPie V4.3（EG4S20NG88）适配、`fpga/anlogic/` 工程（VDot+ROM+UART 自检、TD 工程/下载/抓串口脚本） |
 | 2026-12-22 | VDot 形式化验证（T3.42）：新增 `formal/vdot_formal.v`（组合参考模型 + 3 拍对齐 + 性质 p1..p7）与 `scripts/formal_vdot.sh`；Yosys 0.52 `sat -seq 4 -tempinduct -set-init-zero` 在 induction length 3 证明成功（无界，覆盖所有输入/所有时刻）；变异测试改错参考模型 12 s 报 FAIL（非空真）；文档 `docs/formal_vdot.md` + README 三处同步；日志 `docs/phase4/10_formal_vdot.log` |
 | 2026-12-22 | 打 tag **v2.1.0**（annotated，指向 `3c0e145`）：自 v2.0.0 起的增量 = vdotlang Python 层（四后端、运行期循环、动态形状、quantize 降级、批量回读、tile 级 SPMD）；README §版本锁定 同步 |
 | 2026-12-22 | 整理全量测试报告 `ar/33_详细测试报告_全量用例.md`：24 个套件（单元 3047、协同 3032、FU difftest 48×2、压力 1,050,000、spike 3032、GNU as、LLVM/Clang 五项、vdotlang 28 + tpu 7、算子库 50、emu 9、RiscvTpu 87 + 14 + 7、CI 3 job），逐项用例清单 + 失败修复记录 + 诚实边界 + 复跑入口 |
