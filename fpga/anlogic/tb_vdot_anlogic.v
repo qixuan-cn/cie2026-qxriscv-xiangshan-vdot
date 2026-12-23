@@ -10,7 +10,7 @@ module tb_vdot_anlogic;
   localparam integer DIV = 4;
 
   reg  clk   = 1'b0;
-  reg  reset = 1'b1;
+  reg  reset_n = 1'b0;   // 低有效：先拉低复位
   wire uart_tx;
   wire [2:0] led_rgb;
   wire done;
@@ -18,7 +18,7 @@ module tb_vdot_anlogic;
   always #5 clk = ~clk;          // 100 MHz 仿真时钟（时间单位仅用于仿真）
 
   vdot_anlogic_top #(.DIV(DIV), .N_VEC(24)) dut (
-      .clk(clk), .reset(reset), .uart_tx(uart_tx), .led_rgb(led_rgb), .done(done)
+      .clk(clk), .reset_n(reset_n), .uart_tx(uart_tx), .led_rgb(led_rgb), .done(done)
   );
 
   // ------------------------------------------------------------ UART 接收
@@ -32,7 +32,7 @@ module tb_vdot_anlogic;
 
   always @(posedge clk) begin
     rx_valid <= 1'b0;
-    if (reset) st <= 2'd0;
+    if (!reset_n) st <= 2'd0;
     case (st)
       2'd0: begin
         if (!uart_tx) begin st <= 2'd1; cnt <= 16'd0; end
@@ -73,11 +73,11 @@ module tb_vdot_anlogic;
 
   // ------------------------------------------------------------- 主流程
   integer cycles = 0;
-  always @(posedge clk) if (!reset) cycles <= cycles + 1;
+  always @(posedge clk) if (reset_n) cycles <= cycles + 1;
 
   initial begin
     repeat (5) @(posedge clk);
-    reset = 1'b0;
+    reset_n = 1'b1;
     wait (done === 1'b1);
     repeat (DIV * 10 * 2) @(posedge clk);   // 等最后一个字符发完
     $display("\n[tb] done=1  led_rgb=%03b  nchar=%0d  cycles=%0d", led_rgb, nchar, cycles);

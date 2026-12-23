@@ -49,7 +49,7 @@ cd fpga/anlogic
 2. 新建工程，器件选 `EG4S20CG324`（或实际板载型号，如 PotatoPie 的 `EG4S20NG88`）。
 3. 添加文件：`rtl/verilog/VDot.v`、`vdot_rom.v`、`uart_tx.v`、`vdot_anlogic_top.v`，
    顶层 `vdot_anlogic_top`。**`VDot.v` 必须按 SystemVerilog 文件类型加入**（见 §4）。
-4. 添加约束 `vdot_anlogic.adc`（**按实际板卡填管脚**：clk / reset / uart_tx / led / done）。
+4. 添加约束 `vdot_anlogic.adc`（clk / reset_n / uart_tx / led_rgb / done，已按 PotatoPie V4.3 填好）。
 5. 设置 `DIV = CLK_HZ / BAUD`（默认 434 = 50 MHz / 115200；PotatoPie 10 MHz 用 87）。
 6. 综合 → 布局布线 → 生成比特流 → 用 TD Programmer 下载。
 7. 串口（115200 8N1）应看到 `VDOT 24/24 OK`。
@@ -65,9 +65,9 @@ cd fpga/anlogic
 | 设计端口 | 板卡引脚 | 说明 |
 |---|---|---|
 | clk | **P11** | 10 MHz 晶振 → DIV = 87（10e6/115200，误差 0.23%） |
-| reset | **P83**（KEY1） | 低有效按键；顶层有上电自动复位，可不接 |
+| reset_n | **P83**（KEY1） | **低有效**（按下=0，SW1→GND+上拉）；顶层有上电自动复位，可不接 |
 | uart_tx | **P3** | CH340 USB-UART，115200 8N1（板载 USB 口即虚拟串口） |
-| led_rgb[0..2] | **P67 / P68 / P8** | R/G/B：蓝=运行中，白=通过，红=失败 |
+| led_rgb[0..2] | **P67 / P68 / P8** | R/G/B，**共阳→低电平点亮**：蓝=运行中，白=通过，红=失败 |
 | done | **P66** | GPIO_A[0] 排针 |
 
 - 约束：vdot_anlogic.adc（管脚）、vdot_anlogic.sdc（10 MHz 时钟）。

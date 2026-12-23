@@ -17,7 +17,7 @@ module vdot_anlogic_top #(
     parameter integer N_VEC = 24
 ) (
     input  wire       clk,
-    input  wire       reset,        // 外部复位（可接按键；不接可悬空=0，内部有上电自动复位）
+    input  wire       reset_n,      // 板载 KEY1(P83)：低有效（按下=0）；不接可悬空（上拉=1）
     output wire       uart_tx,
     output wire [2:0] led_rgb,   // RGB 状态灯：蓝=运行，白=通过，红=失败
     output wire       done
@@ -35,7 +35,8 @@ module vdot_anlogic_top #(
       por_rst <= 1'b0;
     end
   end
-  wire rst = reset | por_rst;
+  // 注意：板载 KEY1 是低有效（SW1→GND + 上拉），这里取反；内部还有上电自动复位
+  wire rst = ~reset_n | por_rst;
 
   // ------------------------------------------------------------ 测试向量 ROM
   reg  [4:0]   rom_addr;
@@ -100,7 +101,9 @@ module vdot_anlogic_top #(
 
   assign done = (state == S_DONE);
   // RGB 状态灯：运行中=蓝(001)，通过=白(111)，失败=红(100)
-  assign led_rgb = (state == S_DONE) ? (all_ok ? 3'b111 : 3'b100) : 3'b001;
+  // RGB 灯共阳（3V3→LED→电阻→管脚）：**低电平点亮**，所以这里取反
+  wire [2:0] led_on = (state == S_DONE) ? (all_ok ? 3'b111 : 3'b100) : 3'b001;
+  assign led_rgb = ~led_on;
 
   integer k;
   always @(posedge clk) begin
