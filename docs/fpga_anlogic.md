@@ -5,6 +5,8 @@
 > 资源数字来源：Yosys 0.52 `synth_anlogic`（本机实跑，日志 `docs/phase4/11_anlogic_synth.log`）。
 > **TD 实测来源：本机 TD 5.6.4_Release_97.693 全流程实跑（2026-12-23），
 > 日志 `docs/phase4/13_td_56_flow.log`、面积 `14_td_56_phy_area.rpt`、时序 `15_td_56_phy_timing.tsm`。**
+> **上板实测来源：PotatoPie V4.3 实物（2026-12-23），AL-Link JTAG 下载 + CH340 串口抓取，
+> 证据 `docs/phase4/16_board_bringup.log`（白灯 + `VDOT 24/24 OK`）。**
 
 ## 1. 结论
 
@@ -12,7 +14,7 @@
 
 | 目标 | 结论 | 依据 |
 |---|---|---|
-| **VDot FU 独立实物验证** | ✅ **可行，TD 已跑通比特流** | TD 5.6.4 实测：1121 LUT / 594 FF / 13 DSP，占 EG4S20 的 5.7% / 3% / 45%；只差上板 |
+| **VDot FU 独立实物验证** | ✅ **已上板通过（24/24）** | TD 5.6.4 实测：1121 LUT / 594 FF / 13 DSP；实物白灯 + 串口 `VDOT 24/24 OK`（§7.7） |
 | **精简版 RiscvTpu tile 引擎** | ⚠️ 可行但需裁剪 | MXU 8 列 → 128 MAC 需 128 DSP（EG4S20 只有 29）；TMEM+ACT 1536 Kbit > eRAM 1088 Kbit |
 | **完整 RiscvTpu V1 / V1.5 / V2** | ❌ 不可行 | DSP / eRAM / IO 都不够，V1.5 的 DMA/L2/PCIe 外壳更大 |
 | **LLM：Qwen2.5-0.5B** | ❌ 不可行 | 权重 943 MiB；低端 FPGA 无外部 DDR，片上 eRAM 1 Mbit、内置 SDRAM 8 MB |
@@ -82,7 +84,7 @@ TD 会映射到 M18×18。）
 | 综合 | Yosys 0.52 `synth_anlogic` | ✅ 本机已跑通（VDot 与顶层） |
 | 布局布线 + 比特流 | 安路 TD（TangDynasty，厂商 EDA） | ✅ **本机 TD 5.6.4 已跑通全流程**（综合→P&R→时序→比特流，见 §7.6） |
 | 仿真 | Verilator 5.034 | ✅ 自检平台已跑通（UART 打印 `VDOT 24/24 OK`） |
-| 下载 | TD Programmer / 板载 USB-JTAG | ⏳ 比特流已生成，待上板 |
+| 下载 | TD Programmer / 板载 USB-JTAG | ✅ **AL-Link JTAG 已下载实物**（`download_td.tcl`）；SPI Flash 常驻未烧 |
 
 **已知限制**：Yosys 的 SystemVerilog 前端**不能**解析 RiscvTpu 的 RTL
 （`return` 式 function、`4'(...)` 等，见 `RiscvTpu/docs/06` D15）→ 上 FPGA 前需要
@@ -125,17 +127,20 @@ cd fpga/anlogic && ../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
 python3 fpga/anlogic/gen_td_project.py
 cd build/td_anlogic
 "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" build_td.tcl
+# 5) 上板（接好 AL-Link JTAG + 板卡 USB/CH340，板卡上电）
+"C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" download_td.tcl
+python capture_uart.py        # -> VDOT 24/24 OK
 ```
 
 日志：`docs/phase4/11_anlogic_synth.log`（Yosys 综合）、`docs/phase4/12_anlogic_tb.log`（仿真）、
 `docs/phase4/13_td_56_flow.log`（TD 全流程）、`14_td_56_phy_area.rpt`（TD 面积）、
-`15_td_56_phy_timing.tsm`（TD 时序摘要）。
+`15_td_56_phy_timing.tsm`（TD 时序摘要）、`16_board_bringup.log`（上板下载 + UART 抓取 + LED）。
 
 ## 7. 后续路线（`al_fpga` 分支）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **A** | VDot FU 独立实物验证（UART 自检） | ✅ 综合 + 仿真 + **TD 比特流**通过，等上板 |
+| **A** | VDot FU 独立实物验证（UART 自检） | ✅ **已上板通过**（白灯 + 串口 `VDOT 24/24 OK`，2026-12-23） |
 | **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 需先转 Verilog-2001 |
 | **C** | 小模型 LLM 演示（≤8 MB 权重，SDRAM/SPI Flash 存权重，vdot GEMV） | ⏳ |
 
@@ -219,10 +224,27 @@ Yosys `synth_anlogic` ≈ 2.4K LUT 单元（≈3.3K LUT4）/ 738 adder / 781 FF�
 4. 若灯一直是蓝且串口无输出：检查 ① 是否重新用 TD 生成了比特流（改过 RTL 后要重跑）；
    ② 串口是否连到 P3（CH340 RX）；③ 时钟是否 10 MHz（P11）。
 
+### 上板实测结果（2026-12-23，✅ 通过）
+
+修复后重跑 TD 生成新比特流，经 **AL-Link Mini** JTAG 下载到 PotatoPie V4.3 实物：
+
+| 证据 | 结果 |
+|---|---|
+| JTAG | 芯片校验 `EAGLE_S20_QFN88` 通过，编程 100%（约 11 s） |
+| RGB LED | **白色**（全亮 = 24/24 通过；共阳 `led_rgb=000`，用户目视确认） |
+| UART | COM8（CH340）115200 8N1 抓到 14 字节：**`VDOT 24/24 OK\n`**（HEX `56 44 4f 54 20 32 34 2f 32 34 20 4f 4b 0a`） |
+
+- 比特流 SHA256：`47F7A97C85978A60A774EC9E8AA45161E918E0CDE96B0CC5340F272DA2607DE7`。
+- 证据：`docs/phase4/16_board_bringup.log`（下载日志 + UART 抓取 + LED 观察）。
+- 上板脚本已固化：`fpga/anlogic/download_td.tcl`（JTAG 下载）、`capture_uart.py`（串口抓取）。
+- 两处极性修复经实物验证正确。**Phase A 闭环**：RTL→TD→比特流→JTAG→实物自检。
+- 注：JTAG 配置易失（断电丢失）；烧 SPI Flash 常驻尚未做。
+
 ## 8. 诚实边界
 
-- **尚未上板**：本机没有安路板卡，目前做到「Yosys 综合 + Verilator 仿真 + TD 5.6.4
-  综合/布局布线/比特流」；串口 `VDOT 24/24 OK` 与 LED 行为仍需实物确认。
+- **已上板验证通过**（2026-12-23，PotatoPie V4.3）：白灯 + 串口 `VDOT 24/24 OK`，
+  证据 `docs/phase4/16_board_bringup.log`。此前「本机无板卡」的边界已解除。
+- KEY1 复位重跑（白→蓝→白）尚未单独目视确认；JTAG 配置易失，SPI Flash 常驻未烧。
 - 资源/时序已有 **TD 实测**（§7.6）；Yosys 数字仅作对照估算。
 - 器件参数来自安路官网选型表（2026-12-22 抓取），以官方最新手册为准。
 - LLM 只有 ≤8 MB 权重的小模型可行；Qwen2.5-0.5B 不行。

@@ -42,6 +42,8 @@ COPY_FILES = [
     "vdot_anlogic.sdc",
     "vdot_td.al",
     "build_td.tcl",
+    "download_td.tcl",
+    "capture_uart.py",
 ]
 
 
@@ -91,6 +93,9 @@ def main():
     print(f"  cd {out_dir}")
     print('  "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" build_td.tcl')
     print("产出：vdot_td_Runs/phy_1/vdot_td.bit（比特流）+ vdot_td_phy.area / .timing / .tsm")
+    print("上板：接好 AL-Link 与板卡 USB（CH340）后：")
+    print('  "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" download_td.tcl')
+    print("  python capture_uart.py   # 抓串口，期望 VDOT 24/24 OK")
 
 
 if __name__ == "__main__":

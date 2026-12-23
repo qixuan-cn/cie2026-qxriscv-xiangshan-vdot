@@ -18,6 +18,8 @@
 | `gen_td_project.py` | 生成 TD 可直接综合的工程副本（build/td_anlogic/） |
 | `build_td.tcl` | TD 全流程脚本：综合→布局布线→比特流（TD 5.6.4 实测） |
 | `vdot_td.al` | TD 工程模板（含 `program_b=gpio` 器件设置） |
+| `download_td.tcl` | JTAG 下载比特流到板卡（AL-Link，TD 5.6.4 实测） |
+| `capture_uart.py` | 串口抓取自检输出（pyserial，期望 `VDOT 24/24 OK`） |
 
 ## 1. 仿真（本机可跑）
 
@@ -95,10 +97,17 @@ python fpga/anlogic/gen_td_project.py          # 生成 build/td_anlogic/（VDot
 cd build/td_anlogic
 & "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" build_td.tcl
 # 产出 vdot_td_Runs/phy_1/vdot_td.bit + vdot_td_phy.area / .timing / .tsm
+
+# 上板（接好 AL-Link JTAG + 板卡 USB/CH340，板卡上电）：
+& "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" download_td.tcl
+python capture_uart.py                          # 抓串口，期望 VDOT 24/24 OK
 ```
 
-然后用 TD Programmer 经 JTAG 下载 `vdot_td.bit`，打开串口（115200 8N1），
-应看到 `VDOT 24/24 OK`；RGB LED 变白（通过）/ 红（失败）。
+下载完成后设计自动上电复位→跑 24 条向量→UART 打印，无需按键。RGB 灯变**白**（通过）/
+**红**（失败）；按 KEY1 可复位重跑（白→蓝→白）。
+
+> JTAG 下载是**易失**的，断电丢失；需常驻请烧板载 SPI Flash（TD Programmer 的
+> PROGRAM FLASH 模式）。
 
 手工 GUI 流程等价要点：新建工程选 **EG4S20NG88**（TD 里封装名是 **QFN88**，
 NG88 是订购型号）；`VDot.v` 按 SystemVerilog 加入并把输入端口改 `wire`；
@@ -125,11 +134,27 @@ Device Settings 里把 `program_b` 设为 `gpio`；加 `.adc`/`.sdc`；综合→
   `15_td_56_phy_timing.tsm`（时序摘要）。
 - 资源比 Yosys 估算（≈3.3K LUT4 等效）小很多：TD 把乘法器映射进了 DSP。
 
+### 上板实测结果（2026-12-23，PotatoPie V4.3 实物）
+
+**✅ 24/24 全部通过**——RTL→TD→比特流→JTAG→实物自检全链路闭环：
+
+| 证据 | 结果 |
+|---|---|
+| JTAG 下载 | AL-Link Mini，芯片校验 `EAGLE_S20_QFN88`，编程 100%（约 11 s） |
+| RGB LED | **白色**（R/G/B 全亮 = 通过；共阳低电平点亮，`led_rgb=000`） |
+| UART（COM8 / CH340 / 115200 8N1） | 收到 14 字节：`VDOT 24/24 OK\n`（HEX `56 44 4f 54 20 32 34 2f 32 34 20 4f 4b 0a`） |
+
+- 比特流 SHA256：`47F7A97C…607DE7`（完整值与下载/抓取日志见证据文件）。
+- 证据：`docs/phase4/16_board_bringup.log`（下载 + UART 抓取 + LED 观察）。
+- 上板前修复的两个极性错误（`reset_n` 低有效、RGB 共阳取反，提交 `a535a4b`）
+  经实物验证正确，见 `docs/fpga_anlogic.md` §7.7。
+
 ## 5. 边界
 
-- 本分支已做到 **「Yosys 综合 + Verilator 仿真 + TD 5.6.4 综合/布局布线/比特流」**，
-  **尚未上板实测**（本机无板卡）。串口 `VDOT 24/24 OK` 与 LED 行为仍需实物确认。
-- TD 实测资源/时序见 §4；比特流已生成（`build/td_anlogic/vdot_td_Runs/phy_1/vdot_td.bit`）。
+- 本分支已做到 **「Yosys 综合 + Verilator 仿真 + TD 5.6.4 综合/布局布线/比特流 +
+  实物上板自检通过」**（2026-12-23，PotatoPie V4.3：白灯 + 串口 `VDOT 24/24 OK`，
+  证据 `docs/phase4/16_board_bringup.log`）。
+- JTAG 下载易失，断电丢失；常驻需烧 SPI Flash（尚未做）。
 - RiscvTpu 上 FPGA 需先把 RTL 转成 Verilog-2001（Yosys 的 SV 前端不支持其 `return` 式
   function，见 `RiscvTpu/docs/06` D15），且需裁剪 MXU 列数与 TMEM/ACT 规模。
 - LLM 只有 ≤8 MB 权重的小模型可行（Qwen2.5-0.5B 943 MiB 放不下）。
