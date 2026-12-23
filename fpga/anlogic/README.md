@@ -10,8 +10,8 @@
 | `gen_rom.py` | 用黄金模型 `tests/ref_vdot.py` 生成 24 条测试向量 |
 | `vdot_rom.v` | 生成的向量 ROM（vs1/vs2/mode/期望 vd） |
 | `uart_tx.v` | 8N1 UART 发送器（`DIV = CLK_HZ/BAUD`） |
-| `vdot_anlogic_top.v` | 顶层：VDot + ROM + UART + 自检 FSM |
-| `tb_vdot_anlogic.v` | Verilator 自检平台 |
+| `vdot_anlogic_top.v` | 顶层：VDot + ROM + UART + 可视化自检 FSM（逐条打印 + LED 进度闪烁） |
+| `tb_vdot_anlogic.v` | Verilator 自检平台（校验最终行 `VDOT 24/24 OK`） |
 | `synth_anlogic.ys` | Yosys 综合脚本 |
 | `vdot_anlogic.adc` | 管脚约束（PotatoPie V4.3 已填好） |
 | `vdot_anlogic.sdc` | 时钟约束（10 MHz） |
@@ -26,13 +26,26 @@
 ```bash
 cd <repo>
 python3 fpga/anlogic/gen_rom.py
-.tools/verilator/bin/verilator --binary --timing -Wno-fatal \
+verilator --binary --timing -Wno-fatal -MAKEFLAGS "OPT=-O2" \
     --top-module tb_vdot_anlogic --Mdir build/anlogic_tb -o Vtb \
     fpga/anlogic/tb_vdot_anlogic.v fpga/anlogic/vdot_anlogic_top.v \
     fpga/anlogic/uart_tx.v fpga/anlogic/vdot_rom.v rtl/verilog/VDot.v
 ./build/anlogic_tb/Vtb
-# 期望输出：VDOT 24/24 OK
+# 期望输出：横幅 + 24 行逐条 PASS + 分模式统计 + VDOT 24/24 OK + [tb] TB_PASS
 ```
+
+**Windows 本机实测环境（2026-12-23）**：MSYS2 MINGW64（`C:\msys64`），
+`pacman -S mingw-w64-x86_64-verilator mingw-w64-x86_64-gcc make`（Verilator 5.048 + GCC 16.2）。
+在 `MSYSTEM=MINGW64` 的 bash 里跑上面的命令。两个已踩平的坑：
+
+1. **`OPT=-O2` 必须加**：GCC 16 在 `-Os`（Verilator 默认）下对 `std::string` 移动构造
+   产生 C4 统一构造函数外部引用，而 msys2 的 libstdc++ DLL 只导出 C1/C2 → 链接报
+   `undefined reference to basic_string(basic_string&&)`。`-O2` 下完全内联，无此问题。
+2. **System32 里有旧 `zlib1.dll`**（其他软件放的）：Windows DLL 搜索 System32 优先于
+   PATH，会让 msys2 的 cc1plus/as/ld 静默崩溃（0xC0000139）。新版 msys2 包已改用
+   `libz-1.dll` 不受影响；若用旧包，把 `mingw64/bin/zlib1.dll` 复制到
+   `mingw64/lib/gcc/x86_64-w64-mingw32/<版本>/` 和 `mingw64/x86_64-w64-mingw32/bin/`
+   （应用目录优先于 System32）即可，**不要动 System32**。
 
 ## 2. 综合（本机可跑，Yosys）
 
@@ -103,8 +116,11 @@ cd build/td_anlogic
 python capture_uart.py                          # 抓串口，期望 VDOT 24/24 OK
 ```
 
-下载完成后设计自动上电复位→跑 24 条向量→UART 打印，无需按键。RGB 灯变**白**（通过）/
-**红**（失败）；按 KEY1 可复位重跑（白→蓝→白）。
+下载完成后设计自动上电复位→跑 24 条向量→UART 打印，无需按键。**全程可视**：
+串口先出横幅，然后**逐条实时打印** `#NN MODE exp=<hex> got=<hex> PASS|FAIL`，
+最后分模式统计 + `VDOT 24/24 OK`；默认每条间隔 200 ms（`PACE_MS` 参数），
+整轮约 6 秒，RGB 蓝灯随进度**逐条闪烁**，结束变**白**（通过）/**红**（失败）。
+按 KEY1 可复位重跑。`capture_uart.py` 实时逐行显示（带时间戳）。
 
 > JTAG 下载是**易失**的，断电丢失；需常驻请烧板载 SPI Flash（TD Programmer 的
 > PROGRAM FLASH 模式）。
@@ -120,32 +136,35 @@ Device Settings 里把 `program_b` 设为 `gpio`；加 `.adc`/`.sdc`；综合→
 
 ### TD 5.6.4 实测结果（EG4S20NG88，布局布线后）
 
-| 资源 | 用量 | 占比 |
-|---|---|---|
-| LUT | 1121 / 19600 | **5.7%** |
-| REG | 594 / 19600 | 3.0% |
-| DSP | 13 / 29 | 44.8%（VDot 占 12） |
-| BRAM | 0 | 0% |
-| IO | 7 / 67 | 10.4% |
+初版（单行结论）与可视化升级版（逐条打印 + LED 进度闪烁）对比：
 
-- 时序：10 MHz 约束下最差 setup 路径 **9.62 ns**（顶层消息格式化逻辑，不在 VDot 内），
-  TNS=0，工具报最小周期 9.616 ns（≈104 MHz），余量巨大。
-- 证据：`docs/phase4/13_td_56_flow.log`（全流程）、`14_td_56_phy_area.rpt`（面积）、
-  `15_td_56_phy_timing.tsm`（时序摘要）。
+| 资源 | 初版 | 可视化版 | 占比（可视化版） |
+|---|---|---|---|
+| LUT | 1121 | **1864** | 9.5% / 19600 |
+| REG | 594 | **930** | 4.7% / 19600 |
+| DSP | 13 | 13 | 44.8%（VDot 占 12） |
+| BRAM | 0 | 0 | 0% |
+| IO | 7 | 7 | 10.4% / 67 |
+
+- 时序（10 MHz 约束）：初版最小周期 9.616 ns（≈104 MHz）；可视化版 **11.575 ns
+  （≈86.4 MHz）**，TNS 均为 0，余量巨大。
+- 证据：初版 `docs/phase4/13_td_56_flow.log` / `14_td_56_phy_area.rpt` / `15_td_56_phy_timing.tsm`；
+  可视化版 `18_td_visual_flow.log` / `19_td_visual_phy_area.rpt` / `20_td_visual_phy_timing.tsm`。
 - 资源比 Yosys 估算（≈3.3K LUT4 等效）小很多：TD 把乘法器映射进了 DSP。
 
 ### 上板实测结果（2026-12-23，PotatoPie V4.3 实物）
 
 **✅ 24/24 全部通过**——RTL→TD→比特流→JTAG→实物自检全链路闭环：
 
-| 证据 | 结果 |
-|---|---|
-| JTAG 下载 | AL-Link Mini，芯片校验 `EAGLE_S20_QFN88`，编程 100%（约 11 s） |
-| RGB LED | **白色**（R/G/B 全亮 = 通过；共阳低电平点亮，`led_rgb=000`） |
-| UART（COM8 / CH340 / 115200 8N1） | 收到 14 字节：`VDOT 24/24 OK\n`（HEX `56 44 4f 54 20 32 34 2f 32 34 20 4f 4b 0a`） |
+| 证据 | 初版结果 | 可视化版结果 |
+|---|---|---|
+| JTAG 下载 | AL-Link Mini，芯片校验 `EAGLE_S20_QFN88`，编程 100%（约 11 s） | 同左（19:24:22） |
+| RGB LED | **白色**（R/G/B 全亮 = 通过；共阳 `led_rgb=000`） | 蓝灯逐条闪烁 ≈5 s → **白** |
+| UART（COM8 / CH340 / 115200 8N1） | 14 字节：`VDOT 24/24 OK\n` | **1244 字节**：横幅 + 24 行逐条 `PASS` + `INT8 8/8 INT4 8/8 BNET 8/8` + `VDOT 24/24 OK`，FAIL 数=0 |
 
-- 比特流 SHA256：`47F7A97C…607DE7`（完整值与下载/抓取日志见证据文件）。
-- 证据：`docs/phase4/16_board_bringup.log`（下载 + UART 抓取 + LED 观察）。
+- 比特流 SHA256：初版 `47F7A97C…607DE7`；可视化版 `BACB738C…C9A83A`（完整值见证据文件）。
+- 证据：`docs/phase4/16_board_bringup.log`（初版）、`17_board_uart_visual.log`
+  （可视化版带时间戳全文）。
 - 上板前修复的两个极性错误（`reset_n` 低有效、RGB 共阳取反，提交 `a535a4b`）
   经实物验证正确，见 `docs/fpga_anlogic.md` §7.7。
 

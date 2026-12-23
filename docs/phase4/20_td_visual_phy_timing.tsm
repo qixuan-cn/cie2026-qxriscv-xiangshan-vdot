@@ -1,0 +1,185 @@
+eagle_s20
+13 643 23 521 3532 239752 0 0
+88.425 0.314 vdot_anlogic_top eagle_s20 EG4S20NG88 Detail NA 7 1
+clock: clk
+13 239752 3532 2
+Setup check
+23 3
+Endpoint: msg[13]_b1[1]_syn_12
+23 88.425000 273 3
+Timing path: reg66_syn_52.clk->msg[13]_b1[1]_syn_12
+reg66_syn_52.clk
+msg[13]_b1[1]_syn_12
+25 88.425000 103.541000 15.116000 10 10
+pass_cnt[4] lt7_syn_38.b[1]
+lt7_syn_10 lt7_syn_41.fci
+lt7_syn_14 lt7_syn_44.fci
+pass_tens_n1 msg[5]_b1[0]_syn_19.c[0]
+pass_tens[0] mult0_syn_4.a[0]
+pass_ones_b[2] pass_cnt[1]_syn_82.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_85.fci
+pass_cnt[1]_syn_2[4] msg[6]_b1[6]_syn_13.b[1]
+msg[6]_b2[2] msg[6]_b1[6]_syn_11.a[1]
+msg[6]_b1[6]_syn_3 msg[13]_b1[1]_syn_12.a[0]
+
+Timing path: reg66_syn_59.clk->msg[13]_b1[1]_syn_12
+reg66_syn_59.clk
+msg[13]_b1[1]_syn_12
+81 88.519000 103.541000 15.022000 11 11
+pass_cnt[2] lt7_syn_35.b[1]
+lt7_syn_6 lt7_syn_38.fci
+lt7_syn_10 lt7_syn_41.fci
+lt7_syn_14 lt7_syn_44.fci
+pass_tens_n1 msg[5]_b1[0]_syn_19.c[0]
+pass_tens[0] mult0_syn_4.a[0]
+pass_ones_b[2] pass_cnt[1]_syn_82.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_85.fci
+pass_cnt[1]_syn_2[4] msg[6]_b1[6]_syn_13.b[1]
+msg[6]_b2[2] msg[6]_b1[6]_syn_11.a[1]
+msg[6]_b1[6]_syn_3 msg[13]_b1[1]_syn_12.a[0]
+
+Timing path: reg66_syn_52.clk->msg[13]_b1[1]_syn_12
+reg66_syn_52.clk
+msg[13]_b1[1]_syn_12
+139 88.545000 103.541000 14.996000 11 11
+pass_cnt[4] lt7_syn_38.b[1]
+lt7_syn_10 lt7_syn_41.fci
+lt7_syn_14 lt7_syn_44.fci
+pass_tens_n1 msg[5]_b1[0]_syn_19.c[0]
+pass_tens[0] mult0_syn_4.a[0]
+pass_ones_b[1] pass_cnt[1]_syn_79.b[1]
+pass_cnt[1]_syn_41 pass_cnt[1]_syn_82.fci
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_85.fci
+pass_cnt[1]_syn_2[4] msg[6]_b1[6]_syn_13.b[1]
+msg[6]_b2[2] msg[6]_b1[6]_syn_11.a[1]
+msg[6]_b1[6]_syn_3 msg[13]_b1[1]_syn_12.a[0]
+
+
+Endpoint: msg[6]_b1[6]_syn_13
+197 89.262000 372 3
+Timing path: reg66_syn_52.clk->msg[6]_b1[6]_syn_13
+reg66_syn_52.clk
+msg[6]_b1[6]_syn_13
+199 89.262000 103.569000 14.307000 9 9
+pass_cnt[4] lt7_syn_38.b[1]
+lt7_syn_10 lt7_syn_41.fci
+lt7_syn_14 lt7_syn_44.fci
+pass_tens_n1 msg[5]_b1[0]_syn_19.c[0]
+pass_tens[0] mult0_syn_4.a[0]
+pass_ones_b[2] pass_cnt[1]_syn_82.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_85.fci
+pass_cnt[1]_syn_2[4] msg[6]_b1[7]_syn_8.c[1]
+msg[6]_b1[7]_syn_2 msg[6]_b1[6]_syn_13.a[0]
+
+Timing path: reg66_syn_59.clk->msg[6]_b1[6]_syn_13
+reg66_syn_59.clk
+msg[6]_b1[6]_syn_13
+253 89.300000 103.569000 14.269000 10 10
+pass_cnt[2] lt7_syn_35.b[1]
+lt7_syn_6 lt7_syn_38.fci
+lt7_syn_10 lt7_syn_41.fci
+lt7_syn_14 lt7_syn_44.fci
+pass_tens_n1 msg[5]_b1[0]_syn_19.c[0]
+pass_tens[0] mult0_syn_4.a[0]
+pass_ones_b[2] pass_cnt[1]_syn_82.b[0]
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_85.fci
+pass_cnt[1]_syn_2[4] msg[6]_b1[7]_syn_8.c[1]
+msg[6]_b1[7]_syn_2 msg[6]_b1[6]_syn_13.a[0]
+
+Timing path: reg66_syn_52.clk->msg[6]_b1[6]_syn_13
+reg66_syn_52.clk
+msg[6]_b1[6]_syn_13
+309 89.382000 103.569000 14.187000 10 10
+pass_cnt[4] lt7_syn_38.b[1]
+lt7_syn_10 lt7_syn_41.fci
+lt7_syn_14 lt7_syn_44.fci
+pass_tens_n1 msg[5]_b1[0]_syn_19.c[0]
+pass_tens[0] mult0_syn_4.a[0]
+pass_ones_b[1] pass_cnt[1]_syn_79.b[1]
+pass_cnt[1]_syn_41 pass_cnt[1]_syn_82.fci
+pass_cnt[1]_syn_43 pass_cnt[1]_syn_85.fci
+pass_cnt[1]_syn_2[4] msg[6]_b1[7]_syn_8.c[1]
+msg[6]_b1[7]_syn_2 msg[6]_b1[6]_syn_13.a[0]
+
+
+Endpoint: msg[2]_b1[7]_syn_8
+365 89.325000 205 3
+Timing path: reg3_syn_134.clk->msg[2]_b1[7]_syn_8
+reg3_syn_134.clk
+msg[2]_b1[7]_syn_8
+367 89.325000 103.541000 14.216000 8 8
+idx[1]_dup_14 reg5_syn_671.c[0]
+idx_b1[3]_syn_4 msg[1]_b1[1]_syn_19.a[1]
+vec_tens_n1 mult0_syn_4.a[10]
+vec_ones_b[1] vec_num[1]_syn_56.b[1]
+vec_num[1]_syn_34 vec_num[1]_syn_59.fci
+vec_num[1]_syn_36 vec_num[1]_syn_62.fci
+vec_num[1]_syn_2[4] msg[2]_b1[7]_syn_8.d[1]
+msg[2]_b1[7]_syn_2 msg[2]_b1[7]_syn_8.a[0]
+
+Timing path: reg3_syn_134.clk->msg[2]_b1[7]_syn_8
+reg3_syn_134.clk
+msg[2]_b1[7]_syn_8
+419 89.527000 103.541000 14.014000 7 7
+idx[1]_dup_14 reg5_syn_671.c[0]
+idx_b1[3]_syn_4 msg[1]_b1[1]_syn_19.a[1]
+vec_tens_n1 mult0_syn_4.a[10]
+vec_ones_b[3] vec_num[1]_syn_59.b[1]
+vec_num[1]_syn_36 vec_num[1]_syn_62.fci
+vec_num[1]_syn_2[4] msg[2]_b1[7]_syn_8.d[1]
+msg[2]_b1[7]_syn_2 msg[2]_b1[7]_syn_8.a[0]
+
+Timing path: reg3_syn_134.clk->msg[2]_b1[7]_syn_8
+reg3_syn_134.clk
+msg[2]_b1[7]_syn_8
+469 89.586000 103.541000 13.955000 7 7
+idx[1]_dup_14 reg5_syn_671.c[0]
+idx_b1[3]_syn_4 msg[1]_b1[1]_syn_19.a[1]
+vec_tens_n1 mult0_syn_4.a[10]
+vec_ones_b[2] vec_num[1]_syn_59.b[0]
+vec_num[1]_syn_36 vec_num[1]_syn_62.fci
+vec_num[1]_syn_2[4] msg[2]_b1[7]_syn_8.d[1]
+msg[2]_b1[7]_syn_2 msg[2]_b1[7]_syn_8.a[0]
+
+
+
+Hold check
+519 3
+Endpoint: reg1_syn_241
+521 0.314000 1 1
+Timing path: u_dut/dual9[7][1]_syn_8.clk->reg1_syn_241
+u_dut/dual9[7][1]_syn_8.clk
+reg1_syn_241
+523 0.314000 3.040000 3.354000 0 1
+out_vd[15] reg1_syn_241.mi[0]
+
+
+Endpoint: reg1_syn_222
+561 0.330000 1 1
+Timing path: u_dut/reg1_syn_330.clk->reg1_syn_222
+u_dut/reg1_syn_330.clk
+reg1_syn_222
+563 0.330000 3.024000 3.354000 0 1
+out_vd[34] reg1_syn_222.mi[0]
+
+
+Endpoint: reg1_syn_237
+601 0.330000 1 1
+Timing path: u_dut/reg1_syn_332.clk->reg1_syn_237
+u_dut/reg1_syn_332.clk
+reg1_syn_237
+603 0.330000 3.024000 3.354000 0 1
+out_vd[38] reg1_syn_237.mi[0]
+
+
+
+
+
+Timing group statistics: 
+	Clock constraints: 
+	  Clock Name                                  Min Period     Max Freq           Skew      Fanout            TNS
+	  clk (10.0MHz)                                 11.575ns      86.393MHz        0.480ns       605        0.000ns
+	Minimum input arrival time before clock: no constraint path
+	Maximum output required time after clock: no constraint path
+	Maximum combinational path delay: no constraint path
+

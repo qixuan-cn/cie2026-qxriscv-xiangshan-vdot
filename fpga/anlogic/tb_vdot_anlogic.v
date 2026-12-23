@@ -1,7 +1,8 @@
 //=============================================================================
 // tb_vdot_anlogic.v —— 安路 FPGA 顶层的 Verilator 自检平台
-//   把 vdot_anlogic_top 跑起来，收 UART 输出，打印 "VDOT 24/24 OK" 即通过
-//   （DIV=4 只用于仿真加速；板上用 DIV=CLK_HZ/BAUD）
+//   把 vdot_anlogic_top 跑起来，收 UART 全部输出（横幅 + 逐条结果 + 统计），
+//   校验最后 14 字节恰为 "VDOT 24/24 OK\n" 即通过
+//   （DIV=4、PACE_MS=0 只用于仿真加速；板上用 DIV=CLK_HZ/BAUD、PACE_MS=200）
 //=============================================================================
 `timescale 1ns/1ps
 `default_nettype none
@@ -17,7 +18,7 @@ module tb_vdot_anlogic;
 
   always #5 clk = ~clk;          // 100 MHz 仿真时钟（时间单位仅用于仿真）
 
-  vdot_anlogic_top #(.DIV(DIV), .N_VEC(24)) dut (
+  vdot_anlogic_top #(.DIV(DIV), .N_VEC(24), .PACE_MS(0)) dut (
       .clk(clk), .reset_n(reset_n), .uart_tx(uart_tx), .led_rgb(led_rgb), .done(done)
   );
 
@@ -29,6 +30,7 @@ module tb_vdot_anlogic;
   reg [7:0]  rx_data = 8'd0;
   reg        rx_valid = 1'b0;
   integer    nchar = 0;
+  reg [111:0] hist = 112'd0;   // 最近 14 字节（校验最终行内容）
 
   always @(posedge clk) begin
     rx_valid <= 1'b0;
@@ -68,7 +70,10 @@ module tb_vdot_anlogic;
   end
 
   always @(posedge clk) begin
-    if (rx_valid) $write("%c", rx_data);
+    if (rx_valid) begin
+      $write("%c", rx_data);
+      hist <= {hist[103:0], rx_data};
+    end
   end
 
   // ------------------------------------------------------------- 主流程
@@ -81,10 +86,10 @@ module tb_vdot_anlogic;
     wait (done === 1'b1);
     repeat (DIV * 10 * 2) @(posedge clk);   // 等最后一个字符发完
     $display("\n[tb] done=1  led_rgb=%03b  nchar=%0d  cycles=%0d", led_rgb, nchar, cycles);
-    if (nchar >= 14) begin
+    if ((nchar >= 14) && (hist == {"VDOT 24/24 OK", 8'h0A})) begin
       $display("[tb] TB_PASS");
     end else begin
-      $display("[tb] TB_FAIL (no UART output)");
+      $display("[tb] TB_FAIL (UART output missing or final line mismatch)");
     end
     $finish;
   end

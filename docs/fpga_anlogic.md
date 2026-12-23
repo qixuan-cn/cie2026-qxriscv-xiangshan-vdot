@@ -14,7 +14,7 @@
 
 | 目标 | 结论 | 依据 |
 |---|---|---|
-| **VDot FU 独立实物验证** | ✅ **已上板通过（24/24）** | TD 5.6.4 实测：1121 LUT / 594 FF / 13 DSP；实物白灯 + 串口 `VDOT 24/24 OK`（§7.7） |
+| **VDot FU 独立实物验证** | ✅ **已上板通过（24/24）** | 初版 1121 LUT / 可视化版 1864 LUT，13 DSP；实物白灯 + 串口逐条 24/24 PASS（§7.7） |
 | **精简版 RiscvTpu tile 引擎** | ⚠️ 可行但需裁剪 | MXU 8 列 → 128 MAC 需 128 DSP（EG4S20 只有 29）；TMEM+ACT 1536 Kbit > eRAM 1088 Kbit |
 | **完整 RiscvTpu V1 / V1.5 / V2** | ❌ 不可行 | DSP / eRAM / IO 都不够，V1.5 的 DMA/L2/PCIe 外壳更大 |
 | **LLM：Qwen2.5-0.5B** | ❌ 不可行 | 权重 943 MiB；低端 FPGA 无外部 DDR，片上 eRAM 1 Mbit、内置 SDRAM 8 MB |
@@ -115,12 +115,13 @@ fpga/anlogic/
 ```bash
 # 1) 生成 ROM（黄金模型）
 python3 fpga/anlogic/gen_rom.py
-# 2) Verilator 自检
-.tools/verilator/bin/verilator --binary --timing -Wno-fatal \
+# 2) Verilator 自检（Windows 本机：MSYS2 MINGW64 bash，pacman 装 verilator/gcc/make）
+#    OPT=-O2 必须：GCC16 -Os 下 std::string 移动构造 C4 符号链接失败（见 fpga/anlogic/README.md §1）
+verilator --binary --timing -Wno-fatal -MAKEFLAGS "OPT=-O2" \
     --top-module tb_vdot_anlogic --Mdir build/anlogic_tb -o Vtb \
     fpga/anlogic/tb_vdot_anlogic.v fpga/anlogic/vdot_anlogic_top.v \
     fpga/anlogic/uart_tx.v fpga/anlogic/vdot_rom.v rtl/verilog/VDot.v
-./build/anlogic_tb/Vtb        # -> VDOT 24/24 OK
+./build/anlogic_tb/Vtb        # -> 横幅 + 24 行逐条 PASS + 统计 + VDOT 24/24 OK + TB_PASS
 # 3) 安路综合（Yosys）
 cd fpga/anlogic && ../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
 # 4) 安路 TD 全流程（需本机装 TD 5.6；Windows）
@@ -134,13 +135,15 @@ python capture_uart.py        # -> VDOT 24/24 OK
 
 日志：`docs/phase4/11_anlogic_synth.log`（Yosys 综合）、`docs/phase4/12_anlogic_tb.log`（仿真）、
 `docs/phase4/13_td_56_flow.log`（TD 全流程）、`14_td_56_phy_area.rpt`（TD 面积）、
-`15_td_56_phy_timing.tsm`（TD 时序摘要）、`16_board_bringup.log`（上板下载 + UART 抓取 + LED）。
+`15_td_56_phy_timing.tsm`（TD 时序摘要）、`16_board_bringup.log`（上板下载 + UART 抓取 + LED）、
+`17_board_uart_visual.log`（可视化版逐条 UART 全文）、`18_td_visual_flow.log` /
+`19_td_visual_phy_area.rpt` / `20_td_visual_phy_timing.tsm`（可视化版 TD 实测）。
 
 ## 7. 后续路线（`al_fpga` 分支）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **A** | VDot FU 独立实物验证（UART 自检） | ✅ **已上板通过**（白灯 + 串口 `VDOT 24/24 OK`，2026-12-23） |
+| **A** | VDot FU 独立实物验证（UART 自检） | ✅ **已上板通过**（白灯 + 串口 `VDOT 24/24 OK`；可视化版逐条 24/24 PASS 实时抓取，2026-12-23） |
 | **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 需先转 Verilog-2001 |
 | **C** | 小模型 LLM 演示（≤8 MB 权重，SDRAM/SPI Flash 存权重，vdot GEMV） | ⏳ |
 
@@ -177,18 +180,18 @@ python capture_uart.py        # -> VDOT 24/24 OK
 其余文件（`vdot_rom.v` / `uart_tx.v` / `vdot_anlogic_top.v` / `.sdc`）都是干净 Verilog-2001，
 TD 直接接受；10 MHz 约束、7 个管脚全部通过。
 
-**实测资源 / 时序（EG4S20NG88，布局布线后）**：
+**实测资源 / 时序（EG4S20NG88，布局布线后；初版=单行结论，可视化版=逐条打印）**：
 
-| 资源 | 用量 | 占比 |
-|---|---|---|
-| LUT | 1121 / 19600 | **5.7%** |
-| REG | 594 / 19600 | 3.0% |
-| DSP | 13 / 29 | 44.8%（VDot 占 12） |
-| BRAM | 0 | 0% |
-| IO | 7 / 67 | 10.4% |
+| 资源 | 初版 | 可视化版 | 占比（可视化版） |
+|---|---|---|---|
+| LUT | 1121 | **1864** | 9.5% / 19600 |
+| REG | 594 | **930** | 4.7% / 19600 |
+| DSP | 13 | 13 | 44.8%（VDot 占 12） |
+| BRAM | 0 | 0 | 0% |
+| IO | 7 | 7 | 10.4% / 67 |
 
-- 时序：10 MHz 约束下最差 setup 路径 **9.62 ns**（在顶层消息格式化逻辑，不在 VDot 内），
-  TNS=0，工具报最小周期 9.616 ns（≈104 MHz），余量巨大。
+- 时序（10 MHz 约束）：初版最小周期 9.616 ns（≈104 MHz）；可视化版 **11.575 ns
+  （≈86.4 MHz）**。最差路径均在顶层消息格式化逻辑（不在 VDot 内），TNS=0，余量巨大。
 - 比特流已生成：`build/td_anlogic/vdot_td_Runs/phy_1/vdot_td.bit`（约 615 KB）。
 - 资源比 Yosys 估算（≈3.3K LUT4 等效）小很多：TD 把乘法器映射进了 DSP。
 
@@ -216,13 +219,22 @@ TD 综合/布局布线**看不出来**、只有对板卡原理图 + 实物才会
 两处修完后 Verilator 自检仍为 `VDOT 24/24 OK`（`led_rgb=000` 即全亮白灯），
 Yosys `synth_anlogic` ≈ 2.4K LUT 单元（≈3.3K LUT4）/ 738 adder / 781 FF。
 
-**上板自检清单（建议按顺序看）**：
+**上板自检清单（可视化版，建议按顺序看）**：
 
-1. 上电后 RGB 灯先**蓝**（运行中），约 1 秒后变**白**（24/24 通过）或**红**（有失败）。
-2. 串口（CH340，115200 8N1）应打印 `VDOT 24/24 OK`。
-3. 按下 KEY1（P83）会复位并重跑一遍（白灯→蓝灯→白灯）。
-4. 若灯一直是蓝且串口无输出：检查 ① 是否重新用 TD 生成了比特流（改过 RTL 后要重跑）；
-   ② 串口是否连到 P3（CH340 RX）；③ 时钟是否 10 MHz（P11）。
+1. 下载/上电后串口（CH340，115200 8N1）先打印横幅
+   `VDOT FPGA self-test: 24 vectors (INT8/INT4/BNET)`。
+2. 随后**逐条实时打印** 24 行 `#NN MODE exp=<12位hex> got=<12位hex> PASS|FAIL`
+   （默认每条间隔 200 ms，整轮约 6 秒；`PACE_MS=0` 可全速）。
+   同时 RGB **蓝灯随每条向量闪烁**（前半段亮、后半段灭）。
+3. 结束打印分模式统计 `INT8 8/8  INT4 8/8  BNET 8/8` + 最终行 `VDOT 24/24 OK`；
+   RGB 变**白**（通过）或**红**（有失败）。
+4. 按下 KEY1（P83）复位重跑一遍（白→蓝闪→白）。
+5. 若灯一直蓝且串口无输出：检查 ① 是否重新用 TD 生成了比特流（改过 RTL 后要重跑）；
+   ② 串口是否连到 P3（CH340 RX）；③ 时钟是否 10 MHz（P11）；④ COM 口是否被其他
+   串口工具占用（`capture_uart.py` 会自动重试等待）。
+
+> 显示只取 exp/got 的低 48 位（当前 24 条期望值均 ≤48 位）；PASS/FAIL 判定仍是
+> 完整 128 位比较。`capture_uart.py` 实时逐行显示并带时间戳。
 
 ### 上板实测结果（2026-12-23，✅ 通过）
 
@@ -240,10 +252,31 @@ Yosys `synth_anlogic` ≈ 2.4K LUT 单元（≈3.3K LUT4）/ 738 adder / 781 FF�
 - 两处极性修复经实物验证正确。**Phase A 闭环**：RTL→TD→比特流→JTAG→实物自检。
 - 注：JTAG 配置易失（断电丢失）；烧 SPI Flash 常驻尚未做。
 
+### 可视化升级版上板实测（2026-12-23，✅ 通过）
+
+针对「只有一句结论、过程黑盒」的反馈，顶层升级为**全程可视**：横幅 + 逐条
+`#NN MODE exp=<hex> got=<hex> PASS|FAIL` + 分模式统计 + 最终行；`PACE_MS=200`
+每条间隔 200 ms（整轮约 5 s），蓝灯随每条向量闪烁；`capture_uart.py` 实时逐行
+显示（带时间戳，COM 被占用自动重试）。
+
+| 证据 | 结果 |
+|---|---|
+| 仿真 | Verilator 5.048（MSYS2 MINGW64 + GCC 16.2，`OPT=-O2`）TB_PASS（`12_anlogic_tb.log`） |
+| TD | 1864 LUT(9.51%) / 930 REG / 13 DSP / 0 BRAM；最小周期 11.575 ns，TNS=0 |
+| JTAG | 19:24:22 下载校验通过，自动触发一轮完整自检 |
+| UART | COM8 实时抓到 **1244 字节**：24 行逐条 PASS + `INT8 8/8 INT4 8/8 BNET 8/8` + `VDOT 24/24 OK`，FAIL 数=0，整轮 ≈5.0 s |
+
+- 比特流 SHA256：`BACB738CDF1D5B69C5DD99B9E5BBC15801722CF3823CA4D5453F1D6EFEC9A83A`。
+- 证据：`docs/phase4/17_board_uart_visual.log`（带时间戳全文）、`18_td_visual_flow.log`、
+  `19_td_visual_phy_area.rpt`、`20_td_visual_phy_timing.tsm`。
+- 本机仿真环境搭建与两个工具链坑（System32 旧 zlib1.dll、GCC16 `-Os` C4 链接问题）
+  见 `fpga/anlogic/README.md` §1。
+
 ## 8. 诚实边界
 
-- **已上板验证通过**（2026-12-23，PotatoPie V4.3）：白灯 + 串口 `VDOT 24/24 OK`，
-  证据 `docs/phase4/16_board_bringup.log`。此前「本机无板卡」的边界已解除。
+- **已上板验证通过**（2026-12-23，PotatoPie V4.3）：白灯 + 串口 `VDOT 24/24 OK`
+  （证据 `16_board_bringup.log`）；可视化升级版逐条 24/24 PASS 实时抓取
+  （证据 `17_board_uart_visual.log`）。此前「本机无板卡」的边界已解除。
 - KEY1 复位重跑（白→蓝→白）尚未单独目视确认；JTAG 配置易失，SPI Flash 常驻未烧。
 - 资源/时序已有 **TD 实测**（§7.6）；Yosys 数字仅作对照估算。
 - 器件参数来自安路官网选型表（2026-12-22 抓取），以官方最新手册为准。
