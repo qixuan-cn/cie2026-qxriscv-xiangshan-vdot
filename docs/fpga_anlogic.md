@@ -293,6 +293,19 @@ Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder /
 
 **上板**：`gen_td_project.py --variant console`（`vdot_console.adc` 多一个 `uart_rx = P2`）。
 
+## 7.10 Phase B：迷你 RISC-V 核（取指-译码-执行 vdot，2026-12-23）
+
+| 项 | 内容 |
+|---|---|
+| 核 | `vdot_core.v`：RV32I 子集 + RVV 子集（vdot 三指令、vle8/vse8），x0..x31 + v0..v7 |
+| 顶层 | `vdot_soc_top.v`（POR + 核 + UART + LED） |
+| 程序 | `vdot_core_prog.S`（62 字，patched binutils `-march=rv32iv`）→ `build_core_prog.py` → `vdot_prog_rom.v` |
+| 实测 | Verilator：`00000198 FFFFFFEC 00000003` + `OK`，与黄金模型一致 |
+| 资源 | Yosys ≈8.9K LUT 单元（≈12.5K LUT4 等效）/ 907 adder / 2600 FF ≈ 64% EG4S20 LUT |
+| 上板 | `gen_td_project.py --variant core` |
+
+**意义**：vdot 从“FU 自检”走到“真的作为指令被取指-译码-执行”。
+
 ## 8. 诚实边界
 
 - **已上板验证通过**（2026-12-23，PotatoPie V4.3）：白灯 + 串口 `VDOT 24/24 OK`

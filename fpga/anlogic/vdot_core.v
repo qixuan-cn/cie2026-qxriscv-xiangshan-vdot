@@ -1,0 +1,322 @@
+//=============================================================================
+// vdot_core.v —— Phase B：能真正「取指 → 译码 → 执行」vdot 的迷你 RISC-V 核
+//
+// 最小实现：
+//   * RV32I 子集：LUI / AUIPC / JAL / JALR / BEQ,BNE,BLT,BGE,BLTU,BGEU /
+//                 LB,LBU,LW / SB,SW / ADDI,ANDI,ORI,XORI,SLLI,SRLI,SRAI,SLTI,SLTIU /
+//                 ADD,SUB,AND,OR,XOR,SLL,SRL,SRA,SLT,SLTU / EBREAK
+//   * RVV 子集（真指令编码）：vdot.vv / vdot4x2.vv / vtdot.vv（OP-V 0x57，funct3=000，vm=1，
+//     funct6 = 111111 / 111110 / 111101）；vle8.v（0x07）/ vse8.v（0x27）
+//   * 向量寄存器 v0..v7（128 bit），标量寄存器 x0..x31
+//   * 存储器映射：0x0000_0000+ 程序 ROM；0x0000_1000+ 数据 RAM（1 KB）；
+//                 0x1000_0000 UART TX（写低 8 位发一个字节）；0x1000_0004 halt
+//
+// 微架构：多周期（FETCH → EXEC → {LOAD, STORE, VISSUE, VWAIT, VLD, VST} → FETCH）。
+//=============================================================================
+`default_nettype none
+
+module vdot_core #(
+    parameter integer PROG_WORDS = 256,
+    parameter integer DATA_WORDS = 256
+) (
+    input  wire        clk,
+    input  wire        reset,
+    output reg         uart_start,
+    output reg  [7:0]  uart_data,
+    input  wire        uart_busy,
+    output reg         halted,
+    output wire [31:0] dbg_pc
+);
+
+  // ---------------------------------------------------------------- 状态
+  localparam [3:0] S_FETCH = 4'd0, S_EXEC = 4'd1, S_LOAD = 4'd2, S_STORE = 4'd3,
+                   S_VISSUE = 4'd4, S_VWAIT = 4'd5, S_VLD = 4'd6, S_VST = 4'd7,
+                   S_HALT = 4'd8;
+
+  reg [3:0]  state;
+  reg [31:0] pc;
+  reg [31:0] ir;
+  reg [2:0]  wcnt;
+  reg [31:0] addr;
+  reg [31:0] wdata;
+  reg [1:0]  wsize;      // 0 = byte, 1 = word
+  reg        wsign;      // load 符号扩展
+
+  // ---------------------------------------------------------------- 寄存器堆
+  reg [31:0]  x [0:31];
+  reg [127:0] v [0:7];
+
+  // ---------------------------------------------------------------- 字段
+  wire [6:0]  opcode = ir[6:0];
+  wire [4:0]  rd     = ir[11:7];
+  wire [2:0]  funct3 = ir[14:12];
+  wire [4:0]  rs1    = ir[19:15];
+  wire [4:0]  rs2    = ir[24:20];
+  wire [6:0]  funct7 = ir[31:25];
+  wire [5:0]  funct6 = ir[31:26];
+
+  wire [31:0] imm_i = {{20{ir[31]}}, ir[31:20]};
+  wire [31:0] imm_s = {{20{ir[31]}}, ir[31:25], ir[11:7]};
+  wire [31:0] imm_b = {{19{ir[31]}}, ir[31], ir[7], ir[30:25], ir[11:8], 1'b0};
+  wire [31:0] imm_u = {ir[31:12], 12'b0};
+  wire [31:0] imm_j = {{11{ir[31]}}, ir[31], ir[19:12], ir[20], ir[30:21], 1'b0};
+
+  wire [31:0] a_val = x[rs1];
+  wire [31:0] b_val = x[rs2];
+
+  // ---------------------------------------------------------------- 存储器
+  reg  [31:0] ram [0:DATA_WORDS-1];
+  wire [31:0] rom_word;
+
+  // 取指时用 pc 读 ROM；其余访存用 addr
+  wire [31:0] maddr = (state == S_FETCH) ? pc : addr;
+  wire is_io  = (maddr[31:24] == 8'h10);
+  wire is_ram = !is_io && (maddr[15:12] == 4'h1);
+
+  vdot_prog_rom u_rom (.addr(maddr[11:2]), .data(rom_word));
+
+  wire [31:0] ram_rdata = ram[maddr[11:2]];
+  wire [31:0] mem_rdata = is_ram ? ram_rdata : rom_word;
+
+  // ---------------------------------------------------------------- ALU
+  wire [31:0] alu_a = a_val;
+  wire [31:0] alu_b = (opcode == 7'h13) ? imm_i : b_val;
+  wire        alu_sub = (opcode == 7'h33) && funct7[5];
+  wire [31:0] alu_res = (opcode == 7'h13) ?
+                          ((funct3 == 3'b000) ? alu_a + alu_b :
+                           (funct3 == 3'b111) ? alu_a & alu_b :
+                           (funct3 == 3'b110) ? alu_a | alu_b :
+                           (funct3 == 3'b100) ? alu_a ^ alu_b :
+                           (funct3 == 3'b001) ? alu_a << alu_b[4:0] :
+                           (funct3 == 3'b101) ? (ir[30] ? $signed(alu_a) >>> alu_b[4:0] : alu_a >> alu_b[4:0]) :
+                           (funct3 == 3'b010) ? ($signed(alu_a) < $signed(alu_b) ? 32'd1 : 32'd0) :
+                           (funct3 == 3'b011) ? (alu_a < alu_b ? 32'd1 : 32'd0) : 32'd0)
+                        : ((funct3 == 3'b000) ? (alu_sub ? alu_a - alu_b : alu_a + alu_b) :
+                           (funct3 == 3'b111) ? alu_a & alu_b :
+                           (funct3 == 3'b110) ? alu_a | alu_b :
+                           (funct3 == 3'b100) ? alu_a ^ alu_b :
+                           (funct3 == 3'b001) ? (alu_a << alu_b[4:0]) :
+                           (funct3 == 3'b101) ? (funct7[5] ? ($signed(alu_a) >>> alu_b[4:0]) : alu_a >> alu_b[4:0]) :
+                           (funct3 == 3'b010) ? ($signed(alu_a) < $signed(alu_b) ? 32'd1 : 32'd0) :
+                           (funct3 == 3'b011) ? (alu_a < alu_b ? 32'd1 : 32'd0) : 32'd0);
+
+  // 分支条件
+  wire br_eq  = (a_val == b_val);
+  wire br_lt  = ($signed(a_val) < $signed(b_val));
+  wire br_ltu = (a_val < b_val);
+  wire br_take = (funct3 == 3'b000) ? br_eq :
+                 (funct3 == 3'b001) ? !br_eq :
+                 (funct3 == 3'b100) ? br_lt :
+                 (funct3 == 3'b101) ? !br_lt :
+                 (funct3 == 3'b110) ? br_ltu :
+                 (funct3 == 3'b111) ? !br_ltu : 1'b0;
+
+  // ---------------------------------------------------------------- VDot
+  wire         vdot_issue = (state == S_VISSUE);
+  wire [1:0]   vmode = (funct6 == 6'b111111) ? 2'd0 :
+                       (funct6 == 6'b111110) ? 2'd1 : 2'd2;
+  wire [2:0]   vs1_i = ir[17:15];     // vs1 = ir[19:15]，取低 3 位（8 个向量寄存器）
+  wire [2:0]   vs2_i = ir[22:20];
+  wire [2:0]   vd_i  = ir[9:7];
+  wire [127:0] out_vd;
+  wire         out_valid, out_illegal, out_dirty;
+
+  VDot u_dut (
+      .clk(clk), .reset(reset),
+      .in_valid(vdot_issue), .in_vs1(v[vs1_i]), .in_vs2(v[vs2_i]),
+      .in_vl_zero(1'b0), .in_vm(1'b1), .in_sew(3'd0), .in_lmul(3'd0),
+      .in_mode(vmode),
+      .out_vd(out_vd), .out_valid(out_valid),
+      .out_illegal(out_illegal), .out_dirty(out_dirty)
+  );
+
+  assign dbg_pc = pc;
+
+  // ---------------------------------------------------------------- 写回辅助
+  task automatic wb_x(input [4:0] r, input [31:0] val);
+    begin
+      if (r != 5'd0) x[r] <= val;
+    end
+  endtask
+
+  integer i;
+  always @(posedge clk) begin
+    if (reset) begin
+      state      <= S_FETCH;
+      pc         <= 32'd0;
+      ir         <= 32'd0;
+      wcnt       <= 3'd0;
+      addr       <= 32'd0;
+      wdata      <= 32'd0;
+      wsize      <= 2'd0;
+      wsign      <= 1'b0;
+      uart_start <= 1'b0;
+      uart_data  <= 8'd0;
+      halted     <= 1'b0;
+      for (i = 0; i < 32; i = i + 1) x[i] <= 32'd0;
+      for (i = 0; i < 8; i = i + 1)  v[i] <= 128'd0;
+    end else begin
+      uart_start <= 1'b0;
+      case (state)
+        // ------------------------------------------------------ 取指
+        S_FETCH: begin
+          ir    <= rom_word;
+          state <= S_EXEC;
+        end
+        // ------------------------------------------------------ 译码/执行
+        S_EXEC: begin
+          case (opcode)
+            7'h37: begin                                   // LUI
+              wb_x(rd, imm_u);
+              pc <= pc + 32'd4; state <= S_FETCH;
+            end
+            7'h17: begin                                   // AUIPC
+              wb_x(rd, pc + imm_u);
+              pc <= pc + 32'd4; state <= S_FETCH;
+            end
+            7'h6F: begin                                   // JAL
+              wb_x(rd, pc + 32'd4);
+              pc <= pc + imm_j; state <= S_FETCH;
+            end
+            7'h67: begin                                   // JALR
+              wb_x(rd, pc + 32'd4);
+              pc <= (a_val + imm_i) & 32'hFFFF_FFFE; state <= S_FETCH;
+            end
+            7'h63: begin                                   // BRANCH
+              pc <= br_take ? (pc + imm_b) : (pc + 32'd4);
+              state <= S_FETCH;
+            end
+            7'h13, 7'h33: begin                            // OP-IMM / OP
+              wb_x(rd, alu_res);
+              pc <= pc + 32'd4; state <= S_FETCH;
+            end
+            7'h03: begin                                   // LOAD
+              addr  <= a_val + imm_i;
+              wsize <= (funct3 == 3'b010) ? 2'd1 : 2'd0;
+              wsign <= (funct3 == 3'b000);
+              state <= S_LOAD;
+            end
+            7'h23: begin                                   // STORE
+              addr  <= a_val + imm_s;
+              wdata <= b_val;
+              wsize <= (funct3 == 3'b010) ? 2'd1 : 2'd0;
+              state <= S_STORE;
+            end
+            7'h57: begin                                   // OP-V：vdot 家族
+              wcnt  <= 3'd0;
+              state <= S_VISSUE;
+            end
+            7'h07: begin                                   // vle8.v
+              addr  <= a_val;
+              wcnt  <= 3'd0;
+              state <= S_VLD;
+            end
+            7'h27: begin                                   // vse8.v
+              addr  <= a_val;
+              wcnt  <= 3'd0;
+              state <= S_VST;
+            end
+            7'h73: begin                                   // EBREAK → halt
+              halted <= 1'b1;
+              state  <= S_HALT;
+            end
+            default: begin
+              pc <= pc + 32'd4; state <= S_FETCH;
+            end
+          endcase
+        end
+        // ------------------------------------------------------ 读内存
+        S_LOAD: begin
+          if (wsize == 2'd1) begin
+            wb_x(rd, mem_rdata);
+          end else begin
+            wb_x(rd, wsign ? {{24{mem_rdata[7]}}, mem_rdata[7:0]}
+                           : {24'd0, mem_rdata[7:0]});
+          end
+          pc <= pc + 32'd4; state <= S_FETCH;
+        end
+        // ------------------------------------------------------ 写内存 / MMIO
+        S_STORE: begin
+          if (is_io) begin
+            if (maddr[7:2] == 6'd0) begin            // 0x1000_0000 = UART TX
+              if (uart_busy) begin
+                state <= S_STORE;                     // 等发送完
+              end else begin
+                uart_data  <= wdata[7:0];
+                uart_start <= 1'b1;
+                pc <= pc + 32'd4; state <= S_FETCH;
+              end
+            end else begin                            // 0x1000_0004 = halt
+              halted <= 1'b1;
+              state  <= S_HALT;
+            end
+          end else if (is_ram) begin
+            if (wsize == 2'd1) begin
+              ram[maddr[11:2]] <= wdata;
+            end else begin
+              case (maddr[1:0])
+                2'd0: ram[maddr[11:2]][7:0]   <= wdata[7:0];
+                2'd1: ram[maddr[11:2]][15:8]  <= wdata[7:0];
+                2'd2: ram[maddr[11:2]][23:16] <= wdata[7:0];
+                default: ram[maddr[11:2]][31:24] <= wdata[7:0];
+              endcase
+            end
+            pc <= pc + 32'd4; state <= S_FETCH;
+          end else begin
+            pc <= pc + 32'd4; state <= S_FETCH;
+          end
+        end
+        // ------------------------------------------------------ 发 vdot
+        S_VISSUE: begin
+          wcnt  <= 3'd0;
+          state <= S_VWAIT;
+        end
+        // ------------------------------------------------------ 等 3 拍
+        S_VWAIT: begin
+          if (wcnt == 3'd2) begin
+            v[vd_i] <= out_vd;
+            pc      <= pc + 32'd4;
+            state   <= S_FETCH;
+          end else begin
+            wcnt <= wcnt + 3'd1;
+          end
+        end
+        // ------------------------------------------------------ vle8.v（4 个字）
+        S_VLD: begin
+          case (wcnt)
+            3'd0: v[vd_i][31:0]    <= mem_rdata;
+            3'd1: v[vd_i][63:32]   <= mem_rdata;
+            3'd2: v[vd_i][95:64]   <= mem_rdata;
+            default: v[vd_i][127:96] <= mem_rdata;
+          endcase
+          if (wcnt == 3'd3) begin
+            pc <= pc + 32'd4; state <= S_FETCH;
+          end else begin
+            addr <= addr + 32'd4;
+            wcnt <= wcnt + 3'd1;
+          end
+        end
+        // ------------------------------------------------------ vse8.v（4 个字）
+        S_VST: begin
+          case (wcnt)
+            3'd0: ram[maddr[11:2]] <= v[vd_i][31:0];
+            3'd1: ram[maddr[11:2]] <= v[vd_i][63:32];
+            3'd2: ram[maddr[11:2]] <= v[vd_i][95:64];
+            default: ram[maddr[11:2]] <= v[vd_i][127:96];
+          endcase
+          if (wcnt == 3'd3) begin
+            pc <= pc + 32'd4; state <= S_FETCH;
+          end else begin
+            addr <= addr + 32'd4;
+            wcnt <= wcnt + 3'd1;
+          end
+        end
+        S_HALT: begin
+          state <= S_HALT;
+        end
+        default: state <= S_FETCH;
+      endcase
+    end
+  end
+endmodule
+`default_nettype wire

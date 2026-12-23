@@ -10,7 +10,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **A** | VDot 三模式自检（24 条向量，逐条 UART 打印 + LED 进度闪烁） | ✅ **上板通过**：`VDOT 24/24 OK`，RGB 白灯 |
-| **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 规划（需先转 Verilog-2001） |
+| **B** | **迷你 RISC-V 核 + vdot**（取指-译码-执行，真 vdot 编码，跑汇编程序） | 🔧 Verilator 仿真通过（程序输出与黄金模型一致），待上板 |
 | **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | 🔧 Verilator 仿真通过，待上板 |
 | **A+** | **交互式串口调试控制台**（终端里喂向量调 vdot：`V m vs1 vs2` → `R vd OK`） | 🔧 Verilator 仿真通过（3 模式 + H），待上板 |
 
@@ -41,6 +41,12 @@
 | `tb_vdot_console.v` | 控制台 Verilator 自检（发 3 条命令 + H） | A+ |
 | `console_send.py` | 主机侧：发命令 / `--demo` 与黄金模型比对 | A+ |
 | `vdot_console.adc` / `console_td.al` | 控制台约束（加 uart_rx=P2）/ TD 工程模板 | A+ |
+| `vdot_core.v` | **Phase B 迷你 RISC-V 核**：RV32I 子集 + RVV 子集（vdot 三指令 + vle8/vse8）+ 向量寄存器 v0..v7 | B |
+| `vdot_soc_top.v` | Phase B 顶层（POR + 核 + UART + LED） | B |
+| `vdot_core_prog.S` | 测试程序（汇编：vle8 → 三条 vdot → vse8 → UART 打印 hex → halt） | B |
+| `build_core_prog.py` → `vdot_prog_rom.v` | 用 patched binutils 汇编/链接 → ROM（62 字） | B |
+| `tb_vdot_core.v` | Phase B Verilator 自检 | B |
+| `core_td.al` | Phase B 的 TD 工程模板 | B |
 
 ---
 
@@ -141,6 +147,37 @@ python console_send.py --interactive          # 逐行输入
 
 Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder / 1754 FF ≈ EG4S20 的 25% LUT。
 `vdot_console.adc` 比 `vdot_anlogic.adc` 多一个 `uart_rx = P2`（CH340 TX）。
+
+## 2.6 Phase B：迷你 RISC-V 核（真正取指-译码-执行 vdot）
+
+Phase A/A+ 是“直接驱动 FU 的向量级调用”。Phase B 加一个**真的核**：
+
+| 项 | 内容 |
+|---|---|
+| 指令集 | RV32I 子集（LUI/AUIPC/JAL/JALR/BEQ..BGEU/LB,LBU,LW/SB,SW/ADDI..SLTU/EBREAK）+ RVV 子集 |
+| 向量指令 | **vdot.vv / vdot4x2.vv / vtdot.vv**（OP-V 0x57，funct3=000，vm=1，funct6=111111/111110/111101）+ **vle8.v**(0x07) / **vse8.v**(0x27) |
+| 寄存器 | x0..x31（32 bit）+ v0..v7（128 bit） |
+| 存储 | 0x0000_0000+ 程序 ROM（256 字）；0x0000_1000+ 数据 RAM（1 KB）；0x1000_0000 UART TX；0x1000_0004 halt |
+| 微架构 | 多周期：FETCH → EXEC → {LOAD, STORE, VISSUE, VWAIT(3), VLD, VST} → FETCH |
+
+测试程序 `vdot_core_prog.S`（62 字，patched binutils 汇编 `-march=rv32iv`）：
+`vle8.v` 读 x/w → 三条 vdot → `vse8.v` 存 RAM → `lw` → 逐位打印 hex → halt。
+
+```bash
+python3 fpga/anlogic/build_core_prog.py        # 汇编 + 生成 vdot_prog_rom.v + 打印期望
+verilator --binary --timing -Wno-fatal -MAKEFLAGS "OPT=-O2" \
+    --top-module tb_vdot_core --Mdir build/anlogic_core_tb -o Vtb \
+    fpga/anlogic/tb_vdot_core.v fpga/anlogic/vdot_soc_top.v fpga/anlogic/vdot_core.v \
+    fpga/anlogic/vdot_prog_rom.v fpga/anlogic/uart_tx.v rtl/verilog/VDot.v
+./build/anlogic_core_tb/Vtb
+# 期望输出：
+# 00000198 FFFFFFEC 00000003
+# OK
+```
+
+输出与黄金模型一致（vdot=0x198，vdot4x2=0xFFFFFFEC，vtdot=3）。
+Yosys `synth_anlogic`：≈8.9K LUT 单元（≈12.5K LUT4 等效）/ 907 adder / 2600 FF ≈ EG4S20 的 64% LUT。
+上板：`gen_td_project.py --variant core`。
 
 ## 3. 板级适配：PotatoPie V4.3（EG4S20NG88）
 
