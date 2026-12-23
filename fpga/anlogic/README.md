@@ -1,179 +1,200 @@
-# fpga/anlogic —— 安路低端 FPGA 实物验证（al_fpga 分支）
+# fpga/anlogic —— 安路（Anlogic）EG4S20 低端 FPGA 实物验证
 
-目标器件：**EG4S20CG324**（EAGLE 4，19,600 LUT4 / 29 DSP / 1088 Kbit eRAM / 内置 2M×32 SDRAM）。
-只做 VDot 时可换 EG4X15BG256。
+`al_fpga` 分支：把 VDot 三条指令做到**真实硅片**上。
 
-## 文件
+**链路**：RTL → Verilator 仿真 → Yosys 综合 → 安路 TD 5.6.4（综合/布局布线/时序/比特流）
+→ AL-Link JTAG 下载 → 板载 CH340 串口 + RGB LED
 
-| 文件 | 说明 |
-|---|---|
-| `gen_rom.py` | 用黄金模型 `tests/ref_vdot.py` 生成 24 条测试向量 |
-| `vdot_rom.v` | 生成的向量 ROM（vs1/vs2/mode/期望 vd） |
-| `uart_tx.v` | 8N1 UART 发送器（`DIV = CLK_HZ/BAUD`） |
-| `vdot_anlogic_top.v` | 顶层：VDot + ROM + UART + 可视化自检 FSM（逐条打印 + LED 进度闪烁） |
-| `tb_vdot_anlogic.v` | Verilator 自检平台（校验最终行 `VDOT 24/24 OK`） |
-| `synth_anlogic.ys` | Yosys 综合脚本 |
-| `vdot_anlogic.adc` | 管脚约束（PotatoPie V4.3 已填好） |
-| `vdot_anlogic.sdc` | 时钟约束（10 MHz） |
-| `gen_td_project.py` | 生成 TD 可直接综合的工程副本（build/td_anlogic/） |
-| `build_td.tcl` | TD 全流程脚本：综合→布局布线→比特流（TD 5.6.4 实测） |
-| `vdot_td.al` | TD 工程模板（含 `program_b=gpio` 器件设置） |
-| `download_td.tcl` | JTAG 下载比特流到板卡（AL-Link，TD 5.6.4 实测） |
-| `capture_uart.py` | 串口抓取自检输出（pyserial，期望 `VDOT 24/24 OK`） |
+**状态（2026-12-23）**
 
-## 1. 仿真（本机可跑）
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| **A** | VDot 三模式自检（24 条向量，逐条 UART 打印 + LED 进度闪烁） | ✅ **上板通过**：`VDOT 24/24 OK`，RGB 白灯 |
+| **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 规划（需先转 Verilog-2001） |
+| **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | 🔧 Verilator 仿真通过，待上板 |
+
+**板卡**：PotatoPie V4.3（EG4S20NG88，QFN88）。器件 19,600 LUT4 / 19,600 REG / 64 BRAM9K / 29 DSP。
+
+---
+
+## 1. 目录与文件
+
+| 文件 | 作用 | 阶段 |
+|---|---|---|
+| `gen_rom.py` → `vdot_rom.v` | 用黄金模型 `tests/ref_vdot.py` 生成 24 条测试向量 ROM | A |
+| `vdot_anlogic_top.v` | 顶层：VDot + ROM + UART + 可视化自检 FSM（逐条打印 + LED 进度） | A |
+| `tb_vdot_anlogic.v` | Verilator 自检平台（校验最终行 `VDOT 24/24 OK`） | A |
+| `gen_mlp_rom.py` → `mlp_rom.v` | 生成 2 层 MLP 的权重/输入/期望 ROM（78 字） | C |
+| `vdot_mlp_top.v` | MLP 推理顶层：层1（16×8 次 vdot）→ 量化 → 层2（8×2 次 vdot）→ 打印 | C |
+| `tb_vdot_mlp.v` | Verilator 自检平台（校验 `MLP <8×hex>` 与黄金模型一致） | C |
+| `uart_tx.v` | 8N1 UART 发送器（`DIV = CLK_HZ/BAUD`） | A/C |
+| `vdot_anlogic.adc` / `vdot_anlogic.sdc` | 管脚约束 / 时钟约束（10 MHz） | A/C |
+| `synth_anlogic.ys` / `synth_anlogic_mlp.ys` | Yosys `synth_anlogic` 综合脚本 | A / C |
+| `vdot_td.al` / `mlp_td.al` | TD 工程模板（含 `program_b=gpio` 器件设置） | A / C |
+| `gen_td_project.py` | 生成 TD 可直接综合的工程副本（`--variant vdot|mlp`） | A/C |
+| `build_td.tcl` | TD 全流程：综合→布局布线→时序→比特流（TD 5.6.4 实测） | A/C |
+| `download_td.tcl` | JTAG 下载比特流（AL-Link，TD 5.6.4 实测） | A/C |
+| `capture_uart.py` | 串口抓取自检输出（pyserial，实时逐行 + 时间戳） | A/C |
+
+---
+
+## 2. 快速开始
+
+### 2.1 仿真（Verilator，任意平台）
 
 ```bash
-cd <repo>
 python3 fpga/anlogic/gen_rom.py
 verilator --binary --timing -Wno-fatal -MAKEFLAGS "OPT=-O2" \
     --top-module tb_vdot_anlogic --Mdir build/anlogic_tb -o Vtb \
     fpga/anlogic/tb_vdot_anlogic.v fpga/anlogic/vdot_anlogic_top.v \
     fpga/anlogic/uart_tx.v fpga/anlogic/vdot_rom.v rtl/verilog/VDot.v
-./build/anlogic_tb/Vtb
-# 期望输出：横幅 + 24 行逐条 PASS + 分模式统计 + VDOT 24/24 OK + [tb] TB_PASS
+./build/anlogic_tb/Vtb          # 期望：横幅 + 24 行逐条 PASS + VDOT 24/24 OK + [tb] TB_PASS
+
+# Phase C（MLP）
+python3 fpga/anlogic/gen_mlp_rom.py
+verilator --binary --timing -Wno-fatal -MAKEFLAGS "OPT=-O2" \
+    --top-module tb_vdot_mlp --Mdir build/anlogic_mlp_tb -o Vtb \
+    fpga/anlogic/tb_vdot_mlp.v fpga/anlogic/vdot_mlp_top.v \
+    fpga/anlogic/uart_tx.v fpga/anlogic/mlp_rom.v rtl/verilog/VDot.v
+./build/anlogic_mlp_tb/Vtb      # 期望：MLP FFFF4714 FFFFC8C5 00005D49 ... + [tb] TB_PASS
 ```
 
-**Windows 本机实测环境（2026-12-23）**：MSYS2 MINGW64（`C:\msys64`），
-`pacman -S mingw-w64-x86_64-verilator mingw-w64-x86_64-gcc make`（Verilator 5.048 + GCC 16.2）。
-在 `MSYSTEM=MINGW64` 的 bash 里跑上面的命令。两个已踩平的坑：
-
-1. **`OPT=-O2` 必须加**：GCC 16 在 `-Os`（Verilator 默认）下对 `std::string` 移动构造
-   产生 C4 统一构造函数外部引用，而 msys2 的 libstdc++ DLL 只导出 C1/C2 → 链接报
-   `undefined reference to basic_string(basic_string&&)`。`-O2` 下完全内联，无此问题。
-2. **System32 里有旧 `zlib1.dll`**（其他软件放的）：Windows DLL 搜索 System32 优先于
-   PATH，会让 msys2 的 cc1plus/as/ld 静默崩溃（0xC0000139）。新版 msys2 包已改用
-   `libz-1.dll` 不受影响；若用旧包，把 `mingw64/bin/zlib1.dll` 复制到
-   `mingw64/lib/gcc/x86_64-w64-mingw32/<版本>/` 和 `mingw64/x86_64-w64-mingw32/bin/`
-   （应用目录优先于 System32）即可，**不要动 System32**。
-
-## 2. 综合（本机可跑，Yosys）
+### 2.2 Yosys 综合（任意平台）
 
 ```bash
 cd fpga/anlogic
-../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys
-# 产出 ../../build/anlogic/vdot_anlogic_top.{json,edif} + 资源报告
+../../.tools/yosys/usr/bin/yosys -s synth_anlogic.ys       # Phase A
+../../.tools/yosys/usr/bin/yosys -s synth_anlogic_mlp.ys   # Phase C
 ```
 
-实测（Yosys 0.52）：≈ 4.0K LUT4 / 772 FF / 8 DSP，约占 EG4S20 的 20% / 4% / 28%。
-
-## 3. 上板（需要安路 TD）
-
-1. 安装安路 **TD（TangDynasty）**（官网下载；Windows 版为主，部分版本提供 Linux）。
-   **实测用 TD 5.6.4_Release_97.693**（与板卡例程同版本）。
-2. 新建工程，器件选 `EG4S20CG324`（或实际板载型号，如 PotatoPie 的 `EG4S20NG88`）。
-3. 添加文件：`rtl/verilog/VDot.v`、`vdot_rom.v`、`uart_tx.v`、`vdot_anlogic_top.v`，
-   顶层 `vdot_anlogic_top`。**`VDot.v` 必须按 SystemVerilog 文件类型加入**（见 §4）。
-4. 添加约束 `vdot_anlogic.adc`（clk / reset_n / uart_tx / led_rgb / done，已按 PotatoPie V4.3 填好）。
-5. 设置 `DIV = CLK_HZ / BAUD`（默认 434 = 50 MHz / 115200；PotatoPie 10 MHz 用 87）。
-6. 综合 → 布局布线 → 生成比特流 → 用 TD Programmer 下载。
-7. 串口（115200 8N1）应看到 `VDOT 24/24 OK`。
-
-> 注意：README 旧版提到的「Yosys 出 EDIF 交给 TD 布局布线」在 TD 5.6 上**不成立**——
-> TD 吃的是门级 **Verilog 网表**（`write_verilog`），不是 EDIF。既然 RTL 能直接进 TD
-> （见 §4 的一键脚本），这条弯路不需要走。
-
-## 4. 板级适配：PotatoPie V4.3（EG4S20NG88，已填好）
-
-板卡资料见 ar/PotatoPie V4.0（原理图/例程/规格书）。
-
-| 设计端口 | 板卡引脚 | 说明 |
-|---|---|---|
-| clk | **P11** | 10 MHz 晶振 → DIV = 87（10e6/115200，误差 0.23%） |
-| reset_n | **P83**（KEY1） | **低有效**（按下=0，SW1→GND+上拉）；顶层有上电自动复位，可不接 |
-| uart_tx | **P3** | CH340 USB-UART，115200 8N1（板载 USB 口即虚拟串口） |
-| led_rgb[0..2] | **P67 / P68 / P8** | R/G/B，**共阳→低电平点亮**：蓝=运行中，白=通过，红=失败 |
-| done | **P66** | GPIO_A[0] 排针 |
-
-- 约束：vdot_anlogic.adc（管脚）、vdot_anlogic.sdc（10 MHz 时钟）。
-- 板载资源：合封 **EM638325 2M×32 SDRAM（8 MB）**、SPI Flash（P82/P69/P80/P81）、
-  CH340 串口、RGB LED、KEY1；JTAG 为 P4/P5/P10/P12（例程 ADC 注释；与 TD 器件表
-  的差异见 `docs/fpga_anlogic.md` §2，本工程未约束 JTAG，不受影响）。
-- 只做 Phase A（VDot 自检）时用不到 SDRAM；Phase C 小模型 LLM 可以用它存权重。
-
-### TD 操作步骤（TD 5.6.4 实测跑通，推荐一键脚本）
-
-`rtl/verilog/VDot.v` 是 SystemVerilog，直接丢进 TD 有 3 个坑，`gen_td_project.py`
-已全部处理（只改构建副本，不动仓库源文件）：
-
-| # | 坑 | 处理 |
-|---|---|---|
-| 1 | `.v` 默认按 Verilog-2000 解析，SV 语法报错 | 副本改名 `VDot.sv`，工程里按 `System_Verilog` 分组加入 |
-| 2 | `` `default_nettype none `` 下 `input logic` 端口报 "net type must be explicitly specified" | 副本把输入端口 `input logic` → `input wire`（仅端口声明，语义不变） |
-| 3 | `led_rgb[0]` 的 **P67 默认是 PROGRAM_B 专用引脚**，`read_adc` 报错 | 工程模板 Device_Settings 设 `program_b=gpio`（与板卡例程 `test.al` 一致） |
-
-一键流程（Windows，TD 5.6 为例）：
+### 2.3 TD 全流程（Windows，TD 5.6.4）
 
 ```powershell
-cd <repo>
-python fpga/anlogic/gen_td_project.py          # 生成 build/td_anlogic/（VDot.sv 副本 + 工程）
+python fpga/anlogic/gen_td_project.py --variant vdot     # 或 --variant mlp
 cd build/td_anlogic
 & "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" build_td.tcl
-# 产出 vdot_td_Runs/phy_1/vdot_td.bit + vdot_td_phy.area / .timing / .tsm
+# 产出 vdot_td_Runs/phy_1/vdot_td.bit + 面积/时序报告
+```
 
-# 上板（接好 AL-Link JTAG + 板卡 USB/CH340，板卡上电）：
+### 2.4 上板 + 抓串口
+
+```powershell
 & "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" download_td.tcl
-python capture_uart.py                          # 抓串口，期望 VDOT 24/24 OK
+python fpga/anlogic/capture_uart.py 300 30        # 期望 VDOT 24/24 OK
 ```
 
 下载完成后设计自动上电复位→跑 24 条向量→UART 打印，无需按键。**全程可视**：
-串口先出横幅，然后**逐条实时打印** `#NN MODE exp=<hex> got=<hex> PASS|FAIL`，
+串口先出横幅，然后逐条实时打印 `#NN MODE exp=<hex> got=<hex> PASS|FAIL`，
 最后分模式统计 + `VDOT 24/24 OK`；默认每条间隔 200 ms（`PACE_MS` 参数），
-整轮约 6 秒，RGB 蓝灯随进度**逐条闪烁**，结束变**白**（通过）/**红**（失败）。
-按 KEY1 可复位重跑。`capture_uart.py` 实时逐行显示（带时间戳）。
+整轮约 6 秒，RGB 蓝灯随进度逐条闪烁，结束变**白**（通过）/**红**（失败）。按 KEY1 可复位重跑。
 
-> JTAG 下载是**易失**的，断电丢失；需常驻请烧板载 SPI Flash（TD Programmer 的
-> PROGRAM FLASH 模式）。
+> JTAG 下载是**易失**的，断电丢失；需常驻请烧板载 SPI Flash（TD Programmer 的 PROGRAM FLASH 模式）。
 
-手工 GUI 流程等价要点：新建工程选 **EG4S20NG88**（TD 里封装名是 **QFN88**，
-NG88 是订购型号）；`VDot.v` 按 SystemVerilog 加入并把输入端口改 `wire`；
-Device Settings 里把 `program_b` 设为 `gpio`；加 `.adc`/`.sdc`；综合→布局布线→比特流。
+---
 
-> `build_td.tcl` 的 TD 5.6.4 实测注意事项（脚本头部有详注）：
-> 必须 cd 到工程目录（相对路径）；`launch_runs` 前先 `import_device`；
-> **不要用 `reset_runs`**（会清掉报告/db，只剩比特流）；重跑前在 `open_project`
-> 之前删除 `vdot_td_Runs` 目录即可。
+## 3. 板级适配：PotatoPie V4.3（EG4S20NG88）
 
-### TD 5.6.4 实测结果（EG4S20NG88，布局布线后）
-
-初版（单行结论）与可视化升级版（逐条打印 + LED 进度闪烁）对比：
-
-| 资源 | 初版 | 可视化版 | 占比（可视化版） |
-|---|---|---|---|
-| LUT | 1121 | **1864** | 9.5% / 19600 |
-| REG | 594 | **930** | 4.7% / 19600 |
-| DSP | 13 | 13 | 44.8%（VDot 占 12） |
-| BRAM | 0 | 0 | 0% |
-| IO | 7 | 7 | 10.4% / 67 |
-
-- 时序（10 MHz 约束）：初版最小周期 9.616 ns（≈104 MHz）；可视化版 **11.575 ns
-  （≈86.4 MHz）**，TNS 均为 0，余量巨大。
-- 证据：初版 `docs/phase4/13_td_56_flow.log` / `14_td_56_phy_area.rpt` / `15_td_56_phy_timing.tsm`；
-  可视化版 `18_td_visual_flow.log` / `19_td_visual_phy_area.rpt` / `20_td_visual_phy_timing.tsm`。
-- 资源比 Yosys 估算（≈3.3K LUT4 等效）小很多：TD 把乘法器映射进了 DSP。
-
-### 上板实测结果（2026-12-23，PotatoPie V4.3 实物）
-
-**✅ 24/24 全部通过**——RTL→TD→比特流→JTAG→实物自检全链路闭环：
-
-| 证据 | 初版结果 | 可视化版结果 |
+| 设计端口 | 板卡引脚 | 说明 |
 |---|---|---|
-| JTAG 下载 | AL-Link Mini，芯片校验 `EAGLE_S20_QFN88`，编程 100%（约 11 s） | 同左（19:24:22） |
-| RGB LED | **白色**（R/G/B 全亮 = 通过；共阳 `led_rgb=000`） | 蓝灯逐条闪烁 ≈5 s → **白** |
-| UART（COM8 / CH340 / 115200 8N1） | 14 字节：`VDOT 24/24 OK\n` | **1244 字节**：横幅 + 24 行逐条 `PASS` + `INT8 8/8 INT4 8/8 BNET 8/8` + `VDOT 24/24 OK`，FAIL 数=0 |
+| `clk` | **P11** | 10 MHz 晶振 → `DIV = 87`（10e6/115200，误差 0.23%） |
+| `reset_n` | **P83**（KEY1） | **低有效**（SW1→GND + 上拉，按下=0）；顶层有上电自动复位，可不接 |
+| `uart_tx` | **P3** | CH340 USB-UART，115200 8N1 |
+| `led_rgb[0..2]` | **P67 / P68 / P8** | R/G/B，**共阳→低电平点亮**：蓝=运行中，白=通过，红=失败 |
+| `done` | **P66** | GPIO_A[0] 排针 |
 
-- 比特流 SHA256：初版 `47F7A97C…607DE7`；可视化版 `BACB738C…C9A83A`（完整值见证据文件）。
-- 证据：`docs/phase4/16_board_bringup.log`（初版）、`17_board_uart_visual.log`
-  （可视化版带时间戳全文）。
-- 上板前修复的两个极性错误（`reset_n` 低有效、RGB 共阳取反，提交 `a535a4b`）
-  经实物验证正确，见 `docs/fpga_anlogic.md` §7.7。
+板载资源：合封 **EM638325 2M×32 SDRAM（8 MB）**、SPI Flash（P82/P69/P80/P81）、CH340 串口、
+RGB LED、KEY1；JTAG 为 P4/P5/P10/P12（例程 ADC 注释；本工程未约束 JTAG）。
+Phase A/C 都不需要 SDRAM（权重/向量在 ROM 里）；后续更大模型可用。
 
-## 5. 边界
+**两个极性坑**（TD 综合看不出来，只有看原理图才知道，已在 RTL 里修正）：
 
-- 本分支已做到 **「Yosys 综合 + Verilator 仿真 + TD 5.6.4 综合/布局布线/比特流 +
-  实物上板自检通过」**（2026-12-23，PotatoPie V4.3：白灯 + 串口 `VDOT 24/24 OK`，
-  证据 `docs/phase4/16_board_bringup.log`）。
+- KEY1 经 R21 接 SW1 → **GND**，靠 PULLUP 上拉 → **按下=0**（低有效）→ 端口叫 `reset_n`，`rst = ~reset_n | por_rst`；
+- RGB1：**3V3 → LED → 1K 电阻 → 管脚**（共阳）→ **低电平点亮** → `led_rgb = ~led_on`。
+
+---
+
+## 4. 实测结果
+
+### 4.1 Phase A（VDot 自检）
+
+| 资源 / 时序 | 初版（单行结论） | 可视化版（逐条打印 + LED 进度） |
+|---|---|---|
+| LUT | 1121 / 19600（5.7%） | **1864**（9.5%） |
+| REG | 594（3.0%） | **930**（4.7%） |
+| DSP | 13 / 29（44.8%） | 13（44.8%） |
+| BRAM | 0 | 0 |
+| IO | 7 / 67 | 7 / 67 |
+| 最小周期（10 MHz 约束） | 9.616 ns（≈104 MHz） | **11.575 ns（≈86.4 MHz）**，TNS=0 |
+
+上板证据（2026-12-23，PotatoPie V4.3 实物）：
+
+| 证据 | 结果 |
+|---|---|
+| JTAG 下载 | AL-Link Mini，芯片校验 `EAGLE_S20_QFN88`，编程 100% |
+| RGB LED | 蓝灯逐条闪烁 ≈5 s → **白**（通过） |
+| UART（COM8 / CH340 / 115200） | **1244 字节**：横幅 + 24 行逐条 PASS + `INT8 8/8 INT4 8/8 BNET 8/8` + `VDOT 24/24 OK`，FAIL 数=0 |
+
+证据文件：`docs/phase4/13..15_td_56_*`（初版 TD）、`16_board_bringup.log`（初版上板）、
+`17_board_uart_visual.log`（可视化版串口全文）、`18..20_td_visual_*`（可视化版 TD）。
+
+### 4.2 Phase C（MLP 推理，仿真）
+
+```
+MLP FFFF4714 FFFFC8C5 00005D49 FFFF55B1 FFFF4AFE FFFFCE82 FFFFC9A8 FFFF867E
+[tb] done=1 led_rgb=000 nchar=76 cycles=4065
+[tb] TB_PASS
+```
+
+与黄金模型（numpy int32）逐位一致：h = 0 68 0 127 0 127 127 0 0 127 0 127 126 0 127 0，
+y = -47340 -14139 23881 -43599 -46338 -12670 -13912 -31106。Yosys 综合：≈4.1K LUT 单元
+（≈6.2K LUT4 等效）/ 408 adder / 1436 FF，约占 EG4S20 的 32% LUT。
+**待上板**（TD 工程已可一键生成：`gen_td_project.py --variant mlp`）。
+
+---
+
+## 5. 踩坑记录
+
+### 5.1 TD 5.6.4 的三个坑（`gen_td_project.py` 已全部处理）
+
+| # | 坑 | 处理 |
+|---|---|---|
+| 1 | `.v` 默认按 Verilog-2000 解析，SV 语法报错 | 副本改名 `VDot.sv`，按 `System_Verilog` 分组加入 |
+| 2 | `input logic` 端口报 "net type must be explicitly specified" | 副本把输入端口 `input logic` → `input wire`（仅端口声明） |
+| 3 | P67 默认是 PROGRAM_B 专用引脚，`read_adc` 报错 | 工程模板 Device_Settings 设 `program_b=gpio` |
+
+### 5.2 TD 脚本化的坑（`build_td.tcl` 头部有详注）
+
+- `open_project` 用相对路径；必须 cd 到工程目录。
+- `launch_runs` 前先 `import_device`。
+- **不要用 `reset_runs`**（会清掉报告/db，只剩比特流）；重跑前在 `open_project` 之前删除 `*_Runs` 目录。
+- TD 里封装名是 **QFN88**（`import_device eagle_s20.db -package QFN88`）；NG88 是订购型号。
+- 「Yosys 出 EDIF 交给 TD」在 TD 5.6 不成立：TD 吃门级 **Verilog 网表**，不是 EDIF。
+
+### 5.3 Windows 仿真环境的两个坑（MSYS2 + Verilator 5.048 + GCC 16.2）
+
+- 必须加 `-MAKEFLAGS "OPT=-O2"`（GCC 16 在 `-Os` 下链接报 `basic_string(basic_string&&)` 未定义）；
+- System32 里的旧 `zlib1.dll` 会劫持 msys2 工具链（改用 `libz-1.dll` 的新包即无此问题）。
+
+### 5.4 数值/语义坑
+
+- `>>> 7` 只有在左操作数是 `signed` 时才是算术右移；`acc_now` 是 unsigned，必须先 `$signed()` 再移位，否则负数被当成大正数 → clamp 到 127（Phase C 修过这个 bug）。
+
+---
+
+## 6. 后续（Phase B / C）
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| A | VDot 三模式自检 | ✅ 上板通过 |
+| **B** | 精简 RiscvTpu tile 引擎（MXU MCOLS 8→2、TMEM 16384→4096 字、ACT 32→8 block；UART 简口） | ⏳ 需先把 RiscvTpu RTL 转 Verilog-2001（Yosys SV 前端不支持其 `return` 式 function，见 `RiscvTpu/docs/06` D15） |
+| **C** | 小模型 LLM（≤8 MB 权重，合封 SDRAM/SPI Flash 存权重，vdot GEMV） | 🔧 MLP 2 层已仿真通过；下一步接 SDRAM 存更大权重 |
+
+---
+
+## 7. 边界
+
+- **已上板**：Phase A（VDot 三模式自检 24/24，串口 `VDOT 24/24 OK` + RGB 白灯，2026-12-23）。
+- **未上板**：Phase C（MLP）目前只到 Verilator 仿真 + Yosys 综合。
 - JTAG 下载易失，断电丢失；常驻需烧 SPI Flash（尚未做）。
-- RiscvTpu 上 FPGA 需先把 RTL 转成 Verilog-2001（Yosys 的 SV 前端不支持其 `return` 式
-  function，见 `RiscvTpu/docs/06` D15），且需裁剪 MXU 列数与 TMEM/ACT 规模。
 - LLM 只有 ≤8 MB 权重的小模型可行（Qwen2.5-0.5B 943 MiB 放不下）。
+- 资源/时序数字是 TD 5.6.4 实测（Phase A）与 Yosys 估算（Phase C）。

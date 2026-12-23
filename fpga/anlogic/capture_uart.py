@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """capture_uart.py —— 实时显示 VDot 上板自检的串口输出。
 
-用法：python capture_uart.py [等待秒数=300] [抓取秒数=30] [日志文件]
+用法：python capture_uart.py [等待秒数=300] [抓取秒数=30] [日志文件] [期望文本]
 流程：等 COM 口出现（优先 CH340）-> 115200 8N1 打开 -> 逐行实时打印（带经过时间）
       -> 结束后判定并存原始日志（若给了路径）。
 提示：FPGA 在复位/下载后自动跑一遍；按 KEY1 可触发重跑。
@@ -14,7 +14,8 @@ from serial.tools import list_ports
 
 WAIT_S = int(sys.argv[1]) if len(sys.argv) > 1 else 300
 CAP_S = int(sys.argv[2]) if len(sys.argv) > 2 else 30
-LOGFILE = sys.argv[3] if len(sys.argv) > 3 else None
+LOGFILE = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] not in ("-", "") else None
+EXPECT = (sys.argv[4] if len(sys.argv) > 4 else "VDOT 24/24 OK").encode()
 
 print(f"等待串口可用（最多 {WAIT_S}s，被其他程序占用时自动重试）...", flush=True)
 port = None
@@ -66,10 +67,10 @@ if LOGFILE:
     with open(LOGFILE, "wb") as f:
         f.write(buf)
     print(f"原始日志已存：{LOGFILE}")
-if b"VDOT 24/24 OK" in buf:
+if EXPECT in buf:
     n_fail = buf.count(b"FAIL")
-    print(f">>> 判定：VDOT 24/24 OK —— 上板自检通过（逐条 FAIL 数={n_fail}）<<<")
-elif b"VDOT" in buf:
-    print(">>> 判定：收到 VDOT 消息但非 24/24 OK，请检查逐条输出 <<<")
+    print(f">>> 判定：{EXPECT.decode()} —— 上板自检通过（逐条 FAIL 数={n_fail}）<<<")
+elif b"VDOT" in buf or b"MLP" in buf:
+    print(">>> 判定：收到消息但非期望文本，请检查逐条输出 <<<")
 else:
-    print(">>> 未收到 VDOT 消息：请按一次 KEY1 重跑，或检查接线 <<<")
+    print(">>> 未收到消息：请按一次 KEY1 重跑，或检查接线 <<<")

@@ -18,6 +18,7 @@
 | **扩展一：架构延伸** | RiscvTpu V1 / V1.5 / V2.0：把寄存器级点积延伸到 tile 级矩阵引擎，含系统外壳与四 tile 集群 | §RiscvTpu V1 / V1.5 / V2.0 | 回答"一条指令如何放大成一个 TPU"，不新增 opcode |
 | **扩展二：应用验证** | VDOT-LLM：用 `vdot.vv` 承载 Qwen2.5-0.5B-Instruct 线性层 | §VDOT-LLM | 回答"这条指令在真实模型里有没有用" |
 | **工具链与上游生态** | GNU as / spike / LLVM MC / LLVM IR intrinsic / Clang RVV builtin 全套支持 | §已完成并验证、§复现「工具链」 | 回答"这条指令能不能真的被写出来、编出来、跑起来" |
+| **扩展三：实物验证** | 安路 EG4S20 低端 FPGA：RTL → Verilator → Yosys → TD 5.6.4 → 比特流 → JTAG → 板载串口/LED | §安路 FPGA 实物验证 | 回答"这套指令能不能真的跑在硅片上" |
 
 > 主线（指令 → RTL → 香山 emu → 加速比 → 面积），两个扩展 + 工具链生态；数值口径统一按 §数值口径速查卡。
 
@@ -137,7 +138,7 @@ Yosys 0.52 工艺无关综合（`synth -noabc; techmap`，2026-11-10 本机实�
 | PDK 映射综合（55nm） | **15,653.52 µm²** / 4,936 单元 / 358 FF / **≈10.87k GE**（icsprout55 9T SVT，TT 1.2V/25°C）；门级回归 **3047/3047 PASS** | [07_yosys_synth_pdk55.log](docs/phase4/07_yosys_synth_pdk55.log)、[synth_pdk55.sh](scripts/synth_pdk55.sh) |
 | 波形 | `docs/phase2/waveform/vdot_unit.vcd` | — |
 
-> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、FPGA/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；**`chain≥2` 的写回缺陷已定位并修复（2026-12-15）：根因是 FU 用「当前输入」的 vs1/vs2 计算而 pdest 来自 `ctrlPipe`（3 拍后），现已用框架 `pipeReg` 把源操作数与模式一起流水，`chain=4` 三模式 16 用例全 PASS（`docs/phase3/08_fu_difftest_chain4_fixed.log`）。** 仍不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。**
+> **表述约束**：可以宣称"`vdot` 三模式已在香山昆明湖 V2 的 `emu`（Verilator）+ difftest 环境集成验证（INT8 定向 7/7、非法 5/5、INT4/三值双结果全 PASS），并取得 INT8 实测加速比 9.8×（lane 公平）/11.8×（16-lane 上界）"，以及"55nm PDK 逻辑综合面积 15,653.52 µm²"。仍不得宣称：PDK 级**时序**签核（ns/GHz）、真实频率下的绝对性能、流片结果；**可以宣称**：VDot 三模式自检已在安路 EG4S20NG88 实物上通过（24/24，串口 `VDOT 24/24 OK` + RGB 白灯，TD 5.6.4 比特流，证据 `docs/phase4/17_board_uart_visual.log`），这是**模块级自检**，不是整机/流片结果；非法配置用例的 difftest 存在参考模型侧已知陷阱滞后，故用程序内自检（见 [测试报告 §8.1](docs/phase2/test_report.md)）。程序级 FU difftest 在 `chain=1` 下 3 配置 × 16 用例全 PASS；**`chain≥2` 的写回缺陷已定位并修复（2026-12-15）：根因是 FU 用「当前输入」的 vs1/vs2 计算而 pdest 来自 `ctrlPipe`（3 拍后），现已用框架 `pipeReg` 把源操作数与模式一起流水，`chain=4` 三模式 16 用例全 PASS（`docs/phase3/08_fu_difftest_chain4_fixed.log`）。** 仍不得把单元级「背靠背 1.0 inst/cycle」外推为系统级吞吐。**
 
 ## RiscvTpu V1：从"一条指令"走向"一个 TPU"（已实现）
 
@@ -312,6 +313,27 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 
 演示视频：`submission_bundle/03_项目演示视频/阶段六_VDOT_LLM端侧推理_解说字幕版.mp4`（4:25.3，10 个场景，真实日志/源码/表格）；生成脚本 [scripts/make_vdot_llm_video.py](scripts/make_vdot_llm_video.py)。
 
+## 安路（Anlogic）低端 FPGA 实物验证（Phase A 已上板通过）
+
+链路：**RTL → Verilator 仿真 → Yosys 综合 → 安路 TD 5.6.4（综合/布局布线/时序/比特流）→
+AL-Link JTAG 下载 → 板载 CH340 串口 + RGB LED**。
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| **A** | VDot 三模式自检（24 条向量，逐条 UART 打印 + LED 进度闪烁） | ✅ **上板通过**：`VDOT 24/24 OK`，RGB 白灯；TD 1864 LUT（9.5%）/ 930 REG / 13 DSP / min period 11.575 ns（≈86 MHz），TNS=0 |
+| **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 规划（需先把 RiscvTpu RTL 转 Verilog-2001） |
+| **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | 🔧 Verilator 仿真通过（`MLP <8×hex>` 与黄金模型逐位一致），待上板 |
+
+板卡：**PotatoPie V4.3（EG4S20NG88，QFN88）**——10 MHz 晶振（P11）、CH340 串口（P3）、
+RGB LED（P67/P68/P8，共阳低电平点亮）、KEY1 低有效复位（P83）、合封 **EM638325 2M×32 SDRAM（8 MB）**。
+
+复跑：`python3 fpga/anlogic/gen_td_project.py --variant vdot` → TD `build_td.tcl` →
+`download_td.tcl` → `python fpga/anlogic/capture_uart.py`；仿真见
+[fpga/anlogic/README.md](fpga/anlogic/README.md)。
+
+文档：[docs/fpga_anlogic.md](docs/fpga_anlogic.md)（可行性 + 板卡 + TD 实测 + 上板证据）、
+证据 `docs/phase4/11..20_*.log`。
+
 ## 当前环境（2026-12-16 更新）
 
 工作区已迁移到 `/home/dbqxxs/xsriscv/cieriscv`，主机为 Debian 13 / 48 核 / 31 GiB。工具可用性决定哪些证据能复跑：
@@ -353,7 +375,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 ├── lib/                 # 算子库：vdot_lib.h/.c（13 个 API）+ test_vdot_lib.c（50 项自检）+ README
 ├── bench/               # bench_vdot.c（三模式 GEMV 基准）+ build.sh
 ├── formal/              # vdot_formal.v：形式化平台（组合参考模型 + 3 拍对齐 + 性质 p1..p7）
-├── fpga/anlogic/        # 安路低端 FPGA 实物验证（al_fpga 分支）：VDot 顶层 + ROM + UART + 自检
+├── fpga/anlogic/        # 安路低端 FPGA 实物验证：顶层 + ROM + UART + TD 工程/下载/抓串口脚本（Phase A 上板通过）
 
 ├── examples/            # vdot_demo.c / start.S / link.ld / build.sh（NEMU 裸机演示）；vdotlang_demo.py（Python 层演示）
 ├── vdotlang/            # Python 层 kernel 语言（仿 openTPU language.py）：ir / language / compiler / runtime / llvm / tpu / kernels
@@ -441,7 +463,7 @@ scripts/integ_phy_test.sh   # tb_pcie_tlp + tb_hbm_dfi + tb_hbm_dfi_cycle 三套
 | [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
 | [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
 | [工具链使用指南](docs/toolchain.md) | 三条指令速查、C intrinsic 与汇编宏（零依赖路径）、编码器、LLVM/Clang/spike/binutils 补丁与验证状态（§6） |
-| [安路 FPGA 实物验证](docs/fpga_anlogic.md) | **al_fpga 分支**：安路 EG4S20 低端 FPGA 可行性分析（资源/器件/工具链/LLM 规模）+ VDot 自检工程（Yosys synth_anlogic + Verilator） |
+| [安路 FPGA 实物验证](docs/fpga_anlogic.md) | **al_fpga 分支（已合入 main）**：可行性分析 + PotatoPie V4.3 板卡 + TD 5.6.4 实测 + **Phase A 上板通过** + Phase C MLP 仿真；工程见 [fpga/anlogic/README.md](fpga/anlogic/README.md) |
 | [形式化验证](docs/formal_vdot.md) | Yosys sat 时间归纳证明：7 条性质（写回正确性/对齐/互斥/清零/vl=0）、诱导长度 3 无界、变异测试、未覆盖边界 |
 | [Python 层 vdotlang](docs/vdotlang.md) | `@ol.jit` kernel 语言：API 参考、指令映射、与 openTPU 的对照、执行流程、内置 kernel、限制与 TODO |
 | [答辩问答准备](docs/submission/答辩问答准备.md) | 19 组评委问答与统一口径（全部可回溯到仓库内证据，含「不得宣称」边界） |
