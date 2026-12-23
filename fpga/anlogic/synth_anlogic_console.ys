@@ -1,0 +1,5 @@
+# 安路（Anlogic）FPGA 综合脚本：vdot_console_top（调试控制台）
+read_verilog -sv ../../rtl/verilog/VDot.v
+read_verilog -sv uart_rx.v uart_tx.v vdot_console_top.v
+synth_anlogic -top vdot_console_top -json ../../build/anlogic/vdot_console_top.json
+stat

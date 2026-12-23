@@ -272,6 +272,27 @@ Yosys `synth_anlogic` ≈ 2.4K LUT 单元（≈3.3K LUT4）/ 738 adder / 781 FF�
 - 本机仿真环境搭建与两个工具链坑（System32 旧 zlib1.dll、GCC16 `-Os` C4 链接问题）
   见 `fpga/anlogic/README.md` §1。
 
+## 7.9 调试控制台：在终端里直接调 vdot 指令（A+，2026-12-23）
+
+**先回答一个问题**：Phase A 的 `vdot_anlogic_top` 是**固定 24 条向量的自检**——
+UART 只发不收（只有 `uart_tx`），没有指令译码器，终端里**不能**“执行 vdot 指令”。
+要在终端里喂向量，用新的 `vdot_console_top`：
+
+| 命令 | 含义 | 响应 |
+|---|---|---|
+| `V m vs1:32hex vs2:32hex` | 执行一条 vdot（m=0/1/2 = vdot / vdot4x2 / vtdot） | `R &lt;32hex&gt; OK` / `R &lt;32hex&gt; IL` |
+| `H` | 帮助 | 一行提示 |
+
+例：`V 0 00000000000000000807060504030201 00000000000000000102030405060708`
+→ `R 00000000000000000000000000000078 OK`。
+
+**实测（Verilator）**：3 条命令 + H 全通过（`tb_vdot_console.v`）：
+0x78 / 0x18800000188 / 0x800000008 与黄金模型一致。
+Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder / 1754 FF。
+主机侧 `console_send.py --demo` 会发 3 模式随机向量并与 `tests/ref_vdot.py` 比对。
+
+**上板**：`gen_td_project.py --variant console`（`vdot_console.adc` 多一个 `uart_rx = P2`）。
+
 ## 8. 诚实边界
 
 - **已上板验证通过**（2026-12-23，PotatoPie V4.3）：白灯 + 串口 `VDOT 24/24 OK`

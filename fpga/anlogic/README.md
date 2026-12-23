@@ -12,6 +12,7 @@
 | **A** | VDot 三模式自检（24 条向量，逐条 UART 打印 + LED 进度闪烁） | ✅ **上板通过**：`VDOT 24/24 OK`，RGB 白灯 |
 | **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 规划（需先转 Verilog-2001） |
 | **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | 🔧 Verilator 仿真通过，待上板 |
+| **A+** | **交互式串口调试控制台**（终端里喂向量调 vdot：`V m vs1 vs2` → `R vd OK`） | 🔧 Verilator 仿真通过（3 模式 + H），待上板 |
 
 **板卡**：PotatoPie V4.3（EG4S20NG88，QFN88）。器件 19,600 LUT4 / 19,600 REG / 64 BRAM9K / 29 DSP。
 
@@ -35,6 +36,11 @@
 | `build_td.tcl` | TD 全流程：综合→布局布线→时序→比特流（TD 5.6.4 实测） | A/C |
 | `download_td.tcl` | JTAG 下载比特流（AL-Link，TD 5.6.4 实测） | A/C |
 | `capture_uart.py` | 串口抓取自检输出（pyserial，实时逐行 + 时间戳） | A/C |
+| `uart_rx.v` | 8N1 UART 接收器（调试控制台用） | A+ |
+| `vdot_console_top.v` | **交互式串口调试控制台**：收 `V m vs1 vs2` 命令 → 驱动 VDot → 回 `R vd OK/IL` | A+ |
+| `tb_vdot_console.v` | 控制台 Verilator 自检（发 3 条命令 + H） | A+ |
+| `console_send.py` | 主机侧：发命令 / `--demo` 与黄金模型比对 | A+ |
+| `vdot_console.adc` / `console_td.al` | 控制台约束（加 uart_rx=P2）/ TD 工程模板 | A+ |
 
 ---
 
@@ -91,6 +97,50 @@ python fpga/anlogic/capture_uart.py 300 30        # 期望 VDOT 24/24 OK
 > JTAG 下载是**易失**的，断电丢失；需常驻请烧板载 SPI Flash（TD Programmer 的 PROGRAM FLASH 模式）。
 
 ---
+
+## 2.5 调试控制台：在终端里直接调 vdot 指令
+
+Phase A 的 `vdot_anlogic_top` 是**固定 24 条向量的自检**（UART 只发不收、没有指令译码器），
+终端里只能看输出。想“喂向量看结果”，用 `vdot_console_top`：
+
+```powershell
+python fpga/anlogic/gen_td_project.py --variant console
+cd build/td_anlogic_console
+& "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" build_td.tcl
+& "C:/Anlogic/TD_5.6.4_Release_97.693/bin/td_commands_prompt.exe" download_td.tcl
+python ../../fpga/anlogic/console_send.py --demo      # 3 模式 24 条，与黄金模型比对
+```
+
+协议（ASCII，行结束 `\n`）：
+
+| 命令 | 含义 | 响应 |
+|---|---|---|
+| `V m vs1:32hex vs2:32hex` | 执行一条 vdot（m=0 `vdot.vv` / 1 `vdot4x2.vv` / 2 `vtdot.vv`） | `R &lt;32hex&gt; OK` 或 `R &lt;32hex&gt; IL` |
+| `H` | 帮助 | 一行提示 |
+
+例（vdot.vv，x=1..8，w=8..1 → 0x78）：
+
+    > V 0 00000000000000000807060504030201 00000000000000000102030405060708
+    < R 00000000000000000000000000000078 OK
+
+其它模式（自检平台 `tb_vdot_console.v` 已验）：
+
+    > V 1 77777777777777777777777777777777 77777777777777777777777777777777
+    < R 00000000000000000000018800000188 OK
+    > V 2 01010101010101010101010101010101 00000000000000000000000055555555
+    < R 00000000000000000000000800000008 OK
+
+主机侧 `console_send.py`：
+
+```bash
+python console_send.py --demo                 # 3 模式随机向量 + 边界，与 tests/ref_vdot.py 比对
+python console_send.py --demo --n 64          # 每模式 64 条
+python console_send.py "V 0 00000000000000000807060504030201 00000000000000000102030405060708"
+python console_send.py --interactive          # 逐行输入
+```
+
+Yosys `synth_anlogic`：≈4.1K LUT 单元（≈4.9K LUT4 等效）/ 841 adder / 1754 FF ≈ EG4S20 的 25% LUT。
+`vdot_console.adc` 比 `vdot_anlogic.adc` 多一个 `uart_rx = P2`（CH340 TX）。
 
 ## 3. 板级适配：PotatoPie V4.3（EG4S20NG88）
 

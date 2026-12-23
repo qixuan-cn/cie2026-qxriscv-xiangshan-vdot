@@ -1,0 +1,10 @@
+R 00000000000000000000000000000078 OK
+R 00000000000000000000018800000188 OK
+R 00000000000000000000000800000008 OK
+V m <vs1:32hex> <vs2:32hex> | H  
+
+[tb] nchar=148 led_rgb=110
+- fpga/anlogic/tb_vdot_console.v:94: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.034 2025-02-24
+- Verilator: $finish at 160us; walltime 0.025 s; speed 5.920 ms/s
+- Verilator: cpu 0.027 s on 1 threads; alloced 505 MB
