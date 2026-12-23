@@ -1,0 +1,11 @@
+# PotatoPie V4.3（EG4S20NG88）管脚约束 —— vdot_console_top（调试控制台）
+# 与 vdot_anlogic.adc 相同，另加 uart_rx（CH340 TX -> P2）
+
+set_pin_assignment { clk }        { LOCATION = P11; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment { reset_n }    { LOCATION = P83; IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }
+set_pin_assignment { uart_rx }    { LOCATION = P2;  IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }
+set_pin_assignment { uart_tx }    { LOCATION = P3;  IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { led_rgb[0] } { LOCATION = P67; IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { led_rgb[1] } { LOCATION = P68; IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { led_rgb[2] } { LOCATION = P8;  IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
+set_pin_assignment { done }       { LOCATION = P66; IOSTANDARD = LVCMOS33; DRIVESTRENGTH = 8; PULLTYPE = NONE; }
