@@ -1,0 +1,26 @@
+================================================================================
+T3a：香山 emu 挂载 TPU 设备 —— 裸机探针实测（2026-12-24）
+================================================================================
+程序 tests/phase3/tpu_emu_probe.S（读 CS_ID / CS_CAPS / DQ_BASE 写读回，经 UART 打印）
+命令： cd build/xs-work/XiangShan
+       ./build/emu -i build/phase3_tpu_emu_probe.bin \
+           --diff=ready-to-run/riscv64-nemu-interpreter-so
+输出：
+  TPU 52545650 00000027 00001234
+  Core 0: HIT GOOD TRAP at pc = 0x8000005c
+  instrCnt = 254, cycleCnt = 9,914
+
+解读：
+  CS_ID   = 0x52545650  ("RVTP")           -> 设备已挂载、MMIO 读通
+  CS_CAPS = 0x00000027  (int8|int4|tern|RELU)
+  CS_DQ_BASE 写 0x1234 读回 0x1234        -> MMIO 写通
+
+T3a 补丁（patches/xiangshan-tpu-device-applied.patch）：
+  Chisel: src/main/scala/device/AXI4TPU.scala（新增，TPUMMIO DPI 转发）
+          src/test/scala/top/SimMMIO.scala（tpuRange = 0x40003000）
+  C:      difftest/.../common/device.cpp（init_device 调 tpu_emu_attach_xiangshan_ram）
+          difftest/Makefile（SIM_CXXFILES += common/tpu/*.c）
+构建注意：
+  1) Chisel 6.6：HasExtModuleInline 在 chisel3.util（不是 chisel3.experimental）
+  2) tpu_emu_ram_xs.c 需 -DTPU_EMU_XIANGSHAN；difftest_ram_read/write 需 extern "C"（Verilator 以 C++ 编译 .c）
+  3) make emu 需要 verilator 在 PATH（.tools/verilator/bin）

@@ -13,8 +13,14 @@
 
 #include "tpu_emu.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 extern uint64_t difftest_ram_read(uint64_t rIdx);
 extern void     difftest_ram_write(uint64_t wIdx, uint64_t wdata, uint64_t wmask);
+#ifdef __cplusplus
+}
+#endif
 
 static void xs_read(void *ctx, uint32_t addr, void *buf, uint32_t n) {
   (void)ctx;

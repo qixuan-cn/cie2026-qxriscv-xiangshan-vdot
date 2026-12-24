@@ -1,0 +1,128 @@
+--- T3a: XiangShan TPU device (applied 2026-12-24) ---
+diff --git a/src/test/scala/top/SimMMIO.scala b/src/test/scala/top/SimMMIO.scala
+index a20121c..fe4a5e1 100644
+--- a/src/test/scala/top/SimMMIO.scala
++++ b/src/test/scala/top/SimMMIO.scala
+@@ -36,12 +36,14 @@ class SimMMIO(edge: AXI4EdgeParameters)(implicit p: Parameters) extends LazyModu
+   val flashRange = AddressSet(0x10000000L, 0xfffffff)
+   val sdRange = AddressSet(0x40002000L, 0xfff)
+   val intrGenRange = AddressSet(0x40070000L, 0x0000ffffL)
++  val tpuRange = AddressSet(0x40003000L, 0xfff)
+ 
+   val illegalRange = (onChipPeripheralRanges.values ++ Seq(
+     soc.UARTLiteRange,
+     flashRange,
+     sdRange,
+-    intrGenRange
++    intrGenRange,
++    tpuRange
+   )).foldLeft(Seq(AddressSet(0x0, 0x7fffffffL)))((acc, x) => acc.flatMap(_.subtract(x)))
+ 
+   val flash = LazyModule(new AXI4Flash(Seq(AddressSet(0x10000000L, 0xfffffff))))
+@@ -53,6 +55,7 @@ class SimMMIO(edge: AXI4EdgeParameters)(implicit p: Parameters) extends LazyModu
+   // ))
+   val sd = LazyModule(new AXI4DummySD(Seq(AddressSet(0x40002000L, 0xfff))))
+   val intrGen = LazyModule(new AXI4IntrGenerator(Seq(AddressSet(0x40070000L, 0x0000ffffL))))
++  val tpu = LazyModule(new AXI4TPU(Seq(tpuRange)))
+   val error = LazyModule(new AXI4Error(illegalRange))
+ 
+   val axiBus = AXI4Xbar()
+@@ -62,6 +65,7 @@ class SimMMIO(edge: AXI4EdgeParameters)(implicit p: Parameters) extends LazyModu
+   flash.node := axiBus
+   sd.node := axiBus
+   intrGen.node := axiBus
++  tpu.node := axiBus
+   error.node := axiBus
+ 
+   axiBus := node
+diff --git a/src/main/scala/device/AXI4TPU.scala b/src/main/scala/device/AXI4TPU.scala
+new file mode 100644
+index 0000000..57547ea
+--- /dev/null
++++ b/src/main/scala/device/AXI4TPU.scala
+@@ -0,0 +1,53 @@
++package device
++
++import chisel3._
++import chisel3.util._
++import chisel3.experimental.ExtModule
++import org.chipsalliance.cde.config.Parameters
++import freechips.rocketchip.diplomacy.AddressSet
++
++// T3a：TPU 设备行为模型的 MMIO 转发（Verilog 侧调 C 的 tpu_emu_mmio_read/write）
++class TPUMMIO extends ExtModule with HasExtModuleInline {
++  val clock = IO(Input(Clock()))
++  val raddr = IO(Input(UInt(8.W)))
++  val rdata = IO(Output(UInt(32.W)))
++  val wen   = IO(Input(Bool()))
++  val waddr = IO(Input(UInt(8.W)))
++  val wdata = IO(Input(UInt(32.W)))
++  val wstrb = IO(Input(UInt(8.W)))
++
++  setInline("TPUMMIO.v",
++    """import "DPI-C" function int tpu_emu_mmio_read(input int off);
++      |import "DPI-C" function void tpu_emu_mmio_write(input int off, input int data, input int strb);
++      |
++      |module TPUMMIO(
++      |  input         clock,
++      |  input  [7:0]  raddr,
++      |  output [31:0] rdata,
++      |  input         wen,
++      |  input  [7:0]  waddr,
++      |  input  [31:0] wdata,
++      |  input  [7:0]  wstrb
++      |);
++      |  assign rdata = tpu_emu_mmio_read({24'd0, raddr});
++      |  always @(posedge clock)
++      |    if (wen) tpu_emu_mmio_write({24'd0, waddr}, wdata, {24'd0, wstrb});
++      |endmodule
++      |""".stripMargin)
++}
++
++// 0x100 字节 CSR 窗口；AXI 侧只支持 4B 访问（软件按 CSR 逐字读写）
++class AXI4TPU(address: Seq[AddressSet])(implicit p: Parameters)
++  extends AXI4SlaveModule[Bundle](address, executable = false)
++{
++  override lazy val module = new AXI4SlaveModuleImp[Bundle](this) {
++    val dev = Module(new TPUMMIO)
++    dev.clock := clock
++    dev.raddr := raddr(7, 0)
++    dev.wen   := in.w.fire
++    dev.waddr := waddr(7, 0)
++    dev.wdata := in.w.bits.data(31, 0)
++    dev.wstrb := in.w.bits.strb(7, 0)
++    in.r.bits.data := Cat(0.U(32.W), dev.rdata)
++  }
++}
+diff --git a/Makefile b/Makefile
+index 6c843fac..8041690e 100644
+--- a/Makefile
++++ b/Makefile
+@@ -59,6 +59,7 @@ REMOTE ?= localhost
+ SIM_CONFIG_DIR = $(abspath ./config)
+ SIM_CSRC_DIR = $(abspath ./src/test/csrc/common)
+ SIM_CXXFILES = $(shell find $(SIM_CSRC_DIR) -name "*.cpp")
++SIM_CXXFILES += $(shell find $(SIM_CSRC_DIR)/tpu -name "*.c" 2> /dev/null)
+ SIM_CXXFLAGS = -I$(SIM_CSRC_DIR) -I$(SIM_CONFIG_DIR)
+ 
+ SIM_CXXFLAGS += -DNOOP_HOME=\\\"$(NOOP_HOME)\\\"
+diff --git a/src/test/csrc/common/device.cpp b/src/test/csrc/common/device.cpp
+index 3c2e8114..5065344b 100644
+--- a/src/test/csrc/common/device.cpp
++++ b/src/test/csrc/common/device.cpp
+@@ -19,6 +19,7 @@
+ #include "sdcard.h"
+ #include "uart.h"
+ #include "vga.h"
++#include "tpu/tpu_emu.h"
+ #ifdef SHOW_SCREEN
+ #include <SDL2/SDL.h>
+ #endif
+@@ -31,6 +32,7 @@ void init_device(void) {
+ #endif
+   init_uart();
+   init_sd();
++  tpu_emu_attach_xiangshan_ram();
+ }
+ 
+ void finish_device(void) {
