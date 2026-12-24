@@ -1,0 +1,30 @@
+# RiscvTpu FPGA 变体（EG4S20NG88）— 2026-12-24 进展
+
+## 1. 做了什么
+
+| 文件 | 内容 |
+|---|---|
+| `tpu_pkg_fpga.sv` | RiscvTpu `tpu_pkg.sv` 的 FPGA 变体：`MCOLS 8→2`、`ACT_BLOCKS 32→8`、`TMEM_WORDS 16384→4096` |
+| `build_fpga_rtl.sh` | sv2v 把 FPGA 变体 RTL 转成 Verilog-2001（2512 行） |
+
+## 2. 仿真结果（Verilator）
+
+用 FPGA 变体 RTL + `RiscvTpu/sim/tb_tpu.cpp`（`tpu_sim_top`）跑现有用例：
+
+| 用例 | 结果 |
+|---|---|
+| `bf16_1x1_k32.case` | ✅ **3/3 PASS** |
+| `tern_2x4_k70.case` | ❌ 4 fails（用例按 MCOLS=8 / TMEM 16384 生成） |
+| `chk_i8.case` | ❌ 515 fails（同上） |
+
+→ **功能上 MCOLS=2 变体可跑（m=1 通过）**；用例需按缩减参数重新生成（m ≤ 2、tmem 地址 < 4096、act block < 8）。
+
+## 3. 综合（Yosys）
+
+`read_verilog + hierarchy + proc` 在 MCOLS=2 变体上 > 8 分钟仍未完成（`tpu_pkg` 的 fp32 模拟函数在 MXU 里被展开）。
+→ **本机 Yosys 无法在合理时间内综合**；需要商业综合工具，或把 MXU 的 fp32 路径替换成整数近似/查表。
+
+## 4. 结论
+
+- **未闭环**：RiscvTpu 上 FPGA 的 RTL 变体已能做 Verilator 仿真（小 m 通过），但综合未过（Yosys 太慢）。
+- 下一步：① 用商业综合（或先只综合 MXU 的整数路径）；② 按缩减参数重生成用例；③ 写 FPGA 顶层（描述符 FSM + UART）。
