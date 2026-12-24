@@ -52,6 +52,13 @@ fill:
     sw      zero, 56(t0)
     sw      zero, 60(t0)
 
+    /* 2.5) 把 SRC 与 DESC 刷到内存（TPU DMA 读的是 DRAM，不是 CPU cache） */
+    li      a0, SRC
+    cbo.flush 0(a0)
+    li      a0, DESC
+    cbo.flush 0(a0)
+    fence
+
     /* 3) 门铃 + 轮询 */
     li      t0, TPU_BASE
     li      t1, DESC
@@ -87,6 +94,13 @@ cmp_ok:
     li      t4, 61
     sb      t4, 0(t2)
     lw      t1, 0xC(t0)
+    jal     ra, print_hex
+    lw      t1, 0x44(t0)
+    jal     ra, print_hex
+    li      t5, DESC
+    lw      t1, 0(t5)
+    jal     ra, print_hex
+    lw      t1, 4(t5)
     jal     ra, print_hex
     beqz    s5, pass
     li      t4, 70
