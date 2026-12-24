@@ -324,6 +324,11 @@ int main(int argc, char **argv) {
         std::printf("UTIL %.2f%% (mac=%llu cycles=%llu)\n",
                     u, (unsigned long long)mac, (unsigned long long)cyc);
       }
+    } else if (cmd == "E_MEMPERF") {
+      // T4：打印 bank 冲突 / 双通道监视器计数
+      std::printf("MEMPERF reqs=%u conflicts=%u stall=%u cycles=%u\n",
+                  dut->perf_reqs, dut->perf_conflicts, dut->perf_stall, dut->perf_cycles);
+      g_checks++;
     } else if (cmd == "E_HALT") {
       g_checks++;
       if (dut->dbg_state != 6)

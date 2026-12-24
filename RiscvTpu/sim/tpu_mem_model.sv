@@ -15,7 +15,13 @@
 //=============================================================================
 module tpu_mem_model #(
   parameter int MEM_BYTES  = 1 << 20,
-  parameter int RD_LATENCY = 0
+  parameter int RD_LATENCY = 0,
+  // T4：bank / 双通道性能监视器（NBANK=0 关闭，不改变数据通路）
+  parameter int NBANK      = 0,
+  parameter int BANK_BYTES = 4096,
+  parameter int CHANNELS   = 1,
+  parameter int CH_BYTES   = 256,
+  parameter int T_RC       = 8
 ) (
   input  logic         clk,
   input  logic [31:0]  rd64_addr,
@@ -30,7 +36,12 @@ module tpu_mem_model #(
   input  logic [63:0]  wstrb,
   // 后门（组合，无延迟）
   input  logic [31:0]  dbg_addr,
-  output logic [31:0]  dbg_data
+  output logic [31:0]  dbg_data,
+  // T4 监视器计数（组合输出）
+  output logic [31:0]  perf_reqs,
+  output logic [31:0]  perf_conflicts,
+  output logic [31:0]  perf_stall,
+  output logic [31:0]  perf_cycles
 );
 
   logic [7:0] mem [MEM_BYTES];
@@ -94,5 +105,55 @@ module tpu_mem_model #(
   initial begin
     for (int i = 0; i < MEM_BYTES; i++) mem[i] = 8'h0;
   end
+
+  //---------------------------------------------------------------------
+  // T4：bank 冲突 / 双通道性能监视器
+  //   每次 64B 读地址变化视为一次请求：
+  //   bank = (addr / BANK_BYTES) % NBANK，channel = (addr / CH_BYTES) % CHANNELS
+  //   若该 bank 的 free_at > now → 记一次冲突并累加等待拍数；
+  //   否则 free_at = now + T_RC。
+  //   NBANK=0 时不统计（默认，回归口径不变）。
+  //---------------------------------------------------------------------
+  generate
+    if (NBANK > 0) begin : g_mon
+      logic [31:0] free_at [NBANK*CHANNELS];
+      logic [31:0] now;
+      logic [31:0] last_rd;
+      logic [31:0] nreq, nconf, nstall;
+
+      initial begin
+        for (int i = 0; i < NBANK*CHANNELS; i++) free_at[i] = 0;
+        now = 0; last_rd = 32'hFFFFFFFF; nreq = 0; nconf = 0; nstall = 0;
+      end
+
+      always @(posedge clk) begin
+        now <= now + 1;
+        if (rd64_addr != last_rd) begin
+          int bk;
+          bk = (((int'(rd64_addr) / BANK_BYTES) % NBANK) +
+                (((int'(rd64_addr) / CH_BYTES) % CHANNELS) * NBANK));
+          nreq = nreq + 1;
+          if (free_at[bk] > now) begin
+            nconf = nconf + 1;
+            nstall = nstall + (free_at[bk] - now);
+            free_at[bk] = free_at[bk] + T_RC;
+          end else begin
+            free_at[bk] = now + T_RC;
+          end
+          last_rd <= rd64_addr;
+        end
+      end
+
+      assign perf_reqs = nreq;
+      assign perf_conflicts = nconf;
+      assign perf_stall = nstall;
+      assign perf_cycles = now;
+    end else begin : g_nomon
+      assign perf_reqs = 32'd0;
+      assign perf_conflicts = 32'd0;
+      assign perf_stall = 32'd0;
+      assign perf_cycles = 32'd0;
+    end
+  endgenerate
 
 endmodule

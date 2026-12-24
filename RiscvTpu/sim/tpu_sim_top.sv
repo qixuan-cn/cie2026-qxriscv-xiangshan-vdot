@@ -5,7 +5,13 @@
 //=============================================================================
 module tpu_sim_top #(
   parameter int MEM_BYTES  = 1 << 20,
-  parameter int RD_LATENCY = 0
+  parameter int RD_LATENCY = 0,
+  // T4：bank / 双通道性能监视器参数（NBANK=0 关闭）
+  parameter int NBANK      = 0,
+  parameter int BANK_BYTES = 4096,
+  parameter int CHANNELS   = 1,
+  parameter int CH_BYTES   = 256,
+  parameter int T_RC       = 8
 ) (
   input  logic        clk,
   input  logic        rst_n,
@@ -34,7 +40,12 @@ module tpu_sim_top #(
   input  logic [3:0]  dram_wstrb,
   output logic [31:0] dram_rdata,
   // 调试
-  output logic [3:0]  dbg_state
+  output logic [3:0]  dbg_state,
+  // T4 性能监视器
+  output logic [31:0] perf_reqs,
+  output logic [31:0] perf_conflicts,
+  output logic [31:0] perf_stall,
+  output logic [31:0] perf_cycles
 );
 
   logic [31:0]  mem_raddr, mem_raddr1, mem_s_raddr, mem_waddr;
@@ -79,7 +90,9 @@ module tpu_sim_top #(
   assign model_we    = dram_we | mem_we;
   assign model_waddr = dram_we ? dram_addr : mem_waddr;
 
-  tpu_mem_model #(.MEM_BYTES (MEM_BYTES), .RD_LATENCY (RD_LATENCY)) u_mem (
+  tpu_mem_model #(.MEM_BYTES (MEM_BYTES), .RD_LATENCY (RD_LATENCY),
+                   .NBANK (NBANK), .BANK_BYTES (BANK_BYTES), .CHANNELS (CHANNELS),
+                   .CH_BYTES (CH_BYTES), .T_RC (T_RC)) u_mem (
     .clk (clk),
     .rd64_addr (mem_raddr), .rd64_data (rd64_data),
     .rd64b_addr (mem_raddr1), .rd64b_data (rd64b_data),
@@ -87,7 +100,9 @@ module tpu_sim_top #(
     .we (model_we), .waddr (model_waddr),
     .wdata (dram_we ? model_wdata : mem_wdata),
     .wstrb (dram_we ? model_wstrb : mem_wstrb),
-    .dbg_addr (dram_addr), .dbg_data (dbg_data)
+    .dbg_addr (dram_addr), .dbg_data (dbg_data),
+    .perf_reqs (perf_reqs), .perf_conflicts (perf_conflicts),
+    .perf_stall (perf_stall), .perf_cycles (perf_cycles)
   );
 
 endmodule
