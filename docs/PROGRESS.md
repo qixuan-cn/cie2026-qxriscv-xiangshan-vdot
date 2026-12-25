@@ -202,6 +202,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-25 | `tpu_mxu_fp` 600s 只到 5095/35651 单元（约需 70 分钟）→ fp 路径仍慢；int 路径已可综合（tpu_mxu 1299 / tpu_top 9395） |
 | 2026-12-25 | **MXU 拆成 4 个子模块**：Yosys 终于能综合（tpu_mxu 1299 单元 / tpu_top 9395 单元，int 桩包）；difftest 28/28、regress 87/87；修参考模型 VERSION 写死 0x01010840 的既有 bug |
 | 2026-12-25 | tpu_mxu Yosys 友好化重写 4 步（无分支 grp_sum / 模块级数组 / i8_block 内联 / 局部变量提升）全部仍超时；诊断卡在 `proc_mux`（17,280 单元） |
 | 2026-12-25 | D15 / RiscvTpu 上 FPGA 再试：极限缩小配置、fp 函数桩、MXU fp 桩、`-defer` 四条路全部超时 → 阻塞于 Yosys 0.52 前端（无法 elaborate `tpu_mxu`） |
