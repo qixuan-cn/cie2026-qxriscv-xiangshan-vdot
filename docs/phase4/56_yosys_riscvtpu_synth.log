@@ -1,0 +1,25 @@
+================================================================================
+D15 / RiscvTpu 上 FPGA：Yosys 综合实测（2026-12-26 00:40）
+================================================================================
+命令：
+  sv2v fpga/anlogic/riscvtpu/tpu_pkg_fpga.sv rtl/tpu_mxu_gs.sv rtl/tpu_mxu_i8.sv rtl/tpu_mxu_i4.sv rtl/tpu_mxu_fp.sv \
+       rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv rtl/tpu_quant.sv rtl/tpu_copy.sv rtl/tpu_csr.sv rtl/tpu_top.sv > /tmp/tpu_split2.v
+  yosys -p "read_verilog -defer /tmp/tpu_split2.v; hierarchy -check -top tpu_top; proc; opt -fast; stat"
+
+结果（完整 pkg，含 fp8/bf16）：
+=== $paramod\tpu_copy\RD_LATENCY=s32'00000000000000000000000000000000 ===	   Number of cells:                159
+=== $paramod\tpu_mxu\RD_LATENCY=s32'00000000000000000000000000000000 ===	   Number of cells:               3809
+=== tpu_act ===	   Number of cells:               2406
+=== tpu_csr ===	   Number of cells:                 99
+=== tpu_mxu_fp ===	   Number of cells:              51646
+=== tpu_mxu_gs ===	   Number of cells:                638
+=== tpu_mxu_i4 ===	   Number of cells:                 30
+=== tpu_mxu_i8 ===	   Number of cells:                 21
+=== tpu_quant ===	   Number of cells:                 95
+=== tpu_tmem ===	   Number of cells:                 11
+=== tpu_top ===	   Number of cells:                348
+=== design hierarchy ===	   Number of cells:             218735
+
+tpu_mxu_fp 单独：51646 单元（32 min）；tpu_top 完整：218735 单元（38.5 min）
+int 桩包：tpu_mxu 1299 单元、tpu_top 9395 单元
+边界：这是 Yosys 通用单元（未映射到 LUT4/DSP），不是 TD 布局布线结果。
