@@ -12,6 +12,9 @@
 #include <string.h>
 
 #include "tpu_emu.h"
+#ifdef __cplusplus
+#include "difftest.h"
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -54,11 +57,16 @@ static void xs_write(void *ctx, uint32_t addr, const void *buf, uint32_t n,
         val  |= (uint64_t)in[i + b] << (8 * (off + b));
       }
     }
-    if (mask) difftest_ram_write(a >> 3, val, mask);
+    if (mask) { difftest_ram_write((a - 0x80000000u) >> 3, val, mask); }
     i += k;
   }
-  // 同步架构视图（goldenmem），让参考模型看到 TPU 的 DMA 写
+  // 同步架构视图（goldenmem）
   update_goldenmem(addr, (void *)buf, strb, (int)n);
+#ifdef __cplusplus
+  // 同步参考模型（NEMU）的内存，避免 difftest 比对失败
+  if (difftest && difftest[0] && difftest[0]->proxy)
+    difftest[0]->proxy->ref_memcpy(addr, (void *)buf, n, DUT_TO_REF);
+#endif
 }
 
 static const tpu_mem_ops xs_ops = { xs_read, xs_write };

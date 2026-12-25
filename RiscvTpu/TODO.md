@@ -13,7 +13,7 @@
 
 | # | 事项 | 入口 | 状态 |
 |---|---|---|---|
-| 1 | T3a：emu 内挂载 TPU 设备并跑裸机驱动 | `patches/xiangshan-tpu-device-applied.patch` | **已完成（2026-12-24）**：Chisel `AXI4TPU.scala` + `SimMMIO` tpuRange(0x40003000)，C 侧 `device.cpp`/`Makefile` 挂 `tpu_emu`；emu 重建；裸机探针 `TPU 52545650 00000027 00001234` + GOOD TRAP（`docs/phase4/51`） |
+| 1 | T3a：emu 内挂载 TPU 设备并跑裸机驱动 | `patches/xiangshan-tpu-device-applied.patch` | **已完成（2026-12-24）**：Chisel `AXI4TPU.scala` + `SimMMIO` tpuRange(0x40003000)，C 侧 `device.cpp`/`Makefile` 挂 `tpu_emu`；emu 重建；裸机探针 `TPU 52545650 00000027 00001234` + GOOD TRAP（`docs/phase4/51`）；**描述符级也通过**：COPY 链 `PASS 0000000A 00000001`（`docs/phase4/52`） |
 | 2 | NEMU：启用 `CONFIG_TPU_DEV=y` 完整构建并验证插件链接 | `.tools/nemu` + `patches/nemu-tpu-device.patch` | **已完成（2026-12-23）**：`conf --syncconfig` 生成 auto.conf（`CONFIG_TPU_DEV=y`/`TPU_MMIO=0x40000000`），`tpu.c`+`tpu_ref_model.c` 编译链接成功；日志 `docs/phase4/49_nemu_tpu_dev_build.log` |
 | 3 | T3b：接 RTL 整机 difftest | 依赖 07 文 D8/D9 的 AXI-Lite/AXI master 壳 | 阻塞 |
 | 4 | D3（T1b）：程序级 FU difftest（连续 vdot 程序） | `tests/difftest/fu/`（含 fu_prog.py / run_fu_difftest.py / README） | **已完成**（2026-12-14）：3 配置 × 16 用例 ref/NEMU/emu 三层对拍 PASS；UART 基址按平台参数化；发现并记录 chain=4 背靠背写回竞争与 64 用例长循环两个香山集成边界 |

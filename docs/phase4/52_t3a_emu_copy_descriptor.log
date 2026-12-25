@@ -1,0 +1,21 @@
+================================================================================
+T3a：香山 emu 里 TPU 设备跑通描述符链（COPY D2D）—— 2026-12-25
+================================================================================
+程序 tests/phase3/tpu_emu_copy_img.S（描述符与源数据内嵌镜像 .data，不经 CPU store）
+命令： ./build/emu -i build/phase3_tpu_emu_copy_img.bin \
+          --diff=ready-to-run/riscv64-nemu-interpreter-so
+输出： PASS 0000000A 00000001
+      Core 0: HIT GOOD TRAP at pc = 0x800000d4
+      instrCnt = 248, cycleCnt = 9,660
+解读：
+  STATUS=0x0000000A -> halted(bit1) + dq_head==dq_tail(bit3)
+  ICOUNT=1           -> 描述符退休 1 条
+  PASS               -> 0x80003000 的 64B 与源数据逐字节一致
+  difftest 开启仍通过
+
+为打通做的 4 处修复：
+  1) AXI4TPU.scala：8B beat 内 4B 偏移（wstrb/data 右移 waddr(2,0)，读数据左移 raddr(2,0)）
+  2) tpu_emu_ram_xs.c：DMA 读走 read_goldenmem（架构视图），写走 difftest_ram_write + update_goldenmem
+  3) tpu_emu_ram_xs.c：difftest_ram_write 的索引要减 PMEM_BASE(0x80000000)（原来写到了错误位置）
+  4) tpu_emu_ram_xs.c：DMA 写后调 proxy->ref_memcpy(..., DUT_TO_REF) 同步参考模型内存
+程序侧：门铃 store 后加 fence（否则 OoO 的 load 会抢在门铃前 refill 到旧数据）
