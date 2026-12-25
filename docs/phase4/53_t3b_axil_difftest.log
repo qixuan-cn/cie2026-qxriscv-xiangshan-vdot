@@ -1,0 +1,9 @@
+[difftest] RTL vs REF: PASS (bad=0)
+[axil-difftest] PASS
+
+--- 说明 ---
+T3b-lite：V1.5 AXI-Lite 外壳（tpu_v15_axil_sim_top：axil_cfg + tile + L2 + DMA）
+经 BAR0 配置 q0（SQ/CQ）→ DMA host→L2（hb line 16, 主机地址 0x400）→ COPY L2_A→L2_B
+→ 比对 L2_B 与源 → 与 C 参考模型 tpu_ref_model 逐字节比对
+结果：[difftest] RTL vs REF: PASS (bad=0) / [axil-difftest] PASS
+入口：scripts/v15_axil_difftest.sh；tb：sim/v15/tb_axil_difftest.cpp
