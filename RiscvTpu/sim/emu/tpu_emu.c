@@ -11,6 +11,18 @@
 
 #include "tpu_emu.h"
 
+#ifdef TPU_EMU_RTL
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern uint32_t tpu_rtl_mmio_read(uint32_t off);
+extern void     tpu_rtl_mmio_write(uint32_t off, uint32_t data, uint32_t strb);
+extern void     tpu_rtl_init(void);
+#ifdef __cplusplus
+}
+#endif
+#endif
+
 static tpu_ref_t           *g_ref;
 static uint32_t             g_csr[0x100 / 4];
 static const tpu_mem_ops   *g_ops;
@@ -36,11 +48,19 @@ void tpu_emu_free(void) {
 }
 
 uint32_t tpu_emu_mmio_read(uint32_t off) {
+#ifdef TPU_EMU_RTL
+  return tpu_rtl_mmio_read(off);
+#else
   if (!g_ref) return 0;
   return tpu_ref_csr_read(g_ref, off);
+#endif
 }
 
 void tpu_emu_mmio_write(uint32_t off, uint32_t data, uint32_t strb) {
+#ifdef TPU_EMU_RTL
+  tpu_rtl_mmio_write(off, data, strb);
+  return;
+#endif
   if (!g_ref) return;
   uint32_t idx = (off >> 2) & 0x3Fu;
   uint32_t val = g_csr[idx];

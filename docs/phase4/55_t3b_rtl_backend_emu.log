@@ -1,0 +1,16 @@
+================================================================================
+T3b：emu 的 TPU 设备 = Verilated tpu_top RTL（2026-12-25）
+================================================================================
+寄存器级探针（tpu_emu_probe.bin）：
+TPU 52545650 00000027 00001234 
+Core 0: [32mHIT GOOD TRAP at pc = 0x8000005c
+[0m[35mCore-0 instrCnt = 254, cycleCnt = 9,914, IPC = 0.025620
+
+描述符级探针（tpu_emu_copy_img.bin，COPY D2D）：
+PASS 0000000A 00000001 
+Core 0: [32mHIT GOOD TRAP at pc = 0x800000d4
+[0m[35mCore-0 instrCnt = 248, cycleCnt = 9,660, IPC = 0.025673
+
+构建：verilator --cc --top-module tpu_top → build/tpu_rtl_obj (libVtpu_top.a)
+桥：RiscvTpu/sim/emu/tpu_rtl_device.cpp（cfg_we/cfg_re→CSR；mem_*→goldenmem/difftest；写 CTRL.RUN/DQ_HEAD 后 tick 到 HALT/ERR）
+emu：tpu_emu.c -DTPU_EMU_RTL 走 RTL 桥；VSimTop.mk 链接 tpu_rtl_device.o + Vtpu_top*.o

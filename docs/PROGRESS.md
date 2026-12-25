@@ -68,6 +68,7 @@
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
 | T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
 | T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（chain=1）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：`chain=1` 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化 |
+| T3.52 | T3b 完整版：emu 的 TPU 设备 = Verilated tpu_top RTL（2026-12-25） | `RiscvTpu/sim/emu/tpu_rtl_device.cpp`、`docs/phase4/55_t3b_rtl_backend_emu.log` | **通过** | T3.51 | emu 用 Verilated `tpu_top` 当设备后端：寄存器级 `TPU 52545650 00000027 00001234`；描述符级 `PASS 0000000A 00000001`（difftest 开） |
 | T3.51 | T3b-lite：V1.5 AXI-Lite 外壳 + 真实 tile vs C 参考模型（2026-12-25） | `RiscvTpu/sim/v15/tb_axil_difftest.cpp`、`RiscvTpu/scripts/v15_axil_difftest.sh`、`docs/phase4/53_t3b_axil_difftest.log` | **通过** | T3.50 | 经 BAR0 配置 q0 → DMA host→L2 → COPY L2→L2 → 比对 L2_B 与源；RTL 与 `tpu_ref_model` 逐字节一致（`RTL vs REF: PASS`）。注：这是 T3b 的轻量版（未接香山 emu） |
 | T3.50 | T3a 描述符级验证通过（2026-12-25） | `tests/phase3/tpu_emu_copy_img.S`、`patches/xiangshan-tpu-device-applied.patch`、`docs/phase4/52_t3a_emu_copy_descriptor.log`、`RiscvTpu/sim/emu/tpu_emu_ram_xs.c` | **完成** | T3.49 | emu 里 TPU 设备跑通 COPY(D2D) 描述符链：`PASS 0000000A 00000001`（STATUS=halted、ICOUNT=1、结果一致、difftest GOOD TRAP）。修 4 处：AXI4TPU sub-beat 偏移；DMA 读走 goldenmem；`difftest_ram_write` 索引减 PMEM_BASE；DMA 写后 `ref_memcpy(DUT_TO_REF)` 同步参考。程序侧门铃后加 `fence` |
 | T3.49 | 安路 FPGA 收尾 + T3a emu 挂载 TPU + T4 监视器 + RiscvTpu FPGA 变体（2026-12-24） | `patches/xiangshan-tpu-device-applied.patch`、`tests/phase3/tpu_emu_probe.S`、`RiscvTpu/sim/tpu_mem_model.sv`（监视器）、`RiscvTpu/scripts/mem_perf.sh`、`RiscvTpu/docs/09_存储模型与带宽分析.md`、`fpga/anlogic/riscvtpu/`、`docs/phase4/51_t3a_emu_tpu_probe.log` | **部分完成** | T3.48 | ① **T3a 闭环**：Chisel `AXI4TPU.scala` + `SimMMIO` tpuRange(0x40003000) + `device.cpp`/`Makefile` 挂 `tpu_emu`，重建 emu（约 2.5 h），裸机探针实测 `TPU 52545650 00000027 00001234` + GOOD TRAP；② **T4 闭环**：DRAM 监视器（NBANK/BANK_BYTES/CHANNELS/T_RC）+ `mem_perf.sh` + 带宽分析；③ D15 仍开：Yosys 2 h 仍在 `read_verilog`（MXU 的 fp32 函数展开）；④ RiscvTpu FPGA 变体：MCOLS=2/ACT_BLOCKS=8/TMEM=4096 + sv2v，Verilator `bf16_1x1_k32` 3/3 PASS，Yosys 仍太慢 |
@@ -199,6 +200,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-25 | **T3b 完整版通过**：emu 的 TPU 设备改由 Verilated `tpu_top` RTL 充当（`tpu_rtl_device.cpp` 桥 + `TPU_EMU_RTL`），寄存器级 + 描述符级 COPY 探针均通过；另输出完整测试验证记录 `docs/phase4/54` |
 | 2026-12-25 | **T3a 闭环（描述符级）**：emu 里 TPU 设备跑通 COPY 描述符链 `PASS 0000000A 00000001`；修 AXI4TPU sub-beat 偏移、goldenmem 读、PMEM_BASE 索引、`ref_memcpy` 同步参考、门铃后 `fence`；证据 `docs/phase4/52` |
 | 2026-12-23 | 未闭环项清单（`ar/37`，9 项）+ 推进：NEMU 启用 `CONFIG_TPU_DEV=y` 构建成功（`tpu.c`/`tpu_ref_model.c` 链接）；D15 装 sv2v v0.0.12、RiscvTpu RTL 转换成功、`tpu_csr` 综合 4022 单元（`RiscvTpu/scripts/synth.sh`）；MXU 在 Yosys 里过慢仍开着 |
 | 2026-12-23 | **`al_fpga` 再次合入 `main`**（merge `512e5cc`）：Phase B 可视化逐条 trace 直播、A+ 控制台 / C MLP / B 迷你核 全部上板通过、SPI Flash 常驻（Puya P25Q16H，上电自动运行，与 JTAG 版逐字节一致）；证据 `docs/phase4/26..48` |

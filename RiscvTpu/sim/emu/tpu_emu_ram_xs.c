@@ -71,6 +71,10 @@ static void xs_write(void *ctx, uint32_t addr, const void *buf, uint32_t n,
 
 static const tpu_mem_ops xs_ops = { xs_read, xs_write };
 
+// 供 RTL 桥（tpu_rtl_device.cpp）复用的内存访问
+extern "C" void tpu_xs_mem_read(uint32_t addr, void *buf, uint32_t n) { xs_read(NULL, addr, buf, n); }
+extern "C" void tpu_xs_mem_write(uint32_t addr, const void *buf, uint32_t n, uint64_t strb) { xs_write(NULL, addr, buf, n, strb); }
+
 void tpu_emu_attach_xiangshan_ram(void) {
   tpu_emu_init(&xs_ops, NULL);
 }
