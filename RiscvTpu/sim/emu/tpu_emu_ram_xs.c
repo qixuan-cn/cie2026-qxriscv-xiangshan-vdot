@@ -18,6 +18,9 @@ extern "C" {
 #endif
 extern uint64_t difftest_ram_read(uint64_t rIdx);
 extern void     difftest_ram_write(uint64_t wIdx, uint64_t wdata, uint64_t wmask);
+// goldenmem = 架构视图（含 CPU 已提交但可能还在 cache 里的 store）
+extern void     update_goldenmem(uint64_t addr, void *data, uint64_t mask, int len);
+extern void     read_goldenmem(uint64_t addr, void *data, uint64_t len);
 #ifdef __cplusplus
 }
 #endif
@@ -27,12 +30,9 @@ static void xs_read(void *ctx, uint32_t addr, void *buf, uint32_t n) {
   uint8_t *out = (uint8_t *)buf;
   uint32_t i = 0;
   while (i < n) {
-    uint32_t a = addr + i;
-    uint32_t off = a & 7u;
-    uint32_t k = 8u - off;
-    if (k > n - i) k = n - i;
-    uint64_t w = difftest_ram_read(a >> 3);
-    memcpy(out + i, ((const uint8_t *)&w) + off, k);
+    uint32_t k = n - i;
+    if (k > 8u) k = 8u;
+    read_goldenmem(addr + i, out + i, k);
     i += k;
   }
 }
@@ -57,6 +57,8 @@ static void xs_write(void *ctx, uint32_t addr, const void *buf, uint32_t n,
     if (mask) difftest_ram_write(a >> 3, val, mask);
     i += k;
   }
+  // 同步架构视图（goldenmem），让参考模型看到 TPU 的 DMA 写
+  update_goldenmem(addr, (void *)buf, strb, (int)n);
 }
 
 static const tpu_mem_ops xs_ops = { xs_read, xs_write };
