@@ -68,6 +68,7 @@
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
 | T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
 | T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（chain=1）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：`chain=1` 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化 |
+| T3.54 | tpu_mxu 拆成 4 个子模块，Yosys 可综合（2026-12-25） | `rtl/tpu_mxu_gs.sv`、`tpu_mxu_i8.sv`、`tpu_mxu_i4.sv`、`tpu_mxu_fp.sv` | **通过** | T3.53 | `tpu_mxu` 1299 单元、`tpu_top` 9395 单元（int 桩包）；difftest 28/28、regress 87/87；`tpu_mxu_fp` 仍慢 |
 | T3.53 | QAT 三值化小实验（2026-12-25） | `examples/qat_ternary_mlp.py`、`docs/qat_ternary.md` | **完成** | T3.52 | 合成任务：float 0.881 / PTQ 0.590 / QAT 0.687（+0.097）；`gemv_ternary`（vtdot）与 numpy 逐位一致 |
 | T3.52 | T3b 完整版：emu 的 TPU 设备 = Verilated tpu_top RTL（2026-12-25） | `RiscvTpu/sim/emu/tpu_rtl_device.cpp`、`docs/phase4/55_t3b_rtl_backend_emu.log` | **通过** | T3.51 | emu 用 Verilated `tpu_top` 当设备后端：寄存器级 `TPU 52545650 00000027 00001234`；描述符级 `PASS 0000000A 00000001`（difftest 开） |
 | T3.51 | T3b-lite：V1.5 AXI-Lite 外壳 + 真实 tile vs C 参考模型（2026-12-25） | `RiscvTpu/sim/v15/tb_axil_difftest.cpp`、`RiscvTpu/scripts/v15_axil_difftest.sh`、`docs/phase4/53_t3b_axil_difftest.log` | **通过** | T3.50 | 经 BAR0 配置 q0 → DMA host→L2 → COPY L2→L2 → 比对 L2_B 与源；RTL 与 `tpu_ref_model` 逐字节一致（`RTL vs REF: PASS`）。注：这是 T3b 的轻量版（未接香山 emu） |
@@ -201,6 +202,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-25 | **MXU 拆成 4 个子模块**：Yosys 终于能综合（tpu_mxu 1299 单元 / tpu_top 9395 单元，int 桩包）；difftest 28/28、regress 87/87；修参考模型 VERSION 写死 0x01010840 的既有 bug |
 | 2026-12-25 | tpu_mxu Yosys 友好化重写 4 步（无分支 grp_sum / 模块级数组 / i8_block 内联 / 局部变量提升）全部仍超时；诊断卡在 `proc_mux`（17,280 单元） |
 | 2026-12-25 | D15 / RiscvTpu 上 FPGA 再试：极限缩小配置、fp 函数桩、MXU fp 桩、`-defer` 四条路全部超时 → 阻塞于 Yosys 0.52 前端（无法 elaborate `tpu_mxu`） |
 | 2026-12-25 | **T3b 完整版通过**：emu 的 TPU 设备改由 Verilated `tpu_top` RTL 充当（`tpu_rtl_device.cpp` 桥 + `TPU_EMU_RTL`），寄存器级 + 描述符级 COPY 探针均通过；另输出完整测试验证记录 `docs/phase4/54` |

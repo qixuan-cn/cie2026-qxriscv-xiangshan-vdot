@@ -40,7 +40,7 @@ if [ ! -x "$VL" ]; then
 fi
 
 SRC=(
-  "$ROOT/rtl/tpu_pkg.sv" "$ROOT/rtl/tpu_csr.sv" "$ROOT/rtl/tpu_mxu.sv"
+  "$ROOT/rtl/tpu_pkg.sv" "$ROOT/rtl/tpu_csr.sv" "$ROOT/rtl/tpu_mxu.sv" "$ROOT/rtl/tpu_mxu_gs.sv" "$ROOT/rtl/tpu_mxu_i8.sv" "$ROOT/rtl/tpu_mxu_i4.sv" "$ROOT/rtl/tpu_mxu_fp.sv"
   "$ROOT/rtl/tpu_quant.sv" "$ROOT/rtl/tpu_copy.sv" "$ROOT/rtl/tpu_act.sv"
   "$ROOT/rtl/tpu_tmem.sv" "$ROOT/rtl/tpu_top.sv"
   "$ROOT/sim/tpu_mem_model.sv" "$ROOT/sim/tpu_sim_top.sv"

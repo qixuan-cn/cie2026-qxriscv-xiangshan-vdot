@@ -218,101 +218,15 @@ module tpu_mxu
   end
 
   // ---------------------------------------------------------------- group 求和
-  function automatic logic signed [23:0] grp_sum(
-    input logic [511:0] ab,
-    input logic [511:0] wb,
-    input logic [1:0]   prec,
-    input int           g,
-    input int           cnt
-  );
-    logic signed [15:0] a, w, p;
-    logic signed [23:0] s;
-    logic [7:0]         byt;
-    logic [3:0]         nib;
-    logic [1:0]         code;
-    int                 i, e;
-    s = 24'sd0;
-    for (i = 0; i < GROUP; i++) begin
-      e = g * GROUP + i;
-      if (e < cnt) begin
-        a = $signed({{8{ab[e*8 + 7]}}, ab[e*8 +: 8]});
-        if (prec == 2'd0) begin
-          w = $signed({{8{wb[e*8 + 7]}}, wb[e*8 +: 8]});
-        end else if (prec == 2'd1) begin
-          byt = wb[(e/2)*8 +: 8];
-          nib = 4'((byt >> (4 * (e % 2))) & 8'h0F);
-          w   = $signed({{12{nib[3]}}, nib});
-        end else begin
-          byt  = wb[(e/4)*8 +: 8];
-          code = 2'(byt >> (2 * (e % 4)));
-          w    = (code == 2'd1) ? 16'sd1 : (code == 2'd2) ? -16'sd1 : 16'sd0;
-        end
-        p = 16'(a * w);
-        s = s + {{8{p[15]}}, p};
-      end
-    end
-    return s;
-  endfunction
 
   // int8 单个权重块的精确贡献（4 个 group，mul=1，块内与块间均为整数精确和）
-  function automatic logic signed [63:0] i8_block(
-    input logic [511:0] ab,
-    input logic [511:0] wb,
-    input logic [63:0]  ascl,
-    input logic [7:0]   dw,
-    input int           cnt
-  );
-    logic signed [63:0] s;
-    logic signed [23:0] gs;
-    int                 sh;
-    s = 64'sd0;
-    for (int g = 0; g < NGROUP; g++) begin
-      sh = w_shift(2'd0) - int'(dw) - int'(ascl[(4+g)*8 +: 8]);
-      if (sh >= 0) begin
-        gs = grp_sum(ab, wb, 2'd0, g, cnt);
-        s  = s + ({{40{gs[23]}}, gs} <<< sh);
-      end
-    end
-    return s;
-  endfunction
 
   // ---------------------------------------------------------------- fp8 累加
   // 块内按元素升序做 fp32 顺序累加：acc = f_add(acc, f_mul(a, w))。
   // WPB=2 时先算 A 块再算 B 块，保持全局元素升序（与参考模型同序）。
-  function automatic logic [31:0] fp8_dot(
-    input logic [31:0]  init,
-    input logic [511:0] ab,
-    input logic [511:0] wb,
-    input logic         e5m2,
-    input int           cnt
-  );
-    logic [31:0] s;
-    s = init;
-    for (int e = 0; e < D; e++) begin
-      if (e < cnt)
-        s = f_add(s, f_mul(f_p8tof32(ab[e*8 +: 8], e5m2),
-                           f_p8tof32(wb[e*8 +: 8], e5m2)));
-    end
-    return s;
-  endfunction
 
   // ---------------------------------------------------------------- bf16 累加
   // 每块 32 个 bf16（64 B，2 B/元素），块内按元素升序 fp32 顺序累加。
-  function automatic logic [31:0] bf16_dot(
-    input logic [31:0]  init,
-    input logic [511:0] ab,
-    input logic [511:0] wb,
-    input int           cnt
-  );
-    logic [31:0] s;
-    s = init;
-    for (int e = 0; e < D/2; e++) begin
-      if (e < cnt)
-        s = f_add(s, f_mul(f_bf16tof32(ab[e*16 +: 16]),
-                           f_bf16tof32(wb[e*16 +: 16])));
-    end
-    return s;
-  endfunction
 
   // ---------------------------------------------------------------- 2:4 稀疏解码
   // 权重块（int8，64 B）：[0:31] 为压缩数据（每组 4 元保留 2 个非零，按组序、组内升序），
@@ -341,6 +255,37 @@ module tpu_mxu
       out[e*8 +: 8] = 8'(sparse_w8(wb, e));
     return out;
   endfunction
+
+  // ---------------------------------------------------------------- 子模块实例
+  // Yosys 友好：把组求和 / int8 贡献 / fp 累加拆成独立组合模块，
+  // 主 always_ff 只做选择与寄存（不再内联函数，proc_mux 决策树大幅变浅）。
+  logic signed [23:0] gs_a [MCOLS][NGROUP];
+  logic signed [23:0] gs_b [MCOLS][NGROUP];
+  logic signed [23:0] gs_s [MCOLS][NGROUP];
+  logic signed [63:0] i8_a [MCOLS];
+  logic signed [63:0] i8_b [MCOLS];
+  logic [31:0]        fp_a [MCOLS];
+  logic [31:0]        fp_b [MCOLS];
+  logic [511:0]       wb_exp;
+  logic [31:0]        sc_word_c;
+  logic [7:0]         dw_g_c;
+
+  assign sc_word_c = s_rdata[31:0];
+  assign dw_g_c    = s_rdata[7:0];
+  logic signed [63:0] i4_c [MCOLS];
+
+  always_comb wb_exp = cfg_sparse ? sparse_expand(w_rdata) : w_rdata;
+
+  for (genvar c = 0; c < MCOLS; c++) begin : g_col
+    tpu_mxu_gs u_gsa (.ab(act_dat[c]),  .wb(w_rdata),  .prec(cfg_prec), .cnt(blk_cnt), .gs(gs_a[c]));
+    tpu_mxu_gs u_gsb (.ab(act_dat1[c]), .wb(w_rdata1), .prec(cfg_prec), .cnt(cnt_b),   .gs(gs_b[c]));
+    tpu_mxu_gs u_gss (.ab(act_dat[c]),  .wb(wb_exp),   .prec(cfg_prec), .cnt(blk_cnt), .gs(gs_s[c]));
+    tpu_mxu_i8 u_i8a (.ab(act_dat[c]),  .wb(w_rdata),  .ascl(act_scl[c]),  .dw(s_rdata[7:0]),  .cnt(cnt_a), .contrib(i8_a[c]));
+    tpu_mxu_i8 u_i8b (.ab(act_dat1[c]), .wb(w_rdata1), .ascl(act_scl1[c]), .dw(s_rdata[15:8]), .cnt(cnt_b), .contrib(i8_b[c]));
+    tpu_mxu_fp u_fpa (.init((kb_i == 6'd0) ? 32'h0 : acc_f32[c]), .ab(act_dat[c]),  .wb(w_rdata),  .fmt(cfg_fmt), .cnt(cnt_a), .res(fp_a[c]));
+    tpu_mxu_fp u_fpb (.init(fp_a[c]), .ab(act_dat1[c]), .wb(w_rdata1), .fmt(cfg_fmt), .cnt(cnt_b), .res(fp_b[c]));
+    tpu_mxu_i4 u_i4  (.gs(gs_s[c]), .prec(cfg_prec), .sc_word(sc_word_c), .ascl(act_scl[c]), .dw(dw_g_c), .contrib(i4_c[c]));
+  end
 
   // ---------------------------------------------------------------- 派生
   logic [31:0] nxt_jg;
@@ -651,8 +596,7 @@ module tpu_mxu
             // 组模式：先算本 block 的 4 个 16 元子块精确和
             for (int c = 0; c < MCOLS; c++)
               for (int g = 0; g < 4; g++)
-                sbuf[c][g] <= grp_sum(act_dat[c], w_rdata, cfg_prec, g,
-                                      int'(blk_cnt));
+                sbuf[c][g] <= gs_a[c][g];
             state  <= MX_GFEED;
           end else if (wpb2_run) begin
             // WPB=2：同拍处理相邻两个权重块（1024 MAC/cycle）
@@ -663,29 +607,12 @@ module tpu_mxu
                 // 用阻塞赋值，使同一拍收尾时 push_job 能看到本拍结果
                 if (kb_i == 6'd0) sa_reg[c] = act_scl[c][31:0];
                 if (cfg_prec == 2'd3) begin
-                  if (cfg_fmt == 2'd2) begin
-                    fs = bf16_dot((kb_i == 6'd0) ? 32'h0 : acc_f32[c],
-                                  act_dat[c], w_rdata, int'(cnt_a));
-                    if (cnt_b != 7'd0)
-                      fs = bf16_dot(fs, act_dat1[c], w_rdata1, int'(cnt_b));
-                  end else begin
-                    fs = fp8_dot((kb_i == 6'd0) ? 32'h0 : acc_f32[c],
-                                 act_dat[c], w_rdata, (cfg_fmt == 2'd1),
-                                 int'(cnt_a));
-                    if (cnt_b != 7'd0)
-                      fs = fp8_dot(fs, act_dat1[c], w_rdata1, (cfg_fmt == 2'd1),
-                                   int'(cnt_b));
-                  end
-                  fs_arr[c] = fs;
+                  fs_arr[c] = (cnt_b != 7'd0) ? fp_b[c] : fp_a[c];
                 end else begin
                   sum_tmp[c] = (kb_i == 6'd0) ? 64'sd0 : acc[c];
-                  sum_tmp[c] = sum_tmp[c] +
-                               i8_block(act_dat[c], w_rdata, act_scl[c],
-                                        s_rdata[7:0], int'(cnt_a));
+                  sum_tmp[c] = sum_tmp[c] + i8_a[c];
                   if (cnt_b != 7'd0)
-                    sum_tmp[c] = sum_tmp[c] +
-                                 i8_block(act_dat1[c], w_rdata1, act_scl1[c],
-                                          s_rdata[15:8], int'(cnt_b));
+                    sum_tmp[c] = sum_tmp[c] + i8_b[c];
                   if (sum_tmp[c] >= 64'sd140737488355328 ||
                       sum_tmp[c] < -64'sd140737488355328)
                     err_ovf <= 1'b1;
@@ -722,18 +649,7 @@ module tpu_mxu
               if (32'(jg * MCOLS + c) < 32'(cfg_m)) begin
                 if (kb_i == 6'd0) sa_reg[c] <= act_scl[c][31:0];
                 // 每个 (col, jg) 的累加器从 0 开始（kb_i==0 即新一列的起点）
-                sum_tmp[c] = (kb_i == 6'd0) ? 64'sd0 : acc[c];
-                for (int g = 0; g < NGROUP; g++) begin
-                  sh_g  = w_shift(cfg_prec) - int'(dw_g) - int'(act_scl[c][(4+g)*8 +: 8]);
-                  mul_g = (cfg_prec == 2'd0) ? 6'd1 : 6'(sc_word[8 + 6*g +: 6]);
-                  if (sh_g >= 0) begin
-                    gs   = grp_sum(act_dat[c], wb_eff, cfg_prec, g, int'(blk_cnt));
-                    // 先做 30x8 的小乘法再移位，避免综合出 64x64 乘法器
-                    mg_prod = $signed({{6{gs[23]}}, gs}) * $signed({2'b00, mul_g});
-                    term = {{28{mg_prod[35]}}, mg_prod} <<< sh_g;
-                    sum_tmp[c] = sum_tmp[c] + term;
-                  end
-                end
+                sum_tmp[c] = ((kb_i == 6'd0) ? 64'sd0 : acc[c]) + i4_c[c];
                 acc[c] <= sum_tmp[c];
                 if (sum_tmp[c] >= 64'sd140737488355328 ||
                     sum_tmp[c] < -64'sd140737488355328)

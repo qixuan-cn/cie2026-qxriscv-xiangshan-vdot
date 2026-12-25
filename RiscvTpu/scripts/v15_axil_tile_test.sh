@@ -23,7 +23,7 @@ SRCS=(
   rtl/tpu_pkg.sv
   rtl/tpu_act.sv
   rtl/tpu_tmem.sv
-  rtl/tpu_mxu.sv
+  rtl/tpu_mxu.sv" "$ROOT/rtl/tpu_mxu_gs.sv" "$ROOT/rtl/tpu_mxu_i8.sv" "$ROOT/rtl/tpu_mxu_i4.sv" "$ROOT/rtl/tpu_mxu_fp.sv
   rtl/tpu_quant.sv
   rtl/tpu_copy.sv
   rtl/tpu_csr.sv

@@ -38,6 +38,7 @@ VERILATOR = os.environ.get("VERILATOR") or os.path.join(
     ROOT, "..", ".tools", "verilator", "bin", "verilator")
 SRCS = [
     "rtl/tpu_pkg.sv", "rtl/tpu_act.sv", "rtl/tpu_tmem.sv", "rtl/tpu_mxu.sv",
+    "rtl/tpu_mxu_gs.sv", "rtl/tpu_mxu_i8.sv", "rtl/tpu_mxu_i4.sv", "rtl/tpu_mxu_fp.sv",
     "rtl/tpu_quant.sv", "rtl/tpu_copy.sv", "rtl/tpu_csr.sv", "rtl/tpu_top.sv",
     "sim/tpu_mem_model.sv", "sim/tpu_sim_top.sv",
 ]

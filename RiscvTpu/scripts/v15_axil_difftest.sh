@@ -13,7 +13,7 @@ OBJ=$ROOT/build/obj_v15_axil_difftest
 mkdir -p "$OBJ"
 
 SRCS=(
-  rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv rtl/tpu_quant.sv
+  rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv" "$ROOT/rtl/tpu_mxu_gs.sv" "$ROOT/rtl/tpu_mxu_i8.sv" "$ROOT/rtl/tpu_mxu_i4.sv" "$ROOT/rtl/tpu_mxu_fp.sv rtl/tpu_quant.sv
   rtl/tpu_copy.sv rtl/tpu_csr.sv rtl/tpu_top.sv
   rtl/v15/tpu_v15_pkg.sv rtl/v15/tpu_v15_csr.sv rtl/v15/tpu_axil_cfg.sv
   rtl/v15/tpu_cmd_proc.sv rtl/v15/tpu_tile_adapter.sv rtl/v15/tpu_v15_tile_top.sv

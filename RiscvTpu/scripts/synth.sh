@@ -19,7 +19,7 @@ fi
 cd "$ROOT"
 # 选模块：含 mxu 的全量转换 vs 不含 mxu 的小模块
 if [ "$TOP" = "tpu_mxu" ] || [ "$TOP" = "tpu_top" ]; then
-  SRCS="rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv rtl/tpu_quant.sv rtl/tpu_copy.sv rtl/tpu_csr.sv rtl/tpu_top.sv"
+  SRCS="rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv" "$ROOT/rtl/tpu_mxu_gs.sv" "$ROOT/rtl/tpu_mxu_i8.sv" "$ROOT/rtl/tpu_mxu_i4.sv" "$ROOT/rtl/tpu_mxu_fp.sv rtl/tpu_quant.sv rtl/tpu_copy.sv rtl/tpu_csr.sv rtl/tpu_top.sv"
 else
   SRCS="rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_quant.sv rtl/tpu_copy.sv rtl/tpu_csr.sv rtl/tpu_top.sv"
 fi

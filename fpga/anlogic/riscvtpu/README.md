@@ -48,3 +48,10 @@
 - always_ff 局部变量提升 → 超时
 
 诊断：Yosys 卡在 `proc_mux`（17,280 单元）。WIP：`tpu_mxu_ys_wip.sv`。
+
+## 7. 2026-12-25 拆分成功
+
+MXU 拆成 `tpu_mxu_gs` / `tpu_mxu_i8` / `tpu_mxu_i4` / `tpu_mxu_fp` 四个子模块后：
+- Yosys 可综合 `tpu_mxu`（1299 单元）和 `tpu_top`（9395 单元，int 桩包）
+- 功能验证：difftest 28/28、regress 87/87（拆分后等价）
+- `tpu_mxu_fp` 仍慢（fp32 函数链）

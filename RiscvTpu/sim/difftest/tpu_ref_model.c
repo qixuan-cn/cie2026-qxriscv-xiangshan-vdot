@@ -195,7 +195,7 @@ void tpu_ref_reset(tpu_ref_t *r) {
 uint32_t tpu_ref_csr_read(tpu_ref_t *r, uint32_t off) {
   switch (off) {
     case TPU_CS_ID:        return 0x52545650u;
-    case TPU_CS_VERSION:   return 0x01010840u;
+    case TPU_CS_VERSION:   return 0x01020840u;
     case TPU_CS_CTRL:      return r->ctrl & 0xFFu;
     case TPU_CS_STATUS: {
       uint32_t v = 0;

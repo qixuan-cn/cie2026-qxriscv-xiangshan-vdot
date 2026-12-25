@@ -22,7 +22,7 @@ echo "[1/2] 构建 mem_perf 仿真（NBANK=$NBANK BANK_BYTES=$BANK_BYTES CHANNEL
 "$VL" -Wno-fatal --cc -O2 --x-assign fast --x-initial fast -sv \
       --top-module tpu_sim_top --Mdir "$OBJ" --exe sim/tb_tpu.cpp -o tb_memperf \
       -GNBANK="$NBANK" -GBANK_BYTES="$BANK_BYTES" -GCHANNELS="$CHANNELS" -GT_RC="$T_RC" \
-      rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv rtl/tpu_quant.sv \
+      rtl/tpu_pkg.sv rtl/tpu_act.sv rtl/tpu_tmem.sv rtl/tpu_mxu.sv" "$ROOT/rtl/tpu_mxu_gs.sv" "$ROOT/rtl/tpu_mxu_i8.sv" "$ROOT/rtl/tpu_mxu_i4.sv" "$ROOT/rtl/tpu_mxu_fp.sv rtl/tpu_quant.sv \
       rtl/tpu_copy.sv rtl/tpu_csr.sv rtl/tpu_top.sv sim/tpu_mem_model.sv sim/tpu_sim_top.sv \
       > "$ROOT/build/mem_perf_build.log" 2>&1
 make -C "$OBJ" -f Vtpu_sim_top.mk -j8 >> "$ROOT/build/mem_perf_build.log" 2>&1
