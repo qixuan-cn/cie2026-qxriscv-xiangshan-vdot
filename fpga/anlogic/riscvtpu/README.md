@@ -28,3 +28,14 @@
 
 - **未闭环**：RiscvTpu 上 FPGA 的 RTL 变体已能做 Verilator 仿真（小 m 通过），但综合未过（Yosys 太慢）。
 - 下一步：① 用商业综合（或先只综合 MXU 的整数路径）；② 按缩减参数重生成用例；③ 写 FPGA 顶层（描述符 FSM + UART）。
+
+## 5. 2026-12-25 再试（全部超时）
+
+| 尝试 | 结果 |
+|---|---|
+| 极限缩小（D=16、MCOLS=1、ACT_BLOCKS=2、TMEM=1024） | read_verilog 120s 未完成 |
+| fp 函数桩（`tpu_pkg_fpga_int.sv`） | 300s 超时 |
+| MXU 的 fp8_dot/bf16_dot/sparse_expand 桩 | 200s 超时 |
+| `read_verilog -defer` | 卡在 AST derive（tpu_mxu） |
+
+→ 阻塞于 Yosys 0.52 前端；需要商业综合工具或重写 MXU 结构。
