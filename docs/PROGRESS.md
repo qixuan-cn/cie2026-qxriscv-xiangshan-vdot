@@ -201,6 +201,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-25 | tpu_mxu Yosys 友好化重写 4 步（无分支 grp_sum / 模块级数组 / i8_block 内联 / 局部变量提升）全部仍超时；诊断卡在 `proc_mux`（17,280 单元） |
 | 2026-12-25 | D15 / RiscvTpu 上 FPGA 再试：极限缩小配置、fp 函数桩、MXU fp 桩、`-defer` 四条路全部超时 → 阻塞于 Yosys 0.52 前端（无法 elaborate `tpu_mxu`） |
 | 2026-12-25 | **T3b 完整版通过**：emu 的 TPU 设备改由 Verilated `tpu_top` RTL 充当（`tpu_rtl_device.cpp` 桥 + `TPU_EMU_RTL`），寄存器级 + 描述符级 COPY 探针均通过；另输出完整测试验证记录 `docs/phase4/54` |
 | 2026-12-25 | **T3a 闭环（描述符级）**：emu 里 TPU 设备跑通 COPY 描述符链 `PASS 0000000A 00000001`；修 AXI4TPU sub-beat 偏移、goldenmem 读、PMEM_BASE 索引、`ref_memcpy` 同步参考、门铃后 `fence`；证据 `docs/phase4/52` |

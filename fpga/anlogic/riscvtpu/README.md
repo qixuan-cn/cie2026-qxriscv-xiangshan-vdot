@@ -39,3 +39,12 @@
 | `read_verilog -defer` | 卡在 AST derive（tpu_mxu） |
 
 → 阻塞于 Yosys 0.52 前端；需要商业综合工具或重写 MXU 结构。
+
+## 6. 2026-12-25 重写尝试（4 步，仍未通过）
+
+- `grp_sum` 无分支化 → 超时
+- `grp_sum` 提到模块级数组 → 超时
+- `i8_block` 内联 + `wb_exp` 组合 → 超时
+- always_ff 局部变量提升 → 超时
+
+诊断：Yosys 卡在 `proc_mux`（17,280 单元）。WIP：`tpu_mxu_ys_wip.sv`。
