@@ -68,6 +68,7 @@
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
 | T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
 | T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（chain=1）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：`chain=1` 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化 |
+| T3.56 | VDOT-LLM 模拟环境体验路径（2026-12-26） | `vdot_llm/tests/demo_sim.sh`、`docs/vdot_llm_sim_guide.md` | **通过** | T3.55 | 一条命令：生成 8 tokens（'我是一个人工智能助手，可以帮助您解答'）+ NEMU 三模式逐位验证 PASS |
 | T3.55 | Yosys 综合完整 RiscvTpu tile 引擎（2026-12-26） | `docs/phase4/56_yosys_riscvtpu_synth.log` | **通过** | T3.54 | `tpu_mxu_fp` 51646 单元（32 min）；`tpu_top` 完整 pkg 218735 单元（38.5 min）；int 桩包 9395 单元 |
 | T3.54 | tpu_mxu 拆成 4 个子模块，Yosys 可综合（2026-12-25） | `rtl/tpu_mxu_gs.sv`、`tpu_mxu_i8.sv`、`tpu_mxu_i4.sv`、`tpu_mxu_fp.sv` | **通过** | T3.53 | `tpu_mxu` 1299 单元、`tpu_top` 9395 单元（int 桩包）；difftest 28/28、regress 87/87；`tpu_mxu_fp` 仍慢 |
 | T3.53 | QAT 三值化小实验（2026-12-25） | `examples/qat_ternary_mlp.py`、`docs/qat_ternary.md` | **完成** | T3.52 | 合成任务：float 0.881 / PTQ 0.590 / QAT 0.687（+0.097）；`gemv_ternary`（vtdot）与 numpy 逐位一致 |
