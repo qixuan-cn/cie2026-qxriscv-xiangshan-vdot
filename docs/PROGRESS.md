@@ -206,6 +206,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-27 | `tpu_top` 5h `synth_anlogic` 超时：根因 `u_tmem.mem` 走 FF 映射（131k FF → 242 万门）→ ABC 做不了；下一步把 `tpu_tmem` 改同步读 |
 | 2026-12-26 | `tpu_top` `synth_anlogic`：memory 映射到 `$__ANLOGIC_BRAM32K_`（BRAM）✓；`abc -lut 4:6` 跑 60 min 未完 → 2h 超时；5h 版重启 |
 | 2026-12-26 | **VDot 模块 RTL-to-GDS 完成**：ECOS Studio `ws_vdot_full` 21/21 步（44m48s），Die 42,683.4 µm²、Setup +2.448 ns / Hold +0.100 ns、Fmax 132 MHz、DRC 0、LVS MATCHED、LEC IDENTICAL、Total Power 0.7405 mW、GDS 15,423,092 B；签核 65 pass / 0 blocked / 4 advisory warning / 1 unavailable（天线规则缺失、EMIR 占位工艺如实披露）；提交包新增整体设计总览、后端报告、形式化/工具链/FPGA/QAT 专题、全量测试报告与阶段七视频 |
 | 2026-12-26 | **ACT memory 改同步读 + MXU 1 拍 prefetch** → `synth_anlogic` 映射到 `$__ANLOGIC_BRAM32K_`（BRAM）；regress 87/87 + difftest 28/28 |

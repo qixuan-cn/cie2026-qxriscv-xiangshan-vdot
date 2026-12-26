@@ -589,7 +589,7 @@ rows = [
     ["形式化", "VDot.v 模块级：SAT 时间归纳 + 变异测试", "7 条性质 / 无界证明"],
 ]
 table(s, ["验证层", "方法", "实测结果"], rows, y=1.94, row_h=0.54,
-      col=[0.85, 2.75, 2.55], size=10.2)
+      col=[0.85, 2.75, 2.55], size=11.0)
 takeaway(s, "验证策略的核心是“同一语义、多层独立实现、逐位对拍”，并辅以无界性质证明。")
 finish(s, "全量测试与验证报告 §0–§4", "55/55 是 Verilator 行覆盖率，不是完整功能覆盖率；形式化只针对模块级 VDot.v，系统集成由 emu 和程序级 difftest 覆盖。")
 
@@ -652,7 +652,7 @@ metric_cards(s, [("28/28", "spike 后端"),
                  ("27/27", "numpy 参考 / LLVM 后端"),
                  ("7/7", "tile 级 SPMD"),
                  ("4", "spike / NEMU / numpy / LLVM")], y=3.94, h=1.30, label_size=10.0)
-labeled_box(s, M, 5.52, CW, 0.66, "能力边界",
+labeled_box(s, M, 5.34, CW, 0.90, "能力边界",
             "tile 级 SPMD 是 NumPy 模型，不是 Verilator RTL；真 RTL 由 RiscvTpu 独立回归覆盖。",
             PALE_ORANGE, ORANGE, 11.4, 10.6)
 takeaway(s, "价值：降低自定义指令的编程门槛，并复用同一数值语义；不把 Python 模型包装成 RTL 实测。")
@@ -764,7 +764,7 @@ table(s, ["阶段", "内容", "TD 实测资源 / 时序", "实物结果"], [
     ["B", "迷你 RISC-V 核执行 vdot", "17,611 LUT / 3,791 FF / 28.805 ns", "273 条 trace，12,436 B，FAIL=0"],
     ["C", "2 层 int8 MLP", "1,912 LUT / 12 DSP / 13.791 ns", "76 B 与 numpy 逐位一致"],
     ["Flash", "P25Q16H SPI Flash 常驻", "烧录 + verify_spi 回读", "断电重启与 JTAG 版逐字节一致"],
-], y=1.94, row_h=0.58, col=[0.55, 1.85, 2.45, 2.20], size=9.8)
+], y=1.94, row_h=0.58, col=[0.55, 1.85, 2.45, 2.20], size=10.4)
 labeled_box(s, M, 5.34, CW, 0.90, "上板调试也形成证据",
             "TD 曾把 1 KB 异步读 RAM 展开成 8,192 FF，导致 47,480 LUT 超限；缩减数据字并重跑后通过，全过程保留日志。",
             PALE_BLUE, CYAN, 10.8, 9.7)
