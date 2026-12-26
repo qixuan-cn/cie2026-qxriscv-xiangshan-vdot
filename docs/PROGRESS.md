@@ -205,6 +205,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-26 | **tpu_act memory 改字数组**（`logic [511:0] dat [NBLK]`）：`$memrd` 276→少量，`memory_libmap` SAT 15,859→270（59×）；regress 87/87 + difftest 28/28；memory 映射到 LUTRAM（`DRAM16X4`）后 techmap 仍慢 |
 | 2026-12-26 | `tpu_top` 综合阻塞在 `memory_libmap` SAT：NRD=8/2、ram_style=block 都超时（40~60 min）；`tpu_mxu` 单独 15 min 通过 |
 | 2026-12-26 | **完整 TPU 综合**：`tpu_mxu` `synth_anlogic` 15 min 完成（AL_MAP_LUT4 35988 等，总 102091 单元）；`tpu_top` 卡 `memory_libmap` SAT（tpu_act NRD=8 读端口，60 min 超时） |
 | 2026-12-26 | **Yosys 综合完整 tile 引擎通过**：`tpu_mxu_fp` 51646 单元（32 min）、`tpu_top` 218735 单元（38.5 min）；int 桩包 9395 单元 → FPGA 变体走 int-only |
