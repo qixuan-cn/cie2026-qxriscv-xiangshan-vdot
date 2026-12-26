@@ -1,0 +1,30 @@
+================================================================================
+完整 TPU 综合：synth_anlogic（2026-12-26 11:24）
+================================================================================
+命令：
+  yosys -p "read_verilog -defer /tmp/tpu_split2i.v; hierarchy -check -top tpu_mxu; synth_anlogic -top tpu_mxu; stat"
+  （tpu_split2i.v = sv2v(fpga 参数 MCOLS=2/ACT_BLOCKS=8/TMEM=4096 + fp 桩包)）
+
+结果（tpu_mxu，15 min）：
+4.26. Printing statistics.
+
+=== tpu_mxu ===
+
+   Number of wires:              46413
+   Number of wire bits:         388344
+   Number of public wires:        6991
+   Number of public wire bits:  188800
+   Number of ports:                 42
+   Number of port bits:           4005
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:             102091
+     $scopeinfo                     20
+--
+
+tpu_top 完整（含 tpu_act 的 128KB memory）：卡在 memory_libmap 的 SAT 资源共享分析（60min 超时，15859 次分析未完成）
+  - 原因：tpu_act 的 dat[2048*64] 有 NRD=8 个读端口，Yosys 对每个端口对做 SAT 分析
+  - ram_style=block 也不绕过（同样卡 SAT）
+
+边界：AL_MAP_* 是安路映射单元（未过 TD 布局布线），不是最终 LUT4 数。
