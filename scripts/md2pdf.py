@@ -11,11 +11,13 @@ Markdown 实际用到的语法，重点是中文断行、表格分页与可读�
 """
 
 import argparse
+import os
 import re
 import sys
 
 from fpdf import FPDF
 from fontTools.ttLib import TTFont as FTFont
+from PIL import Image
 
 LAT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 LAT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -319,6 +321,29 @@ class MD2PDF(FPDF):
                 self.add_page()
         self.ln(1.6)
 
+    def draw_image(self, path, alt=""):
+        if not os.path.exists(path):
+            self.paragraph(f"[图片缺失: {path}]")
+            return
+        with Image.open(path) as im:
+            iw, ih = im.size
+        max_w = CONTENT_W
+        max_h = BOTTOM - MARGIN_T - 14
+        w = max_w
+        h = w * ih / iw
+        if h > max_h:
+            h = max_h
+            w = h * iw / ih
+        self.ensure(h + 8)
+        y = self.get_y()
+        x = MARGIN_L + (CONTENT_W - w) / 2
+        self.image(path, x, y, w, h)
+        self.set_y(y + h + 1.0)
+        if alt:
+            self.draw_runs(MARGIN_L, self.get_y(), [(alt, "")], 8.0, (105, 112, 126))
+            self.set_y(self.get_y() + 4.2)
+        self.ln(1.4)
+
     def rule(self):
         self.ln(1.2)
         self.set_draw_color(190, 198, 212)
@@ -459,6 +484,11 @@ class MD2PDF(FPDF):
         while i < n:
             line = lines[i]
             s = line.strip()
+            m = re.match(r"^!\[(.*?)\]\((.*?)\)\s*$", s)
+            if m:
+                self.draw_image(m.group(2), m.group(1))
+                i += 1
+                continue
             if s.startswith("```"):
                 j = i + 1
                 buf = []
@@ -522,6 +552,7 @@ class MD2PDF(FPDF):
                 t = lines[j].strip()
                 if (not t or t.startswith("#") or t.startswith("|") or t.startswith(">")
                         or t.startswith("```") or re.match(r"^[-*]\s+", t)
+                        or re.match(r"^!\[.*?\]\(.*?\)\s*$", t)
                         or re.match(r"^\d+\.\s+", t) or t in ("---", "***", "___")):
                     break
                 buf.append(t)

@@ -270,3 +270,63 @@ build/pdfenv/bin/python vdot_llm/host/generate.py --backend nemu --max-new-token
 - 若要把整模型放进硬件或仿真，需要更大的片上存储或权重流式加载、把多 token 批量矩阵乘放进内核，
   或将线性层映射到具备片上权重缓存的加速器（可复用 RiscvTpu V1.5/V2 的 tile 级结构）；
 - 模型权重遵循 Qwen2.5 的 Apache-2.0 许可，不随提交包分发。
+
+## 12. 模拟环境体验路径（2026-12-26）
+
+为了让评审在**不上板**的情况下也能快速复现，新增一条命令入口：
+
+```bash
+bash vdot_llm/tests/demo_sim.sh          # 生成 8 tokens + NEMU 三模式逐位验证
+bash vdot_llm/tests/demo_sim.sh --fast   # 只跑 NEMU 验证（跳过生成）
+```
+
+脚本做两件事：
+
+1. **宿主侧生成**：`vdot_llm/host/generate.py --max-new-tokens 8`（INT8 量化，NumPy 后端）；
+2. **NEMU 逐位验证**：`vdot_llm/tests/verify_nemu.py`（int8 / int4 / ternary 三模式）。
+
+实测输出（2026-12-26）：
+
+```text
+== [1/2] 宿主侧生成（int8 量化） ==
+[gen 02] id=101909 '是一个' (1.28s)
+[gen 03] id=104455 '人工智能' (1.36s)
+...
+===== 输出 =====
+我是一个人工智能助手，可以帮助您解答
+=================
+[done] 8 tokens, total 1.34s (last step)
+
+== [2/2] NEMU 逐位验证（三模式） ==
+=== int8    (vdot.vv) : 169 linear layers captured ===
+[PASS] model.layers.0.self_attn.q_proj   rows=  896 k=  896 max_abs_diff=0 nemu=0.14s
+[PASS] model.layers.0.self_attn.o_proj   rows=  896 k=  896 max_abs_diff=0 nemu=0.13s
+[PASS] model.layers.0.mlp.gate_proj      rows= 2048 k=  896 max_abs_diff=0 nemu=0.29s
+[PASS] model.layers.12.mlp.down_proj     rows=  896 k= 4864 max_abs_diff=0 nemu=0.63s
+[PASS] embed_tokens                      rows= 4096 k=  896 max_abs_diff=0 nemu=0.58s
+=== int4    (vdot4x2.vv) : ... 全部 PASS max_abs_diff=0 ===
+=== ternary (vtdot.vv)  : ... 全部 PASS max_abs_diff=0 ===
+RESULT: PASS
+```
+
+三种量化口径：
+
+| `--weight-quant` | 指令 | 权重 | 激活 | 整数算术 |
+|---|---|---|---|---|
+| `int8` | `vdot.vv` | int8 行量化 | int8 向量量化 | int8×int8 → int32 |
+| `int4` | `vdot4x2.vv` | int4 nibble 打包 | int8 拆成 ah/al 两个 4-bit 流 | 16·(ah·w) + (al·w) |
+| `ternary` | `vtdot.vv` | 三值 {-1,0,1} + absmean scale | int8 向量量化 | w∈{-1,0,1} 加减 |
+
+详见 `docs/vdot_llm_sim_guide.md`。
+
+## 13. 三值化 QAT 补充（2026-12-25）
+
+第 11 节指出“现成模型直接三值化会崩，需要 QAT”。为补上这一块，新增最小闭环实验（合成任务，64→64→8 MLP，8 类）：
+
+| 口径 | 准确率 | 相对 float |
+|---|---|---|
+| float（基线） | 0.881 | — |
+| PTQ（直接三值化） | 0.590 | −0.291 |
+| QAT（STE 训练） | 0.687 | −0.194（比 PTQ **+0.097**） |
+
+`vdotlang.kernels.gemv.gemv_ternary`（`vtdot.vv`）与 numpy 逐位一致。脚本：`examples/qat_ternary_mlp.py`，详见《QAT 三值化实验报告》。边界：这是合成任务，不是 Qwen2.5-0.5B 的三值化。

@@ -4,11 +4,11 @@
 
 | 项 | 值 |
 |---|---|
-| 文档版本 | v1.0，2026-11-29 |
+| 文档版本 | v1.1，2026-12-26（新增第 8 章：系统集成、存储模型与综合收敛） |
 | 适用范围 | RiscvTpu V1.5（A1–A29）、V2（WP2.3/2.4、WP4.3/4.4、WP5.1–5.4、WP6.1–6.4） |
 | 代码位置 | `RiscvTpu/rtl/v15/`（17 个模块）、`RiscvTpu/rtl/v2/`（7 个模块） |
 | 验证入口 | `scripts/lint.sh`、`scripts/v15_*.sh`、`scripts/v2_*.sh`、`tests/run_tpu_tests.py` |
-| 数字口径 | Verilator 5.034 周期仿真；Yosys 0.52 通用综合（2 输入门计数 / 逻辑级数作代理） |
+| 数字口径 | Verilator 5.034 周期仿真；Yosys 0.52 通用综合（2 输入门计数 / 逻辑级数作代理）；2026-12-26 新增 Yosys 0.68 完整 tile 引擎综合 |
 | 诚实性约定 | 未标「目标」的均为仿真实测值；「桩」「行为模型」「简化」表示尚未接真实 IP |
 
 ---
@@ -635,6 +635,68 @@ scripts/v2_l2_cache_test.sh
 4. **性能已收敛到可用区间**：int8/fp8 K=2048 利用率 97.25%，K=1024 94.6%，K=512 受写口限制 48.3%；面积经 P0-1 下降 34–40%，时序关键路径从 228 级降到 161 级。
 5. **所有数字可复现**：87/87 对拍、37 目标 lint 零告警、V1 41/41 与 difftest 28/28、V1.5 14 个与 V2 7 个专项脚本、开源集成 3 套仿真全部 PASS。
 6. **开源 HBM 验证补上周期维度（路径 A）**：`tpu_hbm_dfi_phy_cycle` 以行缓冲、`T_RCD/T_CL/T_RP/T_RFC/T_REFI` 与整数倍频率倒挂，给出周期趋势；`tpu_hbm_dfi_cycle_top` 保持与 `tpu_hbm_dfi_top` 同构端口，替换只改例化名。该模型是性能趋势评估器，不是时序签核工具，也不改变 HBM 带宽/TOPS 结论。
+
+---
+
+## 8. 系统集成、存储模型与综合收敛（2026-12-23~26）
+
+本章补充 V1/V1.5/V2 在 2026-12-23 之后的新进展：TPU 设备挂载到香山 emu、Verilated RTL 后端、存储带宽模型，以及完整 tile 引擎的 Yosys 综合。
+
+### 8.1 T3a：emu 挂载 TPU 设备（2026-12-24~25）
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 寄存器级探针 | `TPU 52545650 00000027 00001234` + `HIT GOOD TRAP` | `docs/phase4/51_t3a_emu_tpu_probe.log` |
+| 描述符级 COPY（D2D） | `PASS 0000000A 00000001`（STATUS=halted、ICOUNT=1、difftest GOOD TRAP） | `docs/phase4/52_t3a_emu_copy_descriptor.log` |
+| 关键修复 | AXI4TPU sub-beat 偏移；DMA 读走 goldenmem；`difftest_ram_write` 索引减 PMEM_BASE；DMA 写后 `ref_memcpy(DUT_TO_REF)`；门铃后加 `fence` | `patches/xiangshan-tpu-device-applied.patch`、`RiscvTpu/sim/emu/` |
+| NEMU 设备插件 | `CONFIG_TPU_DEV=y` 完整构建成功 | `docs/phase4/49_nemu_tpu_dev_build.log` |
+
+### 8.2 T3b：RTL 后端接入 emu（2026-12-25）
+
+| 版本 | 做法 | 结果 | 证据 |
+|---|---|---|---|
+| T3b-lite | V1.5 AXI-Lite 外壳 + 真实 tile vs C 参考模型（DMA→COPY→比对） | `RTL vs REF: PASS (bad=0)` | `docs/phase4/53_t3b_axil_difftest.log` |
+| T3b 完整版 | emu 的 TPU 设备改由 Verilated `tpu_top` 充当（`tpu_rtl_device.cpp` + `TPU_EMU_RTL`） | 寄存器级 + 描述符级 COPY 探针均 PASS | `docs/phase4/55_t3b_rtl_backend_emu.log` |
+
+说明：T3b 完整版把设备后端从 C 参考模型换成真实 RTL（Verilator 编译 `libVtpu_top.a`），emu 通过 AXI4TPU/SimMMIO 访问，寄存器与存储访问走 `goldenmem`/difftest 同步。
+
+### 8.3 T4：存储模型与带宽分析（2026-12-24）
+
+`RiscvTpu/sim/tpu_mem_model.sv` 提供 DRAM 监视器（NBANK/BANK_BYTES/CHANNELS/T_RC），`RiscvTpu/scripts/mem_perf.sh` 做交织/通道/时序扫描：
+
+| 观察 | 结果 |
+|---|---|
+| 4KB 交织 | 冲突约 99% |
+| 256B 交织 | stall 降低约 244× |
+| T_RC 减半 | stall 降低约 2.4× |
+| 双通道 | stall 降低约 2.3× |
+
+详见 `RiscvTpu/docs/09_存储模型与带宽分析.md`。该模型用于趋势评估，不是 DRAM 厂商时序签核。
+
+### 8.4 Yosys 综合：从“无法 elaborate”到完整 tile 引擎
+
+此前 Yosys 0.52 在 `tpu_mxu` 前端超时。2026-12-25 将 MXU 拆为 `tpu_mxu_gs` / `tpu_mxu_i8` / `tpu_mxu_i4` / `tpu_mxu_fp` 四个子模块后，综合路径打通：
+
+| 对象 | 工具/口径 | 结果 | 证据 |
+|---|---|---|---|
+| `tpu_top`（完整 pkg，含 fp8/bf16） | Yosys 0.68 通用综合 | **218,735 单元**（38.5 min） | `docs/phase4/56_yosys_riscvtpu_synth.log` |
+| `tpu_mxu_fp` | Yosys 通用综合 | 51,646 单元（32 min） | 同上 |
+| `tpu_top`（int 桩包） | Yosys 通用综合 | 9,395 单元 | 同上 |
+| `tpu_mxu` | Yosys `synth_anlogic` | **102,091 单元**（15 min；AL_MAP_LUT4 35,988 / ADDER 12,299 / SEQ 1,003） | `docs/phase4/57_synth_anlogic_mxu.log` |
+| `tpu_top` | Yosys `synth_anlogic` | 仍阻塞在 `memory_libmap` SAT（`tpu_act` 多读端口） | 同上 |
+| ACT memory 优化 | 字数组 + 同步读 + MXU 1 拍 prefetch | memory_libmap 候选 15,859→270；映射到 BRAM32K；regress 87/87 + difftest 28/28 | 最新提交 `f515967` |
+
+边界：通用综合的“单元数”是 Yosys 通用单元（未映射 LUT4/DSP），不是安路布局布线结果；`tpu_top` 的 `synth_anlogic` 尚未闭环，不能宣称完整 RiscvTpu 已可上 FPGA。
+
+### 8.5 RiscvTpu FPGA 变体（2026-12-23~24）
+
+为低端 FPGA 做了裁剪配置：MCOLS=2、ACT_BLOCKS=8、TMEM=4096，并用 sv2v 转 Verilog-2001。Verilator `bf16_1x1_k32` 3/3 PASS；Yosys 综合仍太慢，尚未上板。证据见 `fpga/anlogic/riscvtpu/`。
+
+### 8.6 结论
+
+1. RiscvTpu 已经从“仿真级 tile 引擎”推进到“可挂载到香山 emu 的真实设备”：T3a 描述符链与 T3b Verilated RTL 后端均闭环。
+2. 完整 tile 引擎的 Yosys 通用综合已通过（218,735 单元），MXU 的安路综合也已通过（102,091 单元）；但 `tpu_top` 的安路综合仍受 `memory_libmap` 阻塞，FPGA 上板仍是后续项。
+3. 存储模型（T4）给出了交织/通道/时序的量化趋势，为后续 L2/DMA 参数选择提供依据；它不是 DRAM 签核。
 
 ---
 

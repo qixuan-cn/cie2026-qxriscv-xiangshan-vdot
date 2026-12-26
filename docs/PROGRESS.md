@@ -68,6 +68,7 @@
 | T3.11 | 香山 emu 实测加速比 | 实测日志 + 报告 | 完成 | T3.8 | `docs/phase3/perf_analysis.md` §6：9.8×（对标量，8-lane 公平）/ 11.8×（对 RVV 基线，16-lane，属上界），NITER=2000 |
 | T3.12 | 香山三模式 Scala 编译与补丁重生成 | `patches/xiangshan-vdot.patch` | 完成 | T3.8 / T2.7 | `mill -i xiangshan.compile`：573 任务 0 error（28 s）；补丁 5 文件 +168/−7（含 2026-12-14 INT8 20-bit 累加截断修复）；emu 重跑见 B6 |
 | T3.13 | 程序级 FU difftest（D3/T1b） | `tests/difftest/fu/` | **完成（chain=1）** | T3.8 / T2.7 | 连续 vdot 流 ref/NEMU/emu 三层独立：`chain=1` 3 配置 × 16 用例逐拍 difftest **48/48 PASS**（`docs/phase3/06_fu_difftest.log`）；UART 基址按平台参数化 |
+| T3.58 | **VDot 模块 RTL-to-GDS 后端物理实现（2026-12-26）** | ECOS Studio `ws_vdot_full`、`docs/submission/VDot_RTL-to-GDS后端物理实现.md` | **完成** | T4.2 | 21/21 steps Success（44m48s）；Die 42,683.4 µm²、Setup WNS +2.448 ns、Hold WNS +0.100 ns、Fmax 132 MHz、DRC 0、LVS MATCHED、LEC IDENTICAL、Total Power 0.7405 mW、GDS 15,423,092 B；签核 65 pass / 0 blocked / 4 advisory warning / 1 unavailable；证据随 `submission_bundle/02_相关证明材料/09_后端物理实现证据/` |
 | T3.57 | 完整 TPU 综合：`synth_anlogic` 实测（2026-12-26） | `docs/phase4/57_synth_anlogic_mxu.log` | **部分** | T3.56 | `tpu_mxu` 15 min 完成（AL_MAP_LUT4 35988 / ADDER 12299 / SEQ 1003）；`tpu_top` 卡 `memory_libmap` SAT（NRD=8 读端口） |
 | T3.56 | VDOT-LLM 模拟环境体验路径（2026-12-26） | `vdot_llm/tests/demo_sim.sh`、`docs/vdot_llm_sim_guide.md` | **通过** | T3.55 | 一条命令：生成 8 tokens（'我是一个人工智能助手，可以帮助您解答'）+ NEMU 三模式逐位验证 PASS |
 | T3.55 | Yosys 综合完整 RiscvTpu tile 引擎（2026-12-26） | `docs/phase4/56_yosys_riscvtpu_synth.log` | **通过** | T3.54 | `tpu_mxu_fp` 51646 单元（32 min）；`tpu_top` 完整 pkg 218735 单元（38.5 min）；int 桩包 9395 单元 |
@@ -205,6 +206,8 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-26 | `tpu_top` `synth_anlogic`：memory 映射到 `$__ANLOGIC_BRAM32K_`（BRAM）✓；`abc -lut 4:6` 跑 60 min 未完 → 2h 超时；5h 版重启 |
+| 2026-12-26 | **VDot 模块 RTL-to-GDS 完成**：ECOS Studio `ws_vdot_full` 21/21 步（44m48s），Die 42,683.4 µm²、Setup +2.448 ns / Hold +0.100 ns、Fmax 132 MHz、DRC 0、LVS MATCHED、LEC IDENTICAL、Total Power 0.7405 mW、GDS 15,423,092 B；签核 65 pass / 0 blocked / 4 advisory warning / 1 unavailable（天线规则缺失、EMIR 占位工艺如实披露）；提交包新增整体设计总览、后端报告、形式化/工具链/FPGA/QAT 专题、全量测试报告与阶段七视频 |
 | 2026-12-26 | **ACT memory 改同步读 + MXU 1 拍 prefetch** → `synth_anlogic` 映射到 `$__ANLOGIC_BRAM32K_`（BRAM）；regress 87/87 + difftest 28/28 |
 | 2026-12-26 | **tpu_act memory 改字数组**（`logic [511:0] dat [NBLK]`）：`$memrd` 276→少量，`memory_libmap` SAT 15,859→270（59×）；regress 87/87 + difftest 28/28；memory 映射到 LUTRAM（`DRAM16X4`）后 techmap 仍慢 |
 | 2026-12-26 | `tpu_top` 综合阻塞在 `memory_libmap` SAT：NRD=8/2、ram_style=block 都超时（40~60 min）；`tpu_mxu` 单独 15 min 通过 |

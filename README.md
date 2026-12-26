@@ -5,7 +5,7 @@
 - 目标平台：香山（XiangShan）昆明湖 V2
 - 指令约束：`SEW = 8`，`VLEN = 128`，分组长度 `K = 8`
 - 三条指令：`vdot.vv`（INT8）、`vdot4x2.vv`（INT4 打包、双结果）、`vtdot.vv`（BitNet b1.58 三值、双结果）
-- 交付范围：环境验证 → 指令语义与 RTL 实现 → NEMU 协同仿真与性能分析 → 工具链与上游生态（GNU as / spike / LLVM / Clang）
+- 交付范围：环境验证 → 指令语义与 RTL 实现 → NEMU 协同仿真与性能分析 → 工具链与上游生态（GNU as / spike / LLVM / Clang）→ 形式化 / FPGA / 后端 RTL-to-GDS
 - 后续演进：**RiscvTpu V1 → V1.5 → V2.0**（tile 级 TPU，含系统外壳与四 tile 集群，见下文）
 
 ## 阅读路径：主线与扩展
@@ -19,8 +19,23 @@
 | **扩展二：应用验证** | VDOT-LLM：用 `vdot.vv` 承载 Qwen2.5-0.5B-Instruct 线性层 | §VDOT-LLM | 回答"这条指令在真实模型里有没有用" |
 | **工具链与上游生态** | GNU as / spike / LLVM MC / LLVM IR intrinsic / Clang RVV builtin 全套支持 | §已完成并验证、§复现「工具链」 | 回答"这条指令能不能真的被写出来、编出来、跑起来" |
 | **扩展三：实物验证** | 安路 EG4S20 低端 FPGA：RTL → Verilator → Yosys → TD 5.6.4 → 比特流 → JTAG → 板载串口/LED | §安路 FPGA 实物验证 | 回答"这套指令能不能真的跑在硅片上" |
+| **扩展四：后端物理实现** | VDot 模块 RTL-to-GDS：ECOS Studio 21 步、DRC/LVS/LEC/STA/功耗/EMIR、最终 GDS | §后端 RTL-to-GDS | 回答"这套 RTL 能不能真的变成版图" |
 
 > 主线（指令 → RTL → 香山 emu → 加速比 → 面积），两个扩展 + 工具链生态；数值口径统一按 §数值口径速查卡。
+
+## 最新进展（2026-12-26）
+
+| 方向 | 最新结果 |
+|---|---|
+| 后端 RTL-to-GDS | **VDot 模块 21/21 步**（ECOS Studio + ICS55 55nm）：Die 42,683.4 µm²、Setup +2.448 ns、Hold +0.100 ns、Fmax 132 MHz、DRC 0、LVS MATCHED、LEC IDENTICAL、Total Power 0.7405 mW、GDS 15.4 MB；详见 [后端报告](docs/submission/VDot_RTL-to-GDS后端物理实现.md) |
+| 形式化 | Yosys SAT 时间归纳证明 7 条性质，induction length 3 收敛（无界）；变异测试确认非空真 |
+| 安路 FPGA | A/A+/B/C 全部上板通过 + SPI Flash 常驻（273 条 trace、12,436 B、断电重启一致） |
+| RiscvTpu | 87/87、37 目标 lint；T3a/T3b 已把 TPU 设备挂载到香山 emu；Yosys 完整 tile 引擎 218,735 单元 |
+| VDOT-LLM | 完整前向捕获 169 层；每模式选 5 个代表层逐位验证，三模式均 `max_abs_diff=0`；`demo_sim.sh` 一条命令完成生成 + NEMU 验证；QAT 小实验 float 0.881 / PTQ 0.590 / QAT 0.687 |
+| 工具链 | GNU as/spike/LLVM/Clang 四份补丁全部通过；vdotlang 四后端（spike 28/28、ref 27/27、llvm 27/27、tpu 7/7） |
+
+> 提交包：`submission_bundle/`（v2.0）含整体设计总览、后端报告与 GDS、形式化/工具链/FPGA/QAT 专题、全量测试报告与阶段七视频。
+
 
 ## 差异化创新（一句话）
 
@@ -321,8 +336,10 @@ AL-Link JTAG 下载 → 板载 CH340 串口 + RGB LED**。
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **A** | VDot 三模式自检（24 条向量，逐条 UART 打印 + LED 进度闪烁） | ✅ **上板通过**：`VDOT 24/24 OK`，RGB 白灯；TD 1864 LUT（9.5%）/ 930 REG / 13 DSP / min period 11.575 ns（≈86 MHz），TNS=0 |
-| **B** | 精简 RiscvTpu tile 引擎（MCOLS=2、TMEM 4K、ACT 8 blocks） | ⏳ 规划（需先把 RiscvTpu RTL 转 Verilog-2001） |
-| **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | 🔧 Verilator 仿真通过（`MLP <8×hex>` 与黄金模型逐位一致），待上板 |
+| **B** | 精简 RiscvTpu tile 引擎 / 迷你 RISC-V 核（取指-译码-执行 vdot） | ✓ **上板通过**：可视化版 273 条 trace 直播、12,436 B、FAIL=0；TD 17,611 LUT（89.85%）/ 3,791 FF / 12 DSP / 28.805 ns；已烧 SPI Flash 常驻 |
+| **C** | 小模型 MLP 推理（2 层 int8，vdot 驱动，权重/期望在 ROM） | ✓ **上板通过**：`MLP <8×hex>` 与 numpy 逐位一致；TD 1,912 LUT / 12 DSP / 13.791 ns |
+| **A+** | 交互式串口控制台（`V m vs1 vs2` → `R vd OK/IL`） | ✓ **上板通过**：`--demo` 24/24 + H/V 手动命令；TD 1,910 LUT / 1,499 REG / 15.771 ns |
+| **Flash** | SPI Flash 常驻（Puya P25Q16H，2 MB） | ✓ **已烧录 + 回读校验**；断电重上电自动运行，UART 与 JTAG 版逐字节一致 |
 
 板卡：**PotatoPie V4.3（EG4S20NG88，QFN88）**——10 MHz 晶振（P11）、CH340 串口（P3）、
 RGB LED（P67/P68/P8，共阳低电平点亮）、KEY1 低有效复位（P83）、合封 **EM638325 2M×32 SDRAM（8 MB）**。
@@ -332,7 +349,25 @@ RGB LED（P67/P68/P8，共阳低电平点亮）、KEY1 低有效复位（P83）�
 [fpga/anlogic/README.md](fpga/anlogic/README.md)。
 
 文档：[docs/fpga_anlogic.md](docs/fpga_anlogic.md)（可行性 + 板卡 + TD 实测 + 上板证据）、
-证据 `docs/phase4/11..20_*.log`。
+证据 `docs/phase4/11..48_*.log`。
+
+## 后端 RTL-to-GDS（2026-12-26）
+
+`VDot` 模块在 ECOS Studio + ECC nightly 上完成 **21/21 步** RTL-to-GDS：
+
+| 指标 | 结果 |
+|---|---|
+| 工艺 / 目标 | ICS55（55 nm，icsprout55 9T SVT）/ 100 MHz |
+| Die / Core | 42,683.4 / 41,046.6 µm² |
+| 标准单元面积 | 17,666.88 µm² |
+| Setup / Hold WNS | +2.448 ns / +0.100 ns（TNS 0） |
+| 实现 Fmax | 132 MHz |
+| DRC / LVS / LEC | CLEAN / MATCHED / IDENTICAL |
+| Total Power | 0.7405 mW |
+| 最终 GDS | `VDot_harden.gds`（15,423,092 B） |
+| 签核清单 | 65 pass / 0 blocked / 4 advisory warning / 1 unavailable |
+
+完整报告见 [VDot RTL-to-GDS 后端物理实现](docs/submission/VDot_RTL-to-GDS后端物理实现.md)；GDS、LEF/LIB、各步报告与截图随提交包 `02_相关证明材料/09_后端物理实现证据/` 提供。边界：这是 VDot 模块级后端实现，不是整颗香山 SoC 或 RiscvTpu 全系统；未做流片。
 
 ## 当前环境（2026-12-16 更新）
 
@@ -463,11 +498,14 @@ RGB LED（P67/P68/P8，共阳低电平点亮）、KEY1 低有效复位（P83）�
 | [操作步骤截图与录屏](doc/operation_record/README.md) | 阶段一~四逐步命令/结果截图、MP4 录屏与 transcript；**阶段五 RiscvTpu V1.5/V2.0 解说字幕视频**（19 场景）；**阶段六 VDOT-LLM 端侧推理解说字幕视频**（10 场景，真实日志/源码/表格）；均含中文解说字幕版 |
 | [VDOT-LLM 技术报告](docs/submission/VDOT_LLM端侧推理.md) | 系统结构、INT8 量化口径、NEMU 裸机内核、端到端生成、逐位验证、性能开销与诚实边界、复现步骤 |
 | [工具链使用指南](docs/toolchain.md) | 三条指令速查、C intrinsic 与汇编宏（零依赖路径）、编码器、LLVM/Clang/spike/binutils 补丁与验证状态（§6） |
-| [安路 FPGA 实物验证](docs/fpga_anlogic.md) | **al_fpga 分支（已合入 main）**：可行性分析 + PotatoPie V4.3 板卡 + TD 5.6.4 实测 + **Phase A 上板通过** + Phase C MLP 仿真；工程见 [fpga/anlogic/README.md](fpga/anlogic/README.md) |
+| [安路 FPGA 实物验证](docs/fpga_anlogic.md) | **al_fpga 分支（已合入 main）**：可行性分析 + PotatoPie V4.3 板卡 + TD 5.6.4 实测 + **A/A+/B/C 上板通过 + SPI Flash 常驻**；工程见 [fpga/anlogic/README.md](fpga/anlogic/README.md) |
 | [形式化验证](docs/formal_vdot.md) | Yosys sat 时间归纳证明：7 条性质（写回正确性/对齐/互斥/清零/vl=0）、诱导长度 3 无界、变异测试、未覆盖边界 |
 | [Python 层 vdotlang](docs/vdotlang.md) | `@ol.jit` kernel 语言：API 参考、指令映射、与 openTPU 的对照、执行流程、内置 kernel、限制与 TODO |
 | [答辩问答准备](docs/submission/答辩问答准备.md) | 19 组评委问答与统一口径（全部可回溯到仓库内证据，含「不得宣称」边界） |
 | [任务进度跟踪表](docs/PROGRESS.md) | 里程碑、官方交付对照、详细任务、阻塞项与变更记录（持续更新） |
+| [整体设计与交付总览](docs/submission/整体设计与交付总览.md) | 前端+后端+系统+应用的全景与指标汇总 |
+| [后端 RTL-to-GDS 报告](docs/submission/VDot_RTL-to-GDS后端物理实现.md) | ECOS Studio 21 步、面积/时序/功耗/DRC/LVS/LEC/EMIR/GDS 与边界 |
+| [全量测试与验证报告](docs/submission/全量测试与验证报告.md) | 34 套件汇总：单元/协同/系统/工具链/FPGA/后端 |
 
 ## 关键设计结论（摘要）
 
