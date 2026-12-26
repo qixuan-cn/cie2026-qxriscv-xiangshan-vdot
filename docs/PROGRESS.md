@@ -205,6 +205,7 @@
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-26 | **ACT memory 改同步读 + MXU 1 拍 prefetch** → `synth_anlogic` 映射到 `$__ANLOGIC_BRAM32K_`（BRAM）；regress 87/87 + difftest 28/28 |
 | 2026-12-26 | **tpu_act memory 改字数组**（`logic [511:0] dat [NBLK]`）：`$memrd` 276→少量，`memory_libmap` SAT 15,859→270（59×）；regress 87/87 + difftest 28/28；memory 映射到 LUTRAM（`DRAM16X4`）后 techmap 仍慢 |
 | 2026-12-26 | `tpu_top` 综合阻塞在 `memory_libmap` SAT：NRD=8/2、ram_style=block 都超时（40~60 min）；`tpu_mxu` 单独 15 min 通过 |
 | 2026-12-26 | **完整 TPU 综合**：`tpu_mxu` `synth_anlogic` 15 min 完成（AL_MAP_LUT4 35988 等，总 102091 单元）；`tpu_top` 卡 `memory_libmap` SAT（tpu_act NRD=8 读端口，60 min 超时） |

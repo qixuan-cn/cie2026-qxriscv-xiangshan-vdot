@@ -210,10 +210,42 @@ module tpu_mxu
       s_raddr = 32'(cfg_sc) + 32'(col) * srs_eff + 32'd8 + 32'd4 * (32'(cfg_k0) + 32'(kb_i));
   end
 
+  // ACT 读口：memory 是同步读（1 拍延迟），地址提前一拍发（prefetch）。
+  // 非组模式 MX_CALC 每拍推进 kb_i（WPB2 步长 2，单块步长 1）；
+  // 其余状态（含 MX_WR 的首次取数）用当前 kb_i。
+  logic [5:0]  act_kb;
+  logic [2:0]  act_jg;
+  logic [15:0] act_col;
+  logic        act_nxt_job;      // prefetch 指向下一个 (col,jg)
+  always_comb begin
+    act_nxt_job = (state == MX_JEND) ||
+                  ((state == MX_CALC) && (cfg_group == 2'd0) && wpb2_run &&
+                   ((16'(kb_i) + 16'd2) >= cfg_kb));
+    if (state == MX_JEND)
+      act_kb = 6'd0;
+    else if ((state == MX_CALC) && (cfg_group == 2'd0) && wpb2_run)
+      act_kb = ((16'(kb_i) + 16'd2) >= cfg_kb) ? 6'd0 : (kb_i + 6'd2);
+    else
+      act_kb = kb_i;
+    // 下一个作业的 (col,jg)（与 push_job 的推进规则一致）
+    if (act_nxt_job) begin
+      if (nxt_jg < 32'(cfg_m)) begin
+        act_jg  = jg + 3'd1;
+        act_col = col;
+      end else begin
+        act_jg  = 3'd0;
+        act_col = col + 16'd1;
+      end
+    end else begin
+      act_jg  = jg;
+      act_col = col;
+    end
+  end
+
   always_comb begin
     for (int c = 0; c < MCOLS; c++) begin
-      act_idx[c]  = 11'(cfg_b + 32'((jg * MCOLS + c) * ACT_BLOCKS + kb_i));
-      act_idx1[c] = 11'(cfg_b + 32'((jg * MCOLS + c) * ACT_BLOCKS) + 32'(kb_i) + 32'd1);
+      act_idx[c]  = 11'(cfg_b + 32'((act_jg * MCOLS + c) * ACT_BLOCKS + act_kb));
+      act_idx1[c] = 11'(cfg_b + 32'((act_jg * MCOLS + c) * ACT_BLOCKS) + 32'(act_kb) + 32'd1);
     end
   end
 

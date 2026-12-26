@@ -36,12 +36,13 @@ module tpu_act #(
   logic [511:0] dat [NBLK];   // 每块 64 B
   logic [63:0]  scl [NBLK];   // 每块 8 B
 
-  always_comb begin
+  // 同步读（1 拍延迟）：BRAM 需要同步读才能映射。MXU 侧已做 1 拍 prefetch。
+  always_ff @(posedge clk) begin
     for (int p = 0; p < NRD; p++) begin
-      rd_dat[p]  = dat[rd_idx[p]];
-      rd_scl[p]  = scl[rd_idx[p]];
-      rd1_dat[p] = dat[rd1_idx[p]];
-      rd1_scl[p] = scl[rd1_idx[p]];
+      rd_dat[p]  <= dat[rd_idx[p]];
+      rd_scl[p]  <= scl[rd_idx[p]];
+      rd1_dat[p] <= dat[rd1_idx[p]];
+      rd1_scl[p] <= scl[rd1_idx[p]];
     end
   end
 
